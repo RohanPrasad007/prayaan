@@ -272,6 +272,7 @@ it('reuses confirmed photo evidence while a pending measurement is retried witho
     ),
   );
   expect(screen.getByLabelText('Actual Oil (LITRE)').props.editable).toBe(true);
+  expect(screen.getByText('PHOTO UPLOADED')).toBeTruthy();
   await fireEvent.press(screen.getByText('RECORD MEASURED LOAD →'));
   await confirmPickup();
   await waitFor(() =>
@@ -555,6 +556,10 @@ it('edits a saved pickup explicitly, retains its photo and posts an audited corr
     ),
   );
   expect(evidenceRepository.saveEvidencePhoto).not.toHaveBeenCalled();
+  expect(Alert.alert).toHaveBeenCalledWith(
+    'Pickup quantities saved',
+    'No measurement review is required. Request departure after all pickup checks pass.',
+  );
 });
 it('keeps a completed or no-longer-editable saved pickup read-only', async () => {
   (evidenceRepository.getQuantitiesByTrip as jest.Mock).mockResolvedValue(
@@ -577,4 +582,141 @@ it('keeps a completed or no-longer-editable saved pickup read-only', async () =>
   await screen.findByLabelText('Actual Rice (KG)');
   expect(screen.queryByText('EDIT SAVED PICKUP')).toBeNull();
   expect(screen.getByLabelText('Actual Rice (KG)').props.editable).toBe(false);
+});
+async function enterMatchingPickup() {
+  await screen.findByLabelText('Actual Rice (KG)');
+  await fireEvent.changeText(screen.getByLabelText('Actual Rice (KG)'), '2.5');
+  await fireEvent.changeText(screen.getByLabelText('Actual Oil (LITRE)'), '1');
+  await fireEvent.changeText(
+    screen.getByLabelText('Actual loaded cargo weight in kilograms'),
+    '100',
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText('Actual loaded package count'),
+    '5',
+  );
+  await fireEvent.press(screen.getAllByText('GALLERY')[0]);
+}
+it('shows clear accepted-measurement success and confirmed photo after a matching pickup', async () => {
+  (evidenceRepository.recordQuantity as jest.Mock).mockResolvedValue(
+    createSuccess({
+      syncStatus: 'confirmed',
+      reviewRequired: false,
+      weightAssessment: { classification: 'EXACT', deltaKg: 0 },
+    }),
+  );
+  await render(<QuantityScreen />);
+  await enterMatchingPickup();
+  expect(
+    screen.getByText('LOCALLY RECORDED (PENDING SERVER SYNC)'),
+  ).toBeTruthy();
+  await fireEvent.press(screen.getByText('RECORD MEASURED LOAD →'));
+  const confirmation = (Alert.alert as jest.Mock).mock.calls.find(
+    ([title]) => title === 'Confirm pickup measurement',
+  );
+  expect(confirmation[1]).not.toContain('Fleet review');
+  await confirmPickup();
+  await waitFor(() =>
+    expect(Alert.alert).toHaveBeenCalledWith(
+      'Pickup quantities saved',
+      'No measurement review is required. Request departure after all pickup checks pass.',
+    ),
+  );
+  expect(screen.getByText('PHOTO UPLOADED')).toBeTruthy();
+  expect(
+    screen.queryByText('LOCALLY RECORDED (PENDING SERVER SYNC)'),
+  ).toBeNull();
+  expect(
+    (Alert.alert as jest.Mock).mock.calls.some(([, body]) =>
+      String(body).includes('A recorded measurement is not Fleet approval'),
+    ),
+  ).toBe(false);
+});
+it('still shows server-required review even when entered totals match', async () => {
+  (evidenceRepository.recordQuantity as jest.Mock).mockResolvedValue(
+    createSuccess({
+      syncStatus: 'confirmed',
+      reviewRequired: true,
+      weightAssessment: { classification: 'EXACT', deltaKg: 0 },
+    }),
+  );
+  await render(<QuantityScreen />);
+  await enterMatchingPickup();
+  await fireEvent.press(screen.getByText('RECORD MEASURED LOAD →'));
+  await confirmPickup();
+  await waitFor(() =>
+    expect(Alert.alert).toHaveBeenCalledWith(
+      'Load recorded · review pending',
+      expect.stringContaining('The server requires Fleet review.'),
+    ),
+  );
+  expect(
+    (Alert.alert as jest.Mock).mock.calls.some(
+      ([title]) => title === 'Pickup quantities saved',
+    ),
+  ).toBe(false);
+});
+it('does not claim upload or measurement success when photo upload fails', async () => {
+  (evidenceRepository.saveEvidencePhoto as jest.Mock).mockResolvedValue({
+    success: false,
+    error: { message: 'Network upload failed' },
+  });
+  await render(<QuantityScreen />);
+  await enterMatchingPickup();
+  await fireEvent.press(screen.getByText('RECORD MEASURED LOAD →'));
+  await confirmPickup();
+  await waitFor(() =>
+    expect(Alert.alert).toHaveBeenCalledWith(
+      'Submission Error',
+      'Network upload failed',
+    ),
+  );
+  expect(screen.queryByText('PHOTO UPLOADED')).toBeNull();
+  expect(
+    screen.getByText('LOCALLY RECORDED (PENDING SERVER SYNC)'),
+  ).toBeTruthy();
+  expect(evidenceRepository.recordQuantity).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByText('REFRESH RECORDED LOAD'));
+  await screen.findByText('LOCALLY RECORDED (PENDING SERVER SYNC)');
+  expect(screen.queryByText('PHOTO UPLOADED')).toBeNull();
+});
+it('restores each saved photo badge from its own confirmation state', async () => {
+  (evidenceRepository.getQuantitiesByTrip as jest.Mock).mockResolvedValue(
+    createSuccess([
+      {
+        consignmentId: 'cargo',
+        syncStatus: 'confirmed',
+        reviewRequired: false,
+        measuredQuantity: 100,
+        packageCount: 5,
+        evidenceId: 'slip',
+        items: [
+          { orderItemId: a, actualQuantity: 2.5 },
+          { orderItemId: b, actualQuantity: 1 },
+        ],
+      },
+    ]),
+  );
+  (evidenceRepository.getEvidenceByTrip as jest.Mock).mockResolvedValue(
+    createSuccess([
+      {
+        evidenceId: 'slip',
+        type: 'weighbridge_slip',
+        localUri: 'file:///old-slip.jpg',
+        syncStatus: 'confirmed',
+      },
+      {
+        evidenceId: 'bay',
+        type: 'cargo_loaded',
+        localUri: 'file:///bay.jpg',
+        syncStatus: 'local',
+      },
+    ]),
+  );
+  await render(<QuantityScreen />);
+  await screen.findByText('PHOTO UPLOADED');
+  expect(screen.getAllByText('PHOTO UPLOADED')).toHaveLength(1);
+  expect(
+    screen.getAllByText('LOCALLY RECORDED (PENDING SERVER SYNC)'),
+  ).toHaveLength(1);
 });

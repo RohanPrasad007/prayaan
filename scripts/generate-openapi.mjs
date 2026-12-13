@@ -4894,8 +4894,8 @@ const responseSchemas = {
             ],
             {
               sequence: { type: 'integer', minimum: 0 },
-              distanceM: { type: 'integer', minimum: 1 },
-              durationSeconds: { type: 'integer', minimum: 1 },
+              distanceM: { type: 'integer', minimum: 0 },
+              durationSeconds: { type: 'integer', minimum: 0 },
               provider: {
                 type: 'string',
                 enum: ['OPENROUTESERVICE', 'GEOAPIFY'],
@@ -4920,8 +4920,8 @@ const responseSchemas = {
             },
           ),
         },
-        distanceM: { type: 'integer', minimum: 1 },
-        durationSeconds: { type: 'integer', minimum: 1 },
+        distanceM: { type: 'integer', minimum: 0 },
+        durationSeconds: { type: 'integer', minimum: 0 },
         truckSafe: { type: 'boolean', const: false },
         source: { type: 'string', const: 'ROAD_PROVIDER_PREVIEW' },
         notice: { type: 'string' },
@@ -5226,8 +5226,8 @@ const responseSchemas = {
           ],
           {
             status: { type: 'string', const: 'AVAILABLE' },
-            distanceM: { type: 'integer', minimum: 1 },
-            durationSeconds: { type: 'integer', minimum: 1 },
+            distanceM: { type: 'integer', minimum: 0 },
+            durationSeconds: { type: 'integer', minimum: 0 },
             provider: {
               type: 'string',
               enum: ['OPENROUTESERVICE', 'GEOAPIFY'],
@@ -6915,8 +6915,8 @@ const poolRoadLeg = object(
   ],
   {
     sequence: { type: 'integer' },
-    distanceM: { type: 'integer', minimum: 1 },
-    durationSeconds: { type: 'integer', minimum: 1 },
+    distanceM: { type: 'integer', minimum: 0 },
+    durationSeconds: { type: 'integer', minimum: 0 },
     provider: { type: 'string', enum: ['GEOAPIFY', 'OPENROUTESERVICE'] },
     profile: { type: 'string', enum: ['drive', 'driving-car'] },
     observedAt: dateTime,

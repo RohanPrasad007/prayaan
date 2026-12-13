@@ -341,7 +341,19 @@ export async function planRemainingPool(
         'POOL_PLANNING_LIMIT',
         'Directed-road preview budget reached. No load was assigned.',
       );
-    const result = await lookup(a, b, { requireGeometry: true });
+    let result: RoadRoute | null;
+    try {
+      result = await lookup(a, b, { requireGeometry: true });
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      throw new ApiError(
+        error.status,
+        error.code,
+        `${error.message} Failed leg: ${String(from.city || 'Current truck position')} → ${String(to.city || 'Booked gate')}.`,
+        error.field,
+        error.details,
+      );
+    }
     if (!result?.geometry)
       throw new ApiError(
         503,

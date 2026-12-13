@@ -1,3 +1,4 @@
+import { validRoadMetrics } from './road-route-metrics.js';
 import { routingResponseJson } from './routing-response.js';
 import { createHash } from 'node:crypto';
 import { Redis } from '@upstash/redis';
@@ -48,20 +49,6 @@ const redis =
     : null;
 const cacheDigest = (value: string): string =>
   createHash('sha256').update(value).digest('hex');
-function straightLineDistanceM(
-  origin: Coordinate,
-  destination: Coordinate,
-): number {
-  const radians = Math.PI / 180;
-  const deltaLatitude = (destination.latitude - origin.latitude) * radians;
-  const deltaLongitude = (destination.longitude - origin.longitude) * radians;
-  const haversine =
-    Math.sin(deltaLatitude / 2) ** 2 +
-    Math.cos(origin.latitude * radians) *
-      Math.cos(destination.latitude * radians) *
-      Math.sin(deltaLongitude / 2) ** 2;
-  return 2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(haversine)));
-}
 
 export function addressCoordinate(value: unknown): Coordinate | null {
   if (!value || typeof value !== 'object') return null;
@@ -98,13 +85,6 @@ export function validatedCachedRoadRoute(
     route.truckSafe !== false ||
     !Number.isSafeInteger(route.distanceM) ||
     !Number.isSafeInteger(route.durationSeconds) ||
-    (route.distanceM as number) < 1 ||
-    (route.distanceM as number) > 10_000_000 ||
-    (route.durationSeconds as number) < 1 ||
-    (route.durationSeconds as number) > 60 * 24 * 60 * 60 ||
-    (route.distanceM as number) / (route.durationSeconds as number) > 50 ||
-    (route.distanceM as number) <
-      straightLineDistanceM(origin, destination) * 0.9 ||
     !Number.isFinite(observed) ||
     observed > Date.now() + 60_000 ||
     Date.now() - observed > 6 * 60 * 60_000
@@ -116,6 +96,16 @@ export function validatedCachedRoadRoute(
       ? undefined
       : validatedRoadGeometry(route.geometry, origin, destination);
   if (route.geometry !== undefined && !geometry) return null;
+  if (
+    !validRoadMetrics(
+      origin,
+      destination,
+      valid.distanceM,
+      valid.durationSeconds,
+      geometry ?? undefined,
+    )
+  )
+    return null;
   return {
     distanceM: valid.distanceM,
     durationSeconds: valid.durationSeconds,
@@ -321,8 +311,13 @@ async function lookupRoadRoute(
       }
       if (
         result &&
-        result.distanceM / result.durationSeconds <= 50 &&
-        result.distanceM >= straightLineDistanceM(origin, destination) * 0.9
+        validRoadMetrics(
+          origin,
+          destination,
+          result.distanceM,
+          result.durationSeconds,
+          result.geometry,
+        )
       ) {
         if (redis) {
           try {
@@ -404,22 +399,32 @@ async function lookupRoadRoute(
     !summary ||
     !Number.isFinite(summary.distance) ||
     !Number.isFinite(summary.duration) ||
-    !summary.distance ||
-    !summary.duration ||
-    summary.distance <= 0 ||
-    summary.duration <= 0 ||
-    summary.distance > 10_000_000 ||
-    summary.duration > 60 * 24 * 60 * 60 ||
-    summary.distance / summary.duration > 50 ||
-    summary.distance < straightLineDistanceM(origin, destination) * 0.9
+    typeof summary.distance !== 'number' ||
+    typeof summary.duration !== 'number'
   )
     return null;
   const distanceM = Math.round(summary.distance),
     durationSeconds = Math.round(summary.duration);
-  if (distanceM < 1 || durationSeconds < 1) return null;
   const geometry = (
     requireGeometry ? requireRoadGeometry : validatedRoadGeometry
   )(data.features?.[0]?.geometry, origin, destination);
+  if (
+    !validRoadMetrics(
+      origin,
+      destination,
+      summary.distance!,
+      summary.duration!,
+      geometry ?? undefined,
+    ) ||
+    !validRoadMetrics(
+      origin,
+      destination,
+      distanceM,
+      durationSeconds,
+      geometry ?? undefined,
+    )
+  )
+    return null;
   const result: RoadRoute = {
     distanceM,
     durationSeconds,

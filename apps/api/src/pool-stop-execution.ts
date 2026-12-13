@@ -91,7 +91,7 @@ export async function readPoolExecution(
   }
   const plan = await readStopCargoPlan(q, tripId);
   const completed = await q.query(
-    "select kind,details from app.trip_events where trip_id=$1 and kind in('POOL_STOP_COMPLETED','POOL_STOP_PREPARED','DRIVER_ARRIVED')",
+    "select kind,details from app.trip_events where trip_id=$1 and kind in('POOL_STOP_COMPLETED','POOL_STOP_PREPARED','DRIVER_ARRIVED') order by created_at desc,id desc",
     [tripId],
   );
   const cargo = await q.query(
@@ -154,7 +154,10 @@ export async function readPoolExecution(
     }),
     deliveryEvidenceId:
       completed.rows.find(
-        (e) => e.details?.consignmentId === c.id && e.details?.kind === 'DROP',
+        (e) =>
+          e.kind === 'POOL_STOP_PREPARED' &&
+          e.details?.consignmentId === c.id &&
+          e.details?.kind === 'DROP',
       )?.details?.evidenceId ?? null,
   }));
   return {

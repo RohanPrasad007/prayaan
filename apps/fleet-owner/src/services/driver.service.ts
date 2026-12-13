@@ -1,3 +1,4 @@
+import { onTripAvailabilityReason } from './driverAvailabilityReason';
 import {
   driverRepository,
   DriverRepository,
@@ -125,7 +126,7 @@ export class DriverService {
       } else if (!isAvailableStatus) {
         reasons.push(
           d.status === 'ON_ASSIGNMENT'
-            ? `Active assignment overlaps current trip (${d.activeJobRef || ''})`
+            ? onTripAvailabilityReason(d.activeJobRef)
             : `Driver status is ${d.status.toLowerCase().replace('_', ' ')}`,
         );
       }
@@ -372,9 +373,7 @@ export class DriverService {
   /**
    * Triggers simulated driver KYC verification (Step 5).
    */
-  async triggerDemoKyc(
-    driverId: string,
-  ): Promise<{
+  async triggerDemoKyc(driverId: string): Promise<{
     kycStatus: DriverKycStatus;
     rawResponse: any;
     driver?: Driver;
@@ -385,9 +384,7 @@ export class DriverService {
   /**
    * Safely triggers simulated driver KYC verification with standardized operation feedback.
    */
-  async safeTriggerDemoKyc(
-    driverId: string,
-  ): Promise<
+  async safeTriggerDemoKyc(driverId: string): Promise<
     OperationFeedback<{
       kycStatus: DriverKycStatus;
       rawResponse: any;

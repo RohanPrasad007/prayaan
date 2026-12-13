@@ -105,3 +105,28 @@ it('leaves another Seller unverified with no saved load even if earlier cargo is
     pickupEvidenceSaved: false,
   });
 });
+it('reads current submitted pool proof newest first, keeping older proof as history', async () => {
+  const q = query(
+    [{ id: 'b', status: 'DELIVERY_PENDING_CONFIRMATION' }],
+    [],
+    [
+      {
+        kind: 'POOL_STOP_PREPARED',
+        details: {
+          consignmentId: 'b',
+          kind: 'DROP',
+          evidenceId: 'corrected-proof',
+        },
+      },
+      {
+        kind: 'POOL_STOP_PREPARED',
+        details: { consignmentId: 'b', kind: 'DROP', evidenceId: 'old-proof' },
+      },
+    ],
+  );
+  const result = await readPoolExecution(q as any, 'trip', 'driver');
+  expect(q.query.mock.calls[1]?.[0]).toContain(
+    'order by created_at desc,id desc',
+  );
+  expect(result?.consignments[0].deliveryEvidenceId).toBe('corrected-proof');
+});

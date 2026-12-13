@@ -1,3 +1,4 @@
+import { currentDeliveryProof } from './currentDeliveryProof';
 import { measurementNote, itemQuantity } from '../loadManifest';
 import { documentBlockerMessage } from '../documentBlockerMessage';
 import { weightKg, measuredKg } from '@/src/services/weightMeasurement';
@@ -559,7 +560,7 @@ export class ApiEvidenceRepository implements IEvidenceRepository {
     tripId: string,
     method: VerificationMethod,
     codeOrSignature: string,
-    evidenceIds: string[],
+    _evidenceIds: string[],
     consignmentId?: string,
   ): Promise<Result<DeliveryVerification>> {
     if (method !== 'otp' || !/^\d{6}$/.test(codeOrSignature)) {
@@ -570,58 +571,13 @@ export class ApiEvidenceRepository implements IEvidenceRepository {
       );
     }
 
-    let savedEvidence: EvidenceItem[];
     try {
-      savedEvidence = await this.evidenceForTrip(tripId);
-    } catch (err: any) {
-      return createError(
-        'ERR_EVIDENCE_READ',
-        err.message || 'Could not load signed delivery proof.',
-        true,
-      );
-    }
-    // Legacy single-delivery photos may lack local consignment metadata. Only
-    // a fresh, unambiguous server trip can bind those photos; never a first-item guess.
-    let legacySingleScope = false;
-    if (
-      consignmentId &&
-      savedEvidence.some(
-        (item) => !item.consignmentId && evidenceIds.includes(item.evidenceId),
-      )
-    ) {
-      try {
-        const trip = await mobileApi.get<any>(`/api/v1/trips/${tripId}`);
-        legacySingleScope =
-          trip?.consignments?.length === 1 &&
-          trip.consignments[0].id === consignmentId;
-      } catch {
-        return createError(
-          'ERR_DELIVERY_EVIDENCE_REQUIRED',
-          'Refresh this delivery before verifying its PIN.',
-          true,
-        );
-      }
-    }
-    const signedProof = savedEvidence.find(
-      (item) =>
-        item.tripId === tripId &&
-        item.stage === 'delivery' &&
-        (!consignmentId ||
-          item.consignmentId === consignmentId ||
-          (!item.consignmentId && legacySingleScope)) &&
-        item.type === 'document_sign' &&
-        item.syncStatus === 'confirmed' &&
-        evidenceIds.includes(item.evidenceId),
-    );
-    if (!signedProof) {
-      return createError(
-        'ERR_DELIVERY_EVIDENCE_REQUIRED',
-        'Upload the signed delivery proof before verifying the receiver code.',
-        true,
-      );
-    }
-
-    try {
+      const generation = mobileApi.getSessionGeneration();
+      const trip = await mobileApi.get<any>(`/api/v1/trips/${tripId}`);
+      mobileApi.assertSessionGeneration(generation);
+      // The caller's cached IDs may predate a quantity correction/re-upload.
+      // Server submission history is authoritative and remains consignment scoped.
+      const signedProof = currentDeliveryProof(trip, tripId, consignmentId);
       const verificationPath = consignmentId
         ? `/api/v1/driver/trips/${tripId}/consignments/${consignmentId}/verify-delivery-otp`
         : `/api/v1/driver/trips/${tripId}/verify-delivery-otp`;
@@ -632,7 +588,7 @@ export class ApiEvidenceRepository implements IEvidenceRepository {
       );
       if (
         receipt?.tripId !== tripId ||
-        (consignmentId && receipt.consignmentId !== consignmentId) ||
+        receipt.consignmentId !== signedProof.consignmentId ||
         receipt.consignmentStatus !== 'DELIVERED' ||
         receipt.codeVerified !== true ||
         receipt.buyerSignoffRequired !== false ||

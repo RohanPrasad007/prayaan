@@ -1,3 +1,4 @@
+import { freshDevicePosition } from './freshDevicePosition';
 import { validCoordinates } from './tripNavigation';
 /**
  * Hardware Location & Telematics Service
@@ -123,17 +124,15 @@ export class LocationService {
         );
       }
 
-      const position = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy?.Balanced ?? 3,
-      });
+      const position = await freshDevicePosition(Location);
 
       const locationPoint: LocationPoint = {
         tripId,
         latitude: position.coords.latitude,
         longitude: position.coords.longitude,
-        accuracyMeters: Math.round(position.coords.accuracy || 10),
+        accuracyMeters: Math.ceil(position.coords.accuracy!),
         capturedAt: new Date(position.timestamp).toISOString(),
-        isSimulated: false,
+        isSimulated: position.mocked === true,
       };
 
       return createSuccess(locationPoint);

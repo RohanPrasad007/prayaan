@@ -1,3 +1,4 @@
+import { validRoadMetrics } from './road-route-metrics.js';
 import { routingResponseJson } from './routing-response.js';
 import type {
   Coordinate,
@@ -169,9 +170,9 @@ export async function geoapifyRoadRoute(
     typeof route.time !== 'number' ||
     !Number.isFinite(route.distance) ||
     !Number.isFinite(route.time) ||
-    route.distance < 1 ||
+    route.distance < 0 ||
     route.distance > 10_000_000 ||
-    route.time < 1 ||
+    route.time < 0 ||
     route.time > 60 * 24 * 60 * 60 ||
     !Array.isArray(route.waypoints) ||
     route.waypoints.length !== 2 ||
@@ -186,6 +187,16 @@ export async function geoapifyRoadRoute(
     origin,
     destination,
   );
+  if (
+    !validRoadMetrics(
+      origin,
+      destination,
+      route.distance,
+      route.time,
+      geometry ?? undefined,
+    )
+  )
+    return null;
   let geometryError: RoadRoute['geometryError'];
   if (!geometry) {
     try {

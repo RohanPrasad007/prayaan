@@ -1,3 +1,4 @@
+import { localTripDraftPending } from './localTripDraftPending';
 import { readRoadGeometry } from '../tripNavigation';
 import { documentBlockerMessage } from '../documentBlockerMessage';
 import { recordPickupArrival, getPickupReadiness } from './pickupReadiness';
@@ -256,10 +257,11 @@ export class ApiTripRepository implements ITripRepository {
         status,
         awaitingBuyerConfirmation:
           String(t.status).toUpperCase() === 'DELIVERY_PENDING_CONFIRMATION',
-        localStatusPending:
-          ['loading', 'at_delivery', 'unloading'].includes(
-            cachedStatus || '',
-          ) && status === cachedStatus,
+        localStatusPending: localTripDraftPending(
+          t.status,
+          cachedStatus,
+          status,
+        ),
         cargoReady: isCargoReady,
         consignments: rawConsignments,
         milestones,
@@ -355,9 +357,7 @@ export class ApiTripRepository implements ITripRepository {
       status,
       awaitingBuyerConfirmation:
         String(t.status).toUpperCase() === 'DELIVERY_PENDING_CONFIRMATION',
-      localStatusPending:
-        ['loading', 'at_delivery', 'unloading'].includes(cachedStatus || '') &&
-        status === cachedStatus,
+      localStatusPending: localTripDraftPending(t.status, cachedStatus, status),
       cargoReady: isCargoReady,
       consignments: rawConsignments,
       milestones,

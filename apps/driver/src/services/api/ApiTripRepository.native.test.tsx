@@ -232,3 +232,66 @@ it.each(['at_delivery', 'unloading'])(
     expect(storage.setItem).not.toHaveBeenCalled();
   },
 );
+it.each(['getActiveTrip', 'getTripById'] as const)(
+  '%s does not report submitted unloading as unsynced, but retains real local drafts',
+  async (method) => {
+    const { mobileApi } = require('./apiClient');
+    const storage = require('@react-native-async-storage/async-storage');
+    await storage.setItem('prayaan_trip_status_server-draft-trip', 'unloading');
+    let status = 'DELIVERY_PENDING_CONFIRMATION';
+    const get = jest
+      .spyOn(mobileApi, 'get')
+      .mockImplementation(async (path: unknown) =>
+        String(path).includes('/dashboard')
+          ? {
+              driver: { id: 'driver' },
+              activeAssignment: {
+                id: 'assignment',
+                trip_id: 'server-draft-trip',
+                assignment_status: 'ACKNOWLEDGED',
+              },
+            }
+          : {
+              id: 'server-draft-trip',
+              status,
+              assignments: [
+                {
+                  id: 'assignment',
+                  driver_id: 'driver',
+                  status: 'ACKNOWLEDGED',
+                },
+              ],
+              consignments: [{ id: 'cargo', status }],
+              events: [],
+              stops: [],
+              legs: [],
+            },
+      );
+    try {
+      const repository = new ApiTripRepository();
+      let result = await repository[method]('server-draft-trip');
+      expect(result.success && result.data).toMatchObject({
+        status: 'unloading',
+        awaitingBuyerConfirmation: true,
+        localStatusPending: false,
+      });
+      status = 'IN_PROGRESS';
+      result = await repository[method]('server-draft-trip');
+      expect(result.success && result.data).toMatchObject({
+        status: 'unloading',
+        awaitingBuyerConfirmation: false,
+        localStatusPending: true,
+      });
+      status = 'DELIVERED';
+      result = await repository[method]('server-draft-trip');
+      expect(result.success && result.data).toMatchObject({
+        status: 'delivered',
+        awaitingBuyerConfirmation: false,
+        localStatusPending: false,
+      });
+    } finally {
+      get.mockRestore();
+      await storage.removeItem('prayaan_trip_status_server-draft-trip');
+    }
+  },
+);

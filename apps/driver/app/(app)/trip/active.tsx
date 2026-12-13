@@ -50,7 +50,10 @@ const LIFECYCLE_STEPS: { status: TripStatus; label: string }[] = [
 
 function getStatusBadge(status: TripStatus, awaitingBuyerConfirmation = false) {
   if (awaitingBuyerConfirmation) {
-    return { label: driverCopy('AWAITING BUYER'), variant: 'pending' as const };
+    return {
+      label: driverCopy('DELIVERY RECEIPT PENDING'),
+      variant: 'pending' as const,
+    };
   }
   switch (status) {
     case 'in_transit':
@@ -504,6 +507,15 @@ export default function ActiveTripScreen() {
     );
   }
 
+  const receiptCargo =
+    trip.consignments?.find((c) => c.id === consignmentId) ||
+    (!consignmentId && trip.consignments?.length === 1
+      ? trip.consignments[0]
+      : undefined);
+  const receiptStatus = String(receiptCargo?.status || '').toUpperCase();
+  const receiptComplete = receiptStatus === 'DELIVERED';
+  const handoverVerified =
+    receiptComplete || !!receiptCargo?.delivery_receipt_verified_at;
   const currentStatusBadge = getStatusBadge(
     trip.status,
     trip.awaitingBuyerConfirmation,
@@ -568,7 +580,7 @@ export default function ActiveTripScreen() {
           }
         />
 
-        <TripGuidance trip={trip} />
+        {!trip.awaitingBuyerConfirmation && <TripGuidance trip={trip} />}
         {trip.status === 'in_transit' && isOwner && (
           <Card
             level={2}
@@ -921,23 +933,78 @@ export default function ActiveTripScreen() {
                 }
               />
             </View>
+          ) : trip.awaitingBuyerConfirmation ? (
+            <View className="gap-3">
+              <Text className="text-sm font-space-bold text-primary">
+                {driverCopy(
+                  receiptComplete
+                    ? 'Delivery complete'
+                    : handoverVerified
+                      ? 'Handover verified'
+                      : 'DELIVERY PIN REQUIRED',
+                )}
+              </Text>
+              <Text className="text-sm font-work text-on-surface-variant">
+                {!receiptCargo
+                  ? driverCopy(
+                      'Refresh this delivery before verifying its PIN.',
+                    )
+                  : receiptComplete
+                    ? driverCopy(
+                        'Goods received. This delivery is complete; no additional Buyer confirmation is required.',
+                      )
+                    : handoverVerified
+                      ? driverCopy(
+                          'This Buyer’s PIN was verified earlier, but final receipt needs reviewed reconciliation. Do not request another PIN or upload the saved proof again.',
+                        )
+                      : driverCopy(
+                          'Delivery is saved on the server. Verify this Buyer’s delivery PIN to complete receipt. No additional Buyer confirmation is required.',
+                        )}
+              </Text>
+              {receiptCargo &&
+                (handoverVerified ||
+                  receiptStatus === 'DELIVERY_PENDING_CONFIRMATION') && (
+                  <>
+                    <Text className="text-xs font-mono">{receiptCargo.id}</Text>
+                    <Button
+                      title={driverCopy(
+                        handoverVerified
+                          ? 'VIEW DELIVERY SUMMARY'
+                          : 'VERIFY BUYER DELIVERY PIN',
+                      )}
+                      disabled={isTransitioning}
+                      onPress={() =>
+                        router.push({
+                          pathname: handoverVerified
+                            ? '/(app)/trip/summary'
+                            : '/(app)/trip/delivery-otp',
+                          params: {
+                            tripId: trip.tripId,
+                            consignmentId: receiptCargo.id,
+                          },
+                        })
+                      }
+                    />
+                  </>
+                )}
+              <Button
+                title={m.refresh}
+                variant="outline"
+                onPress={() => void loadTripData()}
+                disabled={isTransitioning}
+              />
+            </View>
           ) : allowedTransitions.length === 0 ? (
             <View className="p-3 bg-surface-subtle rounded border border-outline">
               <Text className="text-xs font-space-bold text-on-surface text-center">
-                {trip.awaitingBuyerConfirmation
-                  ? driverCopy('AWAITING BUYER DELIVERY CONFIRMATION')
-                  : driverCopy('✓ TRIP REACHED TERMINAL STATE ({value0})', {
-                      value0: driverStatus(trip.status.toUpperCase()),
-                    })}
+                {driverCopy('✓ TRIP REACHED TERMINAL STATE ({value0})', {
+                  value0: driverStatus(trip.status.toUpperCase()),
+                })}
               </Text>
               <Text className="text-[11px] font-work text-on-surface-variant text-center mt-1 mb-3">
-                {trip.awaitingBuyerConfirmation
-                  ? driverCopy(
-                      'The receiver handoff and buyer confirmation must finish before this trip is complete.',
-                    )
-                  : driverCopy(
-                      'No further forward transitions are permitted. Consignment has been archived.',
-                    )}
+                {driverCopy(
+                  'No further forward transitions are permitted. Consignment has been archived.',
+                )}
               </Text>
               {trip.status === 'delivered' && (
                 <View className="flex-col gap-2">

@@ -10693,11 +10693,11 @@
                             },
                             "distanceM": {
                               "type": "integer",
-                              "minimum": 1
+                              "minimum": 0
                             },
                             "durationSeconds": {
                               "type": "integer",
-                              "minimum": 1
+                              "minimum": 0
                             },
                             "provider": {
                               "type": "string",
@@ -24997,11 +24997,11 @@
                               },
                               "distanceM": {
                                 "type": "integer",
-                                "minimum": 1
+                                "minimum": 0
                               },
                               "durationSeconds": {
                                 "type": "integer",
-                                "minimum": 1
+                                "minimum": 0
                               },
                               "provider": {
                                 "type": "string",
@@ -25050,11 +25050,11 @@
                               },
                               "distanceM": {
                                 "type": "integer",
-                                "minimum": 1
+                                "minimum": 0
                               },
                               "durationSeconds": {
                                 "type": "integer",
-                                "minimum": 1
+                                "minimum": 0
                               },
                               "provider": {
                                 "type": "string",
@@ -61909,11 +61909,11 @@
                               },
                               "distanceM": {
                                 "type": "integer",
-                                "minimum": 1
+                                "minimum": 0
                               },
                               "durationSeconds": {
                                 "type": "integer",
-                                "minimum": 1
+                                "minimum": 0
                               },
                               "provider": {
                                 "type": "string",
@@ -61969,11 +61969,11 @@
                         },
                         "distanceM": {
                           "type": "integer",
-                          "minimum": 1
+                          "minimum": 0
                         },
                         "durationSeconds": {
                           "type": "integer",
-                          "minimum": 1
+                          "minimum": 0
                         },
                         "truckSafe": {
                           "type": "boolean",

@@ -129,6 +129,8 @@ function QuantityForm() {
     null,
   );
   const [cargoBayUri, setCargoBayUri] = useState<string | null>(null);
+  const [slipPhotoConfirmed, setSlipPhotoConfirmed] = useState(false);
+  const [bayPhotoConfirmed, setBayPhotoConfirmed] = useState(false);
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
@@ -275,6 +277,7 @@ function QuantityForm() {
         targetTrip.tripId,
         'pickup',
       );
+      assertCurrent();
       if (evdRes.success && evdRes.data.length > 0) {
         const slip = evdRes.data.find(
           (e) => e.evidenceId === qtyRes.data[0]?.evidenceId,
@@ -283,8 +286,14 @@ function QuantityForm() {
           (targetTrip.consignments?.length || 0) <= 1
             ? evdRes.data.find((e) => e.type === 'cargo_loaded')
             : undefined;
-        if (slip) setWeighbridgeSlipUri(slip.localUri);
-        if (bay) setCargoBayUri(bay.localUri);
+        if (slip) {
+          setWeighbridgeSlipUri(slip.localUri);
+          setSlipPhotoConfirmed(slip.syncStatus === 'confirmed');
+        }
+        if (bay) {
+          setCargoBayUri(bay.localUri);
+          setBayPhotoConfirmed(bay.syncStatus === 'confirmed');
+        }
       }
     } catch (err: any) {
       if (!isCurrent()) return;
@@ -322,8 +331,13 @@ function QuantityForm() {
 
         if (!result.canceled && result.assets && result.assets.length > 0) {
           const uri = result.assets[0].uri;
-          if (type === 'weighbridge_slip') setWeighbridgeSlipUri(uri);
-          else setCargoBayUri(uri);
+          if (type === 'weighbridge_slip') {
+            setWeighbridgeSlipUri(uri);
+            setSlipPhotoConfirmed(false);
+          } else {
+            setCargoBayUri(uri);
+            setBayPhotoConfirmed(false);
+          }
         }
       } else {
         const permission =
@@ -346,8 +360,13 @@ function QuantityForm() {
 
         if (!result.canceled && result.assets && result.assets.length > 0) {
           const uri = result.assets[0].uri;
-          if (type === 'weighbridge_slip') setWeighbridgeSlipUri(uri);
-          else setCargoBayUri(uri);
+          if (type === 'weighbridge_slip') {
+            setWeighbridgeSlipUri(uri);
+            setSlipPhotoConfirmed(false);
+          } else {
+            setCargoBayUri(uri);
+            setBayPhotoConfirmed(false);
+          }
         }
       }
     } catch {
@@ -454,6 +473,8 @@ function QuantityForm() {
           });
           if (!slipRes.success) throw new Error(slipRes.error.message);
           slipEvidenceId = slipRes.data.evidenceId;
+          assertCurrent();
+          setSlipPhotoConfirmed(slipRes.data.syncStatus === 'confirmed');
         }
 
         // 2. Save optional bay photo if attached
@@ -467,6 +488,8 @@ function QuantityForm() {
             capturedAt: now,
           });
           if (!photo.success) throw new Error(photo.error.message);
+          assertCurrent();
+          setBayPhotoConfirmed(photo.data.syncStatus === 'confirmed');
         }
 
         // 3. Record verified scale quantity with consignment and package count
@@ -536,17 +559,18 @@ function QuantityForm() {
           : '';
         setSavedReview(reviewMessage);
         Alert.alert(
-          qtyRes.data.reviewRequired
-            ? 'Load recorded · review pending'
-            : 'Load recorded',
           driverCopy(
-            '{value0}\n\nRecord each trip consignment before requesting departure. A recorded measurement is not Fleet approval.',
-            {
-              value0:
-                reviewMessage ||
-                weightAssessmentLabel(qtyRes.data.weightAssessment),
-            },
+            qtyRes.data.reviewRequired
+              ? 'Load recorded · review pending'
+              : 'Pickup quantities saved',
           ),
+          qtyRes.data.reviewRequired
+            ? reviewMessage
+            : driverCopy(
+                qtyRes.data.reviewRequired === false
+                  ? 'No measurement review is required. Request departure after all pickup checks pass.'
+                  : 'Pickup quantities are saved. Refresh the recorded load to check its assessment.',
+              ),
         );
       } catch (err: any) {
         if (!isCurrent()) return;
@@ -568,7 +592,9 @@ function QuantityForm() {
           : 'Confirm pickup measurement',
       ),
       driverCopy(
-        '{value0}\n\nCheck these actual values before saving. Differences may require Fleet review.',
+        comparison.differences.length
+          ? '{value0}\n\nCheck these actual values before saving. Differences may require Fleet review.'
+          : '{value0}\n\nCheck these actual values before saving. The server will validate the measurement.',
         { value0: comparison.summary },
       ),
       [
@@ -951,8 +977,12 @@ function QuantityForm() {
               />
               <View className="absolute top-2 left-2">
                 <Badge
-                  label={driverCopy('LOCALLY RECORDED (PENDING SERVER SYNC)')}
-                  variant="confirmed"
+                  label={driverCopy(
+                    slipPhotoConfirmed
+                      ? 'PHOTO UPLOADED'
+                      : 'LOCALLY RECORDED (PENDING SERVER SYNC)',
+                  )}
+                  variant={slipPhotoConfirmed ? 'confirmed' : 'pending'}
                   size="sm"
                 />
               </View>
@@ -1027,8 +1057,12 @@ function QuantityForm() {
               />
               <View className="absolute top-2 left-2">
                 <Badge
-                  label={driverCopy('LOCALLY RECORDED (PENDING SERVER SYNC)')}
-                  variant="confirmed"
+                  label={driverCopy(
+                    bayPhotoConfirmed
+                      ? 'PHOTO UPLOADED'
+                      : 'LOCALLY RECORDED (PENDING SERVER SYNC)',
+                  )}
+                  variant={bayPhotoConfirmed ? 'confirmed' : 'pending'}
                   size="sm"
                 />
               </View>
@@ -1181,7 +1215,9 @@ function QuantityForm() {
               {hasConfirmedLoad && !editingPickup && (
                 <Text>
                   {driverCopy(
-                    'This pickup measurement is saved. You can correct it before completing pickup when Edit saved pickup is available. Genuine discrepancies still require review.',
+                    savedLoad?.reviewRequired
+                      ? 'This pickup measurement is saved. You can correct it before completing pickup when Edit saved pickup is available. Genuine discrepancies still require review.'
+                      : 'This pickup measurement is saved. You can correct it before completing pickup when Edit saved pickup is available.',
                   )}
                 </Text>
               )}

@@ -1,4 +1,23 @@
 export const hindiCopy = {
+  'Location is on, but no fresh GPS fix was received. Keep this screen open, update the device location and try again.':
+    'लोकेशन चालू है, लेकिन नया GPS स्थान नहीं मिला। यह स्क्रीन खुली रखें, डिवाइस का स्थान अपडेट करें और फिर से कोशिश करें।',
+  'Pickup quantities saved': 'पिकअप की मात्रा सहेजी गई',
+  'No measurement review is required. Request departure after all pickup checks pass.':
+    'माप की समीक्षा आवश्यक नहीं है। पिकअप की सभी जाँच पूरी होने के बाद प्रस्थान का अनुरोध करें।',
+  'Pickup quantities are saved. Refresh the recorded load to check its assessment.':
+    'पिकअप की मात्रा सहेजी गई है। आकलन देखने के लिए दर्ज लोड को रीफ़्रेश करें।',
+  '{value0}\n\nCheck these actual values before saving. The server will validate the measurement.':
+    '{value0}\n\nसहेजने से पहले वास्तविक मान जाँचें। सर्वर माप की जाँच करेगा।',
+  'PHOTO UPLOADED': 'फ़ोटो अपलोड हो गई',
+  'This pickup measurement is saved. You can correct it before completing pickup when Edit saved pickup is available.':
+    'पिकअप का यह माप सहेजा गया है। सहेजा पिकअप संपादित करें उपलब्ध होने पर पिकअप पूरा करने से पहले इसमें सुधार कर सकते हैं।',
+
+  'DELIVERY RECEIPT PENDING': 'डिलीवरी की प्राप्ति बाकी है',
+  'DELIVERY PIN REQUIRED': 'डिलीवरी पिन आवश्यक है',
+  'VERIFY BUYER DELIVERY PIN': 'खरीदार का डिलीवरी पिन सत्यापित करें',
+  'Delivery is saved on the server. Verify this Buyer’s delivery PIN to complete receipt. No additional Buyer confirmation is required.':
+    'डिलीवरी सर्वर पर सहेजी गई है। प्राप्ति पूरी करने के लिए इस खरीदार का डिलीवरी पिन सत्यापित करें। खरीदार से किसी अतिरिक्त पुष्टि की आवश्यकता नहीं है।',
+
   'Your delivery is ready for its receipt PIN':
     'आपकी डिलीवरी प्राप्ति पिन के लिए तैयार है',
   'Inspect the goods and saved proof. Share this delivery’s PIN only after receipt; successful Driver verification completes it.':

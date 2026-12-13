@@ -657,3 +657,58 @@ it('reports internal budget exhaustion rather than pretending geometry is invali
   ).rejects.toMatchObject({ code: 'ROUTING_BUDGET_EXHAUSTED' });
   expect(fetchMock).not.toHaveBeenCalled();
 });
+it('routes and reuses provider-confirmed stationary geometry without dividing zero by zero', async () => {
+  config.GEOAPIFY_API_KEY = 'test-key';
+  const origin = { latitude: 21.077877, longitude: 72.874463 },
+    destination = { latitude: 21.077878, longitude: 72.874464 };
+  const shape = {
+    type: 'MultiLineString',
+    coordinates: [
+      [
+        [72.874299, 21.077835],
+        [72.874299, 21.077836],
+      ],
+    ],
+  };
+  const fetcher = vi.fn(
+    async () =>
+      new Response(
+        JSON.stringify({
+          features: [
+            {
+              geometry: shape,
+              properties: {
+                mode: 'drive',
+                units: 'metric',
+                distance: 0,
+                time: 0.008,
+                waypoints: [
+                  {
+                    location: [origin.longitude, origin.latitude],
+                    original_index: 0,
+                  },
+                  {
+                    location: [destination.longitude, destination.latitude],
+                    original_index: 1,
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+  );
+  vi.stubGlobal('fetch', fetcher);
+  expect(
+    await roadRoute(origin, destination, { requireGeometry: true }),
+  ).toMatchObject({
+    distanceM: 0,
+    durationSeconds: 0,
+    geometry: { type: 'LineString' },
+  });
+  expect(
+    await roadRoute(origin, destination, { requireGeometry: true }),
+  ).toMatchObject({ distanceM: 0, durationSeconds: 0 });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});

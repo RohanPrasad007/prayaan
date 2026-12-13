@@ -1,3 +1,4 @@
+import { onTripAvailabilityReason } from '@/services/driverAvailabilityReason';
 import { BRAND_CONFIG } from '@/config/brand';
 import { httpClient } from '../client/httpClient';
 import {
@@ -373,7 +374,7 @@ export class ApiDriverRepository {
       if (d.status !== 'AVAILABLE') {
         reasons.push(
           d.status === 'ON_ASSIGNMENT'
-            ? `Active assignment overlaps current trip (${d.activeJobRef || ''})`
+            ? onTripAvailabilityReason(d.activeJobRef)
             : `Driver status is ${d.status}`,
         );
       }

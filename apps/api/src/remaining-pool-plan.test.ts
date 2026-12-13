@@ -546,3 +546,50 @@ it('does not bypass delivery deadlines or required road geometry on an explicit 
     })),
   ).rejects.toMatchObject({ code: 'ROUTE_UNAVAILABLE' });
 });
+it('retains pickup/service/capacity checks when the truck is already at the incoming gate', async () => {
+  const atGate = async (from: any, to: any) =>
+    from.latitude === to.latitude && from.longitude === to.longitude
+      ? { ...(await lookup(from, to)), distanceM: 0, durationSeconds: 0 }
+      : lookup(from, to);
+  const params = {
+    ...input({ ...b, is_cargo_ready: false }),
+    position: b.origin,
+  };
+  const result = await planRemainingPool(params, atGate);
+  expect(result.legs[0]).toMatchObject({ distanceM: 0, durationSeconds: 0 });
+  expect(
+    result.stops.find((s) => s.pickupConsignmentIds.includes(b.id)),
+  ).toMatchObject({ completed: false });
+  expect(result.readinessUncertain).toBe(true);
+  const freight = allocateRemainingPoolFreight(
+    result,
+    [
+      { consignmentId: 'a', amountMinor: '1000' },
+      { consignmentId: 'b', amountMinor: '99' },
+    ],
+    [],
+  );
+  expect(freight[0]?.costMinor).toBe('0');
+  expect(freight.reduce((sum, leg) => sum + BigInt(leg.costMinor), 0n)).toBe(
+    1099n,
+  );
+  expect(
+    new Date(result.deliveryEstimates[0]!.estimatedDeliveryAt).getTime(),
+  ).toBeGreaterThan(now);
+  await expect(
+    planRemainingPool(
+      {
+        ...params,
+        incoming: { ...params.incoming, weight_kg: 2000 },
+        vehicle: { ...vehicle, payload_kg: 1500 },
+      },
+      atGate,
+    ),
+  ).rejects.toMatchObject({ code: 'CAPACITY_EXCEEDED' });
+  await expect(
+    planRemainingPool(
+      { ...params, plannedEndAt: new Date(now + 1000).toISOString() },
+      atGate,
+    ),
+  ).rejects.toMatchObject({ code: 'DELIVERY_WINDOW_CONFLICT' });
+});

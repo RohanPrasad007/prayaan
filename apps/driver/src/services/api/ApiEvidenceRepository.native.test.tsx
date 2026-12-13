@@ -596,107 +596,126 @@ it.each(['RECORDED', 'REVIEW_REQUIRED'])(
   },
 );
 
-it('submits an explicit pickup correction online with its revision and existing evidence', async () => {
-  const itemId = '550e8400-e29b-41d4-a716-446655440001';
-  (mobileApi.get as jest.Mock).mockResolvedValue([
-    {
+it.each(['pickup', 'delivery'] as const)(
+  'submits an explicit %s correction and verifies against current submitted proof',
+  async (stage) => {
+    const itemId = '550e8400-e29b-41d4-a716-446655440001';
+    (mobileApi.get as jest.Mock).mockResolvedValue([
+      {
+        id: 'load',
+        trip_id: 'trip',
+        kind: stage === 'pickup' ? 'LOAD' : 'UNLOAD',
+        consignment_id: 'cargo',
+        actual_weight_kg: 1020,
+        actual_package_count: 20,
+        evidence_id: 'confirmed-photo',
+        status: 'REVIEW_REQUIRED',
+        correction_revision: 0,
+        items: [{ order_item_id: itemId, actual_quantity: 100 }],
+      },
+    ]);
+    api.post.mockResolvedValue({
       id: 'load',
-      trip_id: 'trip',
-      kind: 'LOAD',
-      consignment_id: 'cargo',
       actual_weight_kg: 1020,
       actual_package_count: 20,
       evidence_id: 'confirmed-photo',
-      status: 'REVIEW_REQUIRED',
-      correction_revision: 0,
-      items: [{ order_item_id: itemId, actual_quantity: 100 }],
-    },
-  ]);
-  api.post.mockResolvedValue({
-    id: 'load',
-    actual_weight_kg: 1020,
-    actual_package_count: 20,
-    evidence_id: 'confirmed-photo',
-    status: 'RECORDED',
-    correction_revision: 1,
-    correction_reason: 'Correct Rice typing mistake',
-    items: [{ order_item_id: itemId, actual_quantity: 1000 }],
-  });
-  const result = await new ApiEvidenceRepository().recordQuantity({
-    tripId: 'trip',
-    consignmentId: 'cargo',
-    itemId: 'cargo',
-    stage: 'pickup',
-    measuredQuantity: 1020,
-    unit: 'KG',
-    packageCount: 20,
-    evidenceId: 'confirmed-photo',
-    capturedAt: '2026-12-09T00:00:00Z',
-    items: [{ orderItemId: itemId, actualQuantity: 1000 }],
-    correction: {
-      eventId: 'load',
-      expectedRevision: 0,
-      reason: 'Correct Rice typing mistake',
-    },
-  });
-  expect(api.post).toHaveBeenCalledWith(
-    '/api/v1/driver/trips/trip/load-events',
-    expect.objectContaining({
+      status: 'RECORDED',
+      correction_revision: 1,
+      correction_reason: 'Correct Rice typing mistake',
+      items: [{ order_item_id: itemId, actual_quantity: 1000 }],
+    });
+    const result = await new ApiEvidenceRepository().recordQuantity({
+      tripId: 'trip',
+      consignmentId: 'cargo',
+      itemId: 'cargo',
+      stage,
+      measuredQuantity: 1020,
+      unit: 'KG',
+      packageCount: 20,
+      evidenceId: 'confirmed-photo',
+      capturedAt: '2026-12-09T00:00:00Z',
+      items: [{ orderItemId: itemId, actualQuantity: 1000 }],
       correction: {
         eventId: 'load',
         expectedRevision: 0,
         reason: 'Correct Rice typing mistake',
       },
-      items: [{ orderItemId: itemId, actualQuantity: 1000 }],
-      actualWeightKg: 1020,
-      actualPackageCount: 20,
-    }),
-    expect.anything(),
-  );
-  expect(result).toMatchObject({
-    success: true,
-    data: {
-      quantityRecordId: 'load',
-      correctionRevision: 1,
-      reviewRequired: false,
-      measuredQuantity: 1020,
-      items: [{ orderItemId: itemId, actualQuantity: 1000 }],
-    },
-  });
-});
+    });
+    expect(api.post).toHaveBeenCalledWith(
+      '/api/v1/driver/trips/trip/load-events',
+      expect.objectContaining({
+        correction: {
+          eventId: 'load',
+          expectedRevision: 0,
+          reason: 'Correct Rice typing mistake',
+        },
+        items: [{ orderItemId: itemId, actualQuantity: 1000 }],
+        actualWeightKg: 1020,
+        actualPackageCount: 20,
+      }),
+      expect.anything(),
+    );
+    expect(result).toMatchObject({
+      success: true,
+      data: {
+        quantityRecordId: 'load',
+        correctionRevision: 1,
+        reviewRequired: false,
+        measuredQuantity: 1020,
+        items: [{ orderItemId: itemId, actualQuantity: 1000 }],
+      },
+    });
+    if (stage === 'delivery') {
+      (mobileApi.get as jest.Mock).mockResolvedValue(
+        submittedTrip('cargo', 'corrected-proof'),
+      );
+      api.post.mockResolvedValue(completedReceipt('cargo', 'corrected-proof'));
+      const verified =
+        await new ApiEvidenceRepository().submitDeliveryVerification(
+          'trip',
+          'otp',
+          '123456',
+          ['old-proof'],
+          'cargo',
+        );
+      expect(verified.success).toBe(true);
+      expect(api.post).toHaveBeenLastCalledWith(
+        expect.stringContaining('/verify-delivery-otp'),
+        { otp: '123456', evidenceId: 'corrected-proof' },
+        expect.anything(),
+      );
+    }
+  },
+);
 
-it('never sends another Buyer signed proof when verifying a selected consignment', async () => {
-  await AsyncStorage.setItem(
-    'prayaan_trip_evidence_trip',
-    JSON.stringify([
+function submittedTrip(id: string, proof: string) {
+  return {
+    id: 'trip',
+    consignments: [{ id }],
+    events: [
       {
-        tripId: 'trip',
-        consignmentId: 'a',
-        stage: 'delivery',
-        type: 'document_sign',
-        syncStatus: 'confirmed',
-        evidenceId: 'proof-a',
+        id: 'submitted',
+        kind: 'DELIVERY_SUBMITTED',
+        created_at: '2026-12-13T00:00:00Z',
+        details: { evidenceId: proof },
       },
-      {
-        tripId: 'trip',
-        consignmentId: 'b',
-        stage: 'delivery',
-        type: 'document_sign',
-        syncStatus: 'confirmed',
-        evidenceId: 'proof-b',
-      },
-    ]),
-  );
-  api.post.mockResolvedValue({
+    ],
+  };
+}
+function completedReceipt(id: string, proof: string) {
+  return {
     tripId: 'trip',
-    consignmentId: 'b',
+    consignmentId: id,
     consignmentStatus: 'DELIVERED',
     receiptId: 'receipt',
     receivedAt: '2026-12-13T00:00:00Z',
     codeVerified: true,
     buyerSignoffRequired: false,
-    proofOfDeliveryId: 'proof-b',
-  });
+    proofOfDeliveryId: proof,
+  };
+}
+it('never sends another Buyer proof or guesses a consignment from cached evidence', async () => {
+  (mobileApi.get as jest.Mock).mockResolvedValue(submittedTrip('a', 'proof-a'));
   const repo = new ApiEvidenceRepository();
   expect(
     (
@@ -710,13 +729,26 @@ it('never sends another Buyer signed proof when verifying a selected consignment
     ).success,
   ).toBe(false);
   expect(api.post).not.toHaveBeenCalled();
+  (mobileApi.get as jest.Mock).mockResolvedValue({
+    id: 'trip',
+    consignments: [{ id: 'a' }, { id: 'b' }],
+    events: [
+      {
+        id: 'event-b',
+        kind: 'POOL_STOP_PREPARED',
+        created_at: '2026-12-13T00:00:00Z',
+        details: { kind: 'DROP', consignmentId: 'b', evidenceId: 'proof-b' },
+      },
+    ],
+  });
+  api.post.mockResolvedValue(completedReceipt('b', 'proof-b'));
   expect(
     (
       await repo.submitDeliveryVerification(
         'trip',
         'otp',
         '123456',
-        ['proof-a', 'proof-b'],
+        ['proof-a'],
         'b',
       )
     ).success,
@@ -727,58 +759,97 @@ it('never sends another Buyer signed proof when verifying a selected consignment
     expect.anything(),
   );
 });
-
-it('binds old unscoped proof only when fresh server state contains exactly that one delivery', async () => {
+it('uses the submitted proof after correcting 100 to 1000, not the first or newest upload', async () => {
   await AsyncStorage.setItem(
     'prayaan_trip_evidence_trip',
-    JSON.stringify([
-      {
-        tripId: 'trip',
-        stage: 'delivery',
-        type: 'document_sign',
-        syncStatus: 'confirmed',
-        evidenceId: 'legacy-proof',
-      },
-    ]),
+    JSON.stringify(
+      ['old-proof', 'corrected-proof', 'unsubmitted-proof'].map(
+        (evidenceId) => ({
+          tripId: 'trip',
+          consignmentId: 'b',
+          stage: 'delivery',
+          type: 'document_sign',
+          syncStatus: 'confirmed',
+          evidenceId,
+        }),
+      ),
+    ),
   );
+  const trip = submittedTrip('b', 'corrected-proof');
+  (mobileApi.get as jest.Mock).mockResolvedValue(trip);
+  api.post.mockResolvedValue(completedReceipt('b', 'corrected-proof'));
   const repo = new ApiEvidenceRepository();
-  (mobileApi.get as jest.Mock).mockResolvedValue({
-    consignments: [{ id: 'a' }, { id: 'b' }],
-  });
   expect(
     (
       await repo.submitDeliveryVerification(
         'trip',
         'otp',
         '123456',
-        ['legacy-proof'],
+        ['old-proof', 'corrected-proof', 'unsubmitted-proof'],
+        'b',
+      )
+    ).success,
+  ).toBe(true);
+  expect(api.post).toHaveBeenLastCalledWith(
+    expect.anything(),
+    { otp: '123456', evidenceId: 'corrected-proof' },
+    expect.anything(),
+  );
+  // Reopen with no local proof cache; already-saved server evidence stays usable.
+  await AsyncStorage.clear();
+  expect(
+    (
+      await new ApiEvidenceRepository().submitDeliveryVerification(
+        'trip',
+        'otp',
+        '123456',
+        [],
+        'b',
+      )
+    ).success,
+  ).toBe(true);
+  expect(api.post).toHaveBeenLastCalledWith(
+    expect.anything(),
+    { otp: '123456', evidenceId: 'corrected-proof' },
+    expect.anything(),
+  );
+});
+it('does not post a PIN when current submitted proof cannot be read', async () => {
+  (mobileApi.get as jest.Mock).mockRejectedValue(new Error('offline'));
+  expect(
+    (
+      await new ApiEvidenceRepository().submitDeliveryVerification(
+        'trip',
+        'otp',
+        '123456',
+        ['cached-proof'],
         'b',
       )
     ).success,
   ).toBe(false);
   expect(api.post).not.toHaveBeenCalled();
-  (mobileApi.get as jest.Mock).mockResolvedValue({
-    consignments: [{ id: 'b' }],
-  });
-  api.post.mockResolvedValue({
-    tripId: 'trip',
-    consignmentId: 'b',
-    consignmentStatus: 'DELIVERED',
-    receiptId: 'receipt',
-    receivedAt: '2026-12-13T00:00:00Z',
-    codeVerified: true,
-    buyerSignoffRequired: false,
-    proofOfDeliveryId: 'legacy-proof',
-  });
-  expect(
-    (
-      await repo.submitDeliveryVerification(
-        'trip',
-        'otp',
-        '123456',
-        ['legacy-proof'],
-        'b',
-      )
-    ).success,
-  ).toBe(true);
+});
+it('does not verify a PIN if the Driver session changes during proof readback', async () => {
+  (mobileApi.get as jest.Mock).mockResolvedValue(submittedTrip('b', 'proof-b'));
+  const guard = jest
+    .spyOn(mobileApi, 'assertSessionGeneration')
+    .mockImplementationOnce(() => {
+      throw new Error('Driver session changed');
+    });
+  try {
+    expect(
+      (
+        await new ApiEvidenceRepository().submitDeliveryVerification(
+          'trip',
+          'otp',
+          '123456',
+          [],
+          'b',
+        )
+      ).success,
+    ).toBe(false);
+    expect(api.post).not.toHaveBeenCalled();
+  } finally {
+    guard.mockRestore();
+  }
 });
