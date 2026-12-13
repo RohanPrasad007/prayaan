@@ -1,0 +1,41 @@
+// Synthetic catalogue records for form tests, never registered vehicle facts.
+export const referenceCategories = [
+  { id: 'micro', code: 'MICRO_LAST_MILE', name: 'Micro and last mile' },
+  { id: 'special', code: 'SPECIALIZED', name: 'Specialized vehicles' },
+];
+export const referenceModels = [
+  {
+    id: '550e8400-e29b-41d4-a716-446655440001',
+    manufacturer: 'Cargo Maker',
+    model_name: 'Cargo cycle',
+    category_code: 'MICRO_LAST_MILE',
+    category_name: 'Micro and last mile',
+    catalog_row: 4,
+    body_label: 'Cargo cycle',
+    indicative_payload_text: '50–100 kg (indicative)',
+    weight_class_text: 'Unverified source',
+    typical_use: 'Last mile',
+    body_type_options: ['TWO_WHEELER'],
+    fuel_options: ['MANUAL'],
+    payload_kg: null,
+    volume_m3: null,
+    source: 'UNVERIFIED',
+  },
+  {
+    id: '550e8400-e29b-41d4-a716-446655440002',
+    manufacturer: 'Tanker Maker',
+    model_name: 'Liquid carrier',
+    category_code: 'SPECIALIZED',
+    category_name: 'Specialized vehicles',
+    catalog_row: 65,
+    body_label: 'Tanker',
+    indicative_payload_text: '12–20 t GVW',
+    weight_class_text: 'Mixed GVW',
+    typical_use: 'Liquid cargo',
+    body_type_options: ['TANKER'],
+    fuel_options: ['PETROL'],
+    payload_kg: null,
+    volume_m3: null,
+    source: 'UNVERIFIED',
+  },
+];

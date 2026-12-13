@@ -1,0 +1,290 @@
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
+
+@import 'tailwindcss';
+@import '@vt/ui/globals.css';
+
+@theme inline {
+  --color-sand-canvas: var(--sand);
+  --color-sand-elevated: var(--el);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-rust: var(--rust);
+  --color-rust-hover: var(--primary-hover);
+  --color-rust-clay: var(--rust);
+  --color-primary-hover: var(--primary-hover);
+  --color-brand: var(--rust);
+  --color-brand-hover: var(--primary-hover);
+  --color-brand-bright: var(--brand-bright);
+  --color-brand-tint: var(--brand-tint);
+  --color-sage: var(--sage);
+  --color-amber-delay: var(--amber);
+  --color-red-interlock: var(--red);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--mut);
+  --color-line: var(--ln);
+  --color-disabled: var(--disabled);
+  --color-chip-success-bg: var(--chip-success-bg);
+  --color-chip-success-text: var(--chip-success-text);
+  --color-chip-success-border: var(--chip-success-border);
+  --color-chip-warning-bg: var(--chip-warning-bg);
+  --color-chip-warning-text: var(--chip-warning-text);
+  --color-chip-warning-border: var(--chip-warning-border);
+  --color-chip-error-bg: var(--chip-error-bg);
+  --color-chip-error-text: var(--chip-error-text);
+  --color-chip-error-border: var(--chip-error-border);
+  --color-chip-info-bg: var(--chip-info-bg);
+  --color-chip-info-text: var(--chip-info-text);
+  --color-chip-info-border: var(--chip-info-border);
+  --color-chip-new-bg: var(--chip-new-bg);
+  --color-chip-new-text: var(--chip-new-text);
+  --color-chip-new-border: var(--chip-new-border);
+  --color-alert-red: var(--alert-red-bg);
+  --color-alert-amber: var(--alert-amber-bg);
+  --font-archivo: var(--hd);
+  --font-mono: var(--mo);
+  --text-page-title: 26px;
+  --text-page-title--line-height: 1.2;
+  --text-page-title--font-weight: 800;
+  --text-card-title: 16.5px;
+  --text-card-title--line-height: 1.3;
+  --text-card-title--font-weight: 700;
+  --text-stat-number: 34px;
+  --text-stat-number--line-height: 1.1;
+  --text-stat-number--font-weight: 800;
+  --text-body: 13.5px;
+  --text-body--line-height: 1.5;
+  --text-body--font-weight: 500;
+  --text-chip: 11px;
+  --text-chip--line-height: 1.2;
+  --text-chip--letter-spacing: 0.04em;
+  --text-chip--font-weight: 700;
+  --radius-card: 12px;
+  --radius-btn: 8px;
+  --radius-chip: 9999px;
+  --shadow-hard-toast: 0 8px 24px -4px rgba(17, 34, 24, 0.14);
+  --shadow-hard-dialog: 0 18px 40px -8px rgba(17, 34, 24, 0.2);
+  --spacing-sidebar: var(--layout-sidebar-width);
+  --spacing-topbar: var(--layout-topbar-height);
+  --spacing-content-pad: var(--layout-padding);
+  --spacing-grid-gap: var(--layout-gap);
+  --container-layout: var(--layout-max-width);
+}
+
+:root {
+  --background: var(--sand);
+  --foreground: var(--ink);
+  --card: var(--el);
+  --card-foreground: var(--ink);
+  --popover: var(--el);
+  --popover-foreground: var(--ink);
+  --primary: var(--rust);
+  --primary-foreground: #ffffff;
+  --secondary: var(--disabled);
+  --secondary-foreground: var(--ink);
+  --muted: var(--surface-subtle);
+  --muted-foreground: var(--mut);
+  --accent: var(--brand-tint);
+  --accent-foreground: var(--ink);
+  --destructive: var(--red);
+  --border: var(--ln);
+  --input: var(--ln);
+  --ring: var(--brand-bright);
+
+  /* ==========================================================================
+     Prayaan Fleet Green Design System
+     ========================================================================== */
+  --sand: #f5f8f6;
+  --el: #ffffff;
+  --surface-subtle: #f0f6f2;
+  --ln: #d7e4dc;
+  --disabled: #e4ede7;
+
+  --ink: #112218;
+  --mut: #4b6355;
+
+  --rust: #165b33;
+  --primary-hover: #104426;
+  --brand-bright: #16a34a;
+  --brand-tint: #e7f5ec;
+  --sage: #15803d;
+  --amber: #b45309;
+  --red: #b91c1c;
+
+  /* Backward Compatibility Tokens */
+  --color-sand-canvas: var(--sand);
+  --color-sand-elevated: var(--el);
+  --color-line: var(--ln);
+  --color-disabled: var(--disabled);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--mut);
+  --color-rust-clay: var(--rust);
+  --color-sage: var(--sage);
+  --color-amber: var(--amber);
+  --color-red: var(--red);
+
+  /* Status Chip Tints (WCAG 2.2 AA Contrast) */
+  --chip-success-bg: #eaf7ee;
+  --chip-success-text: #15803d;
+  --chip-success-border: #bbf7d0;
+
+  --chip-warning-bg: #fef3c7;
+  --chip-warning-text: #b45309;
+  --chip-warning-border: #fde68a;
+
+  --chip-error-bg: #fef2f2;
+  --chip-error-text: #b91c1c;
+  --chip-error-border: #fecaca;
+
+  --chip-info-bg: #f1f5f9;
+  --chip-info-text: #334155;
+  --chip-info-border: #cbd5e1;
+
+  --chip-new-bg: #e7f5ec;
+  --chip-new-text: #165b33;
+  --chip-new-border: #a7f3d0;
+
+  /* Alert Boxes */
+  --alert-red-bg: #fef2f2;
+  --alert-amber-bg: #fffbeb;
+
+  /* Typography */
+  --hd: 'Archivo', system-ui, -apple-system, sans-serif;
+  --mo: 'JetBrains Mono', monospace;
+  --font-archivo: var(--hd);
+  --font-mono: var(--mo);
+
+  /* Layout Dimensions */
+  --layout-max-width: 1360px;
+  --layout-sidebar-width: 256px;
+  --layout-topbar-height: 60px;
+  --layout-padding: 24px;
+  --layout-gap: 16px;
+
+  /* Radii */
+  --radius-card: 12px;
+  --radius-button: 8px;
+  --radius-chip: 9999px;
+
+  /* Soft Elevation Shadows */
+  --shadow-card: 0 1px 3px rgba(17, 34, 24, 0.06);
+  --shadow-hard-toast: 0 8px 24px -4px rgba(17, 34, 24, 0.14);
+  --shadow-hard-dialog: 0 18px 40px -8px rgba(17, 34, 24, 0.2);
+}
+
+@keyframes indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(350%);
+  }
+}
+
+.animate-indeterminate {
+  animation: indeterminate 1.4s ease-in-out infinite;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: var(--sand);
+  color: var(--ink);
+  font-family: var(--hd);
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Headings: Clean title case by default */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--hd);
+  font-weight: 800;
+  color: var(--ink);
+  letter-spacing: -0.015em;
+}
+
+*:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Legacy utility classes mapped to Prayaan Fleet Green */
+.card {
+  background: var(--el);
+  border: 1px solid var(--ln);
+  border-radius: 12px;
+  padding: 16px;
+  box-shadow: var(--shadow-card);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  font-family: var(--hd);
+  font-weight: 700;
+  font-size: 13px;
+  border: 1px solid var(--rust);
+  background: var(--rust);
+  color: #fff;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.btn.o {
+  background: #fff;
+  color: var(--ink);
+  border-color: var(--ln);
+}
+
+.btn.d {
+  background: var(--red);
+  border-color: var(--red);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--mo);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border: 1px solid;
+  border-radius: 9999px;
+  white-space: nowrap;
+}
+
+.chip.ok {
+  background: var(--chip-success-bg);
+  color: var(--chip-success-text);
+  border-color: var(--chip-success-border);
+}
+.chip.wr {
+  background: var(--chip-warning-bg);
+  color: var(--chip-warning-text);
+  border-color: var(--chip-warning-border);
+}
+.chip.bd {
+  background: var(--chip-error-bg);
+  color: var(--chip-error-text);
+  border-color: var(--chip-error-border);
+}
+.chip.in {
+  background: var(--chip-info-bg);
+  color: var(--chip-info-text);
+  border-color: var(--chip-info-border);
+}
+.chip.ru {
+  background: var(--chip-new-bg);
+  color: var(--chip-new-text);
+  border-color: var(--chip-new-border);
+}

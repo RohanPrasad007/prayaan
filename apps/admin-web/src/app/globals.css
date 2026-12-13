@@ -1,0 +1,25 @@
+@import 'tailwindcss';
+@import '@vt/ui/globals.css';
+@theme {
+  --color-ink: #14251f;
+  --color-canvas: #f5f8f5;
+  --color-forest: #165b33;
+}
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: Arial, Helvetica, sans-serif;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+button {
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 3px solid #16a34a;
+  outline-offset: 2px;
+}

@@ -1,0 +1,20 @@
+{
+  "ignoreBinaries": ["gitleaks"],
+  "ignoreDependencies": ["expo-updates"],
+  "workspaces": {
+    ".": {
+      "entry": [
+        "scripts/*.mjs",
+        "tests/e2e/**/playwright.config.ts",
+        "tests/e2e/**/*.spec.ts"
+      ]
+    },
+    "apps/driver": {
+      "metro": false,
+      "entry": ["metro.config.js"]
+    },
+    "apps/fleet-owner": {
+      "entry": ["src/tests/router-compat.tsx"]
+    }
+  }
+}

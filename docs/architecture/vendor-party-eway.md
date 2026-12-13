@@ -1,0 +1,29 @@
+# Vendor party-issued e-way records
+
+Implementation card: https://trello.com/c/NsDkM9jN. The [API handoff](../api/party-eway-handoff.md) remains the authority for permissions, fields and release gates. Order detail and Seller fulfilment now include a private per-consignment record before a trip exists, alongside the existing trip document packet after assignment.
+
+## Parties and decisions
+
+The selected Seller business owner explicitly records REQUIRED or NOT_REQUIRED with a shipment-specific reason. REQUIRED selects a Seller, Buyer or currently assigned Transporter from the API-projected participants and records that party's declared GSTIN/transporter identifier. The identifier is not independently validated. A Buyer reads the Seller decision and can upload only when its business is the named generator. Ordinary members cannot decide for their Seller business. No raw arbitrary Fleet UUID entry or inferred statutory exemption is required.
+
+The private GET response binds consignment, Seller and Buyer IDs, current shipment status, consumed pickup state, gate flag, authorized generator options and available assigned-vehicle registrations. API RLS still determines what each actor can read. `expectedVersion` pins the decision under the consignment lock (zero means no prior decision); `expectedDecisionVersion` pins upload intent creation. These optional guards preserve older callers while the new Vendor always supplies them. A stale decision returns409, and cancelled/delivered shipments reject new decisions/uploads. Decision edits remain prohibited after consumed pickup handover. No schema, role, migration or credential change is required.
+
+## Private evidence lifecycle
+
+The named generator enters the portal bill's 12-digit number, invoice reference, actual issued/valid-until times, vehicle registration and a nonempty PDF/JPEG/PNG up to10MiB. Local datetime inputs are explicitly labeled with the user's timezone and converted to offset-bearing ISO timestamps. The UI requires an explicit portal-evidence/replacement declaration, not a claim that VT issued or officially verified it.
+
+An intent allocates one private bill record and signed upload. The client validates HTTPS, the canonical VT Supabase host, signed-upload path and exact consignment prefix; it transfers the file using multipart PUT without session cookies, with redirects rejected and upsert disabled, then explicitly completes that same intent. Names, evidence, metadata and signed URLs are not saved in browser storage. The signed URL and selected file exist only in scoped memory. Failed file transfer retains the same intent and pinned fields for an explicit retry. An unknown intent response blocks another intent until explicit record refresh. A pending intent recovered on refresh can be checked for completion by its original submitter or reported cancelled before replacement; another generator member cannot complete someone else's upload. Expired signed URLs may require cancellation/replacement. Do not blindly create fresh intents: each replacement cancels prior current VT evidence.
+
+PARTY_SUPPLIED means upload completion was confirmed. It still requires independent platform manual review; Vendor cannot approve its own evidence. History shows decision version, number/reference, issuance/validity, vehicle, status and manual-review note/time. Previous decisions, rejected/cancelled bills, expired validity, missing vehicle assignment and vehicle mismatch are distinct. Even a current matching manually reviewed record is not a promise of pickup/departure readiness: the server checks all gates again. The current `EWAY_GATE_ENABLED` flag is displayed honestly and is not enabled by this work.
+
+Authorized Seller/generator members can record a reasoned portal cancellation/invalidation report. This cancels the VT record and does not call or cancel anything on the government portal. Private historical evidence remains downloadable for audit, clearly labeled historical; download uses the authorized endpoint, same-consignment canonical signed path, supported MIME/size and a scope-bound blob URL revoked on unmount. A bill number alone, a simulated entry and a manually reviewed file never become government verification.
+
+## Scope, conflict and recovery
+
+Query/cache and component lifetime include actual local viewer ID/email, selected business and consignment. Account/business switches discard drafts, files and late callbacks. Background reads do not silently rebase an edited decision or upload revision. Explicit refresh resets drafts and requires reviewing the new state. Duplicate mutations and simultaneous transfer/decision controls are guarded. Failed/unknown writes keep their draft visible, require explicit refresh before another mutation, and never display success without matching receipt and current readback. Reads refresh on mount/focus or explicit action; no periodic API polling is added. A local timer reevaluates displayed expiry without network traffic.
+
+Decision, upload-intent and evidence/cancellation outcomes also invalidate the selected-business/cargo document packet, including uncertain outcomes that may have cancelled prior evidence. The document panel must reload its authorized manifest rather than retaining a previously current bill as if nothing changed.
+
+## Acceptance boundary
+
+See [verification](../testing/vendor-party-eway-2026-12-11.md). Controlled private Storage/HTTP/RLS tests use disposable synthetic evidence, not an authentic bill. The team has no authorized real bill available. Government authenticity, official issuance, live shipment acceptance, independent Rohan browser/device acceptance and hosted verification remain unproven. Vercel verification is deferred to13December2026. Keep e-way enforcement disabled until the separate release criteria are met.

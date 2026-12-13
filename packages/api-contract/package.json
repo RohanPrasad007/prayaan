@@ -1,0 +1,38 @@
+{
+  "name": "@vt/api-contract",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "sideEffects": false,
+  "types": "./src/index.ts",
+  "exports": {
+    "./mutation-outcome": {
+      "types": "./src/mutation-outcome.d.ts",
+      "default": "./src/mutation-outcome.js"
+    },
+    ".": {
+      "types": "./src/index.ts"
+    },
+    "./road-geometry-policy": {
+      "types": "./src/road-geometry-policy.d.ts",
+      "default": "./src/road-geometry-policy.js"
+    },
+    "./consignment-trip": {
+      "types": "./src/consignment-trip.d.ts",
+      "default": "./src/consignment-trip.js"
+    },
+    "./document-file-policy": {
+      "types": "./src/document-file-policy.d.ts",
+      "default": "./src/document-file-policy.js"
+    }
+  },
+  "scripts": {
+    "generate": "openapi-typescript ../../docs/api/openapi.yaml -o src/generated.ts --immutable",
+    "check": "openapi-typescript ../../docs/api/openapi.yaml -o src/generated.ts --immutable --check",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}

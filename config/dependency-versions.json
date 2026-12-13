@@ -1,0 +1,225 @@
+{
+  "managed": {
+    "dotenv": {
+      "version": "17.2.3",
+      "workspaces": [".", "apps/api"]
+    },
+    "pg": {
+      "version": "8.16.3",
+      "workspaces": [".", "apps/api"]
+    },
+    "pino": {
+      "version": "10.4.0",
+      "workspaces": ["apps/api"]
+    },
+    "pino-http": {
+      "version": "11.0.0",
+      "workspaces": ["apps/api"]
+    },
+    "msw": {
+      "version": "3.0.8",
+      "workspaces": ["apps/vendor-web"]
+    },
+    "@faker-js/faker": {
+      "version": "10.6.0",
+      "workspaces": ["apps/vendor-web"]
+    },
+    "sonner": {
+      "version": "2.0.8",
+      "workspaces": ["apps/vendor-web", "packages/ui"]
+    },
+    "@vt/api-contract": {
+      "version": "0.1.0",
+      "workspaces": [
+        "apps/api",
+        "apps/driver",
+        "apps/fleet-owner",
+        "apps/vendor-web"
+      ]
+    },
+    "@vt/ui": {
+      "version": "0.1.0",
+      "workspaces": ["apps/admin-web", "apps/fleet-owner", "apps/vendor-web"]
+    },
+    "@t3-oss/env-nextjs": {
+      "version": "0.13.11",
+      "workspaces": ["apps/fleet-owner", "apps/vendor-web"]
+    },
+    "better-auth": {
+      "version": "1.7.14",
+      "workspaces": ["apps/api", "apps/fleet-owner", "apps/vendor-web"]
+    },
+    "server-only": {
+      "version": "0.0.1",
+      "workspaces": ["apps/fleet-owner", "apps/vendor-web"]
+    },
+    "react": {
+      "version": "19.3.1",
+      "workspaces": [
+        "apps/admin-web",
+        "apps/api",
+        "apps/driver",
+        "apps/fleet-owner",
+        "apps/vendor-web"
+      ]
+    },
+    "react-dom": {
+      "version": "19.3.1",
+      "workspaces": [
+        "apps/admin-web",
+        "apps/api",
+        "apps/driver",
+        "apps/fleet-owner",
+        "apps/vendor-web"
+      ]
+    },
+    "@types/react": {
+      "version": "19.3.3",
+      "workspaces": [
+        "apps/admin-web",
+        "apps/api",
+        "apps/driver",
+        "apps/fleet-owner",
+        "apps/vendor-web",
+        "packages/ui"
+      ]
+    },
+    "@types/react-dom": {
+      "version": "19.3.0",
+      "workspaces": [
+        "apps/admin-web",
+        "apps/api",
+        "apps/fleet-owner",
+        "apps/vendor-web"
+      ]
+    },
+    "@types/node": {
+      "version": "26.6.11",
+      "workspaces": [
+        "apps/admin-web",
+        "apps/api",
+        "apps/driver",
+        "apps/fleet-owner",
+        "apps/vendor-web"
+      ]
+    },
+    "@tanstack/react-query": {
+      "version": "5.108.4",
+      "workspaces": ["apps/fleet-owner", "apps/vendor-web"]
+    },
+    "@tanstack/react-query-devtools": {
+      "version": "5.108.4",
+      "workspaces": ["apps/fleet-owner"]
+    },
+    "zustand": {
+      "version": "5.1.0",
+      "workspaces": ["apps/driver", "apps/fleet-owner"]
+    },
+    "next": {
+      "version": "16.4.6",
+      "workspaces": ["apps/admin-web", "apps/fleet-owner", "apps/vendor-web"]
+    },
+    "tailwindcss": {
+      "version": "4.3.5",
+      "workspaces": ["apps/admin-web", "apps/fleet-owner", "apps/vendor-web"]
+    },
+    "@tailwindcss/postcss": {
+      "version": "4.3.5",
+      "workspaces": ["apps/admin-web", "apps/fleet-owner", "apps/vendor-web"]
+    },
+    "postcss": {
+      "version": "8.5.34",
+      "workspaces": ["apps/admin-web", "apps/fleet-owner", "apps/vendor-web"]
+    },
+    "typescript": {
+      "version": "7.0.2",
+      "workspaces": [
+        "apps/admin-web",
+        "apps/fleet-owner",
+        "apps/vendor-web",
+        "packages/ui"
+      ]
+    },
+    "lucide-react": {
+      "version": "1.85.0",
+      "workspaces": [
+        "apps/admin-web",
+        "apps/fleet-owner",
+        "apps/vendor-web",
+        "packages/ui"
+      ]
+    },
+    "class-variance-authority": {
+      "version": "0.7.1",
+      "workspaces": ["apps/vendor-web", "packages/ui"]
+    },
+    "react-hook-form": {
+      "version": "7.92.0",
+      "workspaces": ["apps/fleet-owner", "packages/ui"]
+    },
+    "@hookform/resolvers": {
+      "version": "7.0.10",
+      "workspaces": ["apps/fleet-owner"]
+    },
+    "tailwind-merge": {
+      "version": "3.7.2",
+      "workspaces": ["apps/fleet-owner", "apps/vendor-web", "packages/ui"]
+    },
+    "clsx": {
+      "version": "2.1.1",
+      "workspaces": ["apps/fleet-owner", "apps/vendor-web", "packages/ui"]
+    },
+    "zod": {
+      "version": "4.6.7",
+      "workspaces": [".", "apps/api", "apps/fleet-owner", "apps/vendor-web"]
+    },
+    "tsx": {
+      "version": "4.20.6",
+      "workspaces": [".", "apps/api"]
+    },
+    "jsdom": {
+      "version": "31.0.1",
+      "workspaces": ["apps/fleet-owner", "apps/vendor-web"]
+    },
+    "vitest": {
+      "version": "5.1.0",
+      "workspaces": ["apps/api", "apps/fleet-owner", "apps/vendor-web"]
+    },
+    "@next/swc-linux-x64-gnu": {
+      "version": "16.4.6",
+      "workspaces": ["apps/admin-web", "apps/fleet-owner", "apps/vendor-web"]
+    },
+    "@next/swc-linux-x64-musl": {
+      "version": "16.4.6",
+      "workspaces": ["apps/admin-web", "apps/fleet-owner", "apps/vendor-web"]
+    },
+    "@next/swc-win32-x64-msvc": {
+      "version": "16.4.6",
+      "workspaces": ["apps/admin-web", "apps/fleet-owner", "apps/vendor-web"]
+    },
+    "@tailwindcss/oxide-linux-x64-gnu": {
+      "version": "4.3.5",
+      "workspaces": ["apps/admin-web", "apps/vendor-web"]
+    },
+    "@tailwindcss/oxide-linux-x64-musl": {
+      "version": "4.3.5",
+      "workspaces": ["apps/admin-web", "apps/vendor-web"]
+    },
+    "@tailwindcss/oxide-win32-x64-msvc": {
+      "version": "4.3.5",
+      "workspaces": ["apps/admin-web", "apps/vendor-web"]
+    },
+    "leaflet": {
+      "version": "1.9.4",
+      "workspaces": ["apps/vendor-web", "apps/fleet-owner"]
+    },
+    "@types/leaflet": {
+      "version": "1.9.23",
+      "workspaces": ["apps/vendor-web", "apps/fleet-owner"]
+    },
+    "@supabase/supabase-js": {
+      "version": "2.120.0",
+      "workspaces": [".", "apps/api"]
+    }
+  }
+}

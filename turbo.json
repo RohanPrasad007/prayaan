@@ -1,0 +1,35 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "globalDependencies": [
+    "config/dependency-versions.json",
+    "docs/api/openapi.yaml"
+  ],
+  "tasks": {
+    "typecheck": {
+      "dependsOn": ["^typecheck"],
+      "outputs": []
+    },
+    "test": {
+      "dependsOn": ["^typecheck"],
+      "cache": false,
+      "outputs": []
+    },
+    "build": {
+      "dependsOn": ["^typecheck"],
+      "cache": false,
+      "env": [
+        "NEXT_PUBLIC_API_BASE_URL",
+        "NEXT_PUBLIC_API_TIMEOUT_MS",
+        "NEXT_PUBLIC_APP_NAME",
+        "NEXT_PUBLIC_BRAND_SHORT_NAME",
+        "NEXT_PUBLIC_DATA_MODE",
+        "NEXT_PUBLIC_DEFAULT_FLEET_BUSINESS_ID",
+        "NEXT_PUBLIC_VT_API_BASE_URL",
+        "NEXT_PUBLIC_SUPPORT_EMAIL",
+        "VT_API_BASE_URL"
+      ],
+      "passThroughEnv": ["VT_API_BYPASS_SECRET"],
+      "outputs": []
+    }
+  }
+}

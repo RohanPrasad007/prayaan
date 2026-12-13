@@ -1,0 +1,21 @@
+# Vendor direct-bank verification — 11 December2026
+
+Implementation: https://trello.com/c/CrPPYZ8a. [Workflow](../architecture/vendor-direct-bank.md) and [API handoff](../api/direct-bank-payment-handoff.md) define the actual acceptance boundary.
+
+The prior paused work was resumed on feat/vendor-direct-bank from merged main d1f57079. Review found two integration gaps beyond the existing forms: bank pricing could only be accepted through a simulated advance, and carrier instructions were unavailable after open-pool release. Explicit pinned price acceptance and pre-pickup post-release freight instructions now cover those paths; no new schema or payment-provider integration was added.
+
+Focused tests cover exact money/UTR/statement consent, multi-Seller goods versus carrier freight, selected-owner/member visibility, masked/pinned beneficiary replacement, private receipt upload/download, failed upload reuse, payer-claim truth, release failure/success, business/account teardown, digest privacy and stable unknown-outcome keys, direct-bank checkout/reprice/booking retries, and price approval before instructions. Stale-business hashing and old-scope readback are explicitly denied.
+
+The real canonical HTTP/Postgres/runtime-RLS fixture uses vt-staging / tester / akshaytester5280@gmail.com / aqziacloliklfqxvtzjj. It creates disposable synthetic actors, bank details, quotes, order/cargo and receipt objects. It tests early bank-instruction denial before price consent, stale version/wrong-total acceptance refusal, explicit freight approval without payment/release, concurrent single-current goods instruction, changed/stale beneficiary versions, selected-business/dual-owner dispute provenance, private Storage upload/read and outsider denial, exact payer claims/duplicate UTR and payee confirmation, release, post-release pre-pickup carrier instructions and transit denial, reversal and failed pickup readiness. Its cleanup targets only its generated IDs and files. This is not a real NEFT/RTGS transfer.
+
+The initial earlier lifecycle run completed assertions/cleanup but reported an unhandled connection termination and exited1. A clean rerun passed. Expanded fixture setup also initially lacked its Buyer capability; the controlled setup was corrected before rerun. Request timeouts/server connection shutdown are bounded. No connection error was suppressed or counted as a clean pass.
+
+Final full-suite, type/build/contract/Chromium and secret-scan results are recorded with the implementation PR and QA handoff. The production-build browser case uses controlled API responses and the real Seller bank form, checks payer-claim versus explicit payee credit and scans the bank panel with axe. It proves client integration, not live SMTP, bank access or independent sign-in acceptance.
+
+Keep Rohan's independent QA separate. Record exact API/Vendor build/schema revisions, selected business, sanitized before/after records and PASS/FAIL/NOT RUN for the handoff scenarios. Do not attach account numbers, real bank receipts, credentials, UTRs or OTPs. The team has no authorized real-bank test available, and hosted verification remains13December.
+
+## Recorded implementation checks
+
+Full Vendor451tests/79files and API326/59 passed. Final focused bank/checkout32tests/3files passed after marking receipt upload/skip controls as non-submit buttons. All7 workspace typechecks, zero-warning Vendor lint, API build and Fleet/Vendor production builds passed. The complete Chromium suite passed26 journeys with axe, including the real Seller bank form against controlled HTTP responses. The final canonical expanded bank HTTP/RLS/private Storage workflow passed1case with complete synthetic cleanup. Generated OpenAPI/contracts,240-document links, formatting/diff and staged/commit secret scans are required for merge. No real transfer, live bank statement access or hosted/device acceptance is claimed.
+
+Final review additionally verifies the placed→released instruction selector resets to FREIGHT and private bank reads disappear for non-owners. The complete Vendor451/79 suite passed again afterward, followed by Vendor typecheck/lint, fresh Fleet/Vendor production builds and the focused Chromium bank-credit/axe case1/1. The full26-journey browser run is recorded separately above.

@@ -1,0 +1,21 @@
+# Negotiated products verification — 11 December 2026
+
+The [current negotiation repeat](vendor-negotiation-acceptance-2026-12-11.md)
+adds fresh installed-schema actor/feed checks and production-build counter/retry
+acceptance. Earlier pending-schema statements below are historical.
+
+**Subsequent shared rollout,11December:** canonical migrations167–171 are now applied with an explicit reviewed external-source exception. [Current rollout and installed-schema evidence](../operations/migration-rollout-2026-12-11.md) supersedes pending-schema statements in the original test snapshot below. Historical rollback tests remain historical; Android/hosted/independent acceptance is not implied.
+
+Implementation: https://trello.com/c/I1MW67Y1. [Architecture](../architecture/vendor-negotiated-products.md) and [API handoff](../api/negotiated-products-handoff.md) define the complete client contract and rollout boundary.
+
+Controlled Vendor tests cover single and mixed-unit revisions, second-product counters retaining every line, exact accepted version with no latest fallback, inconsistent/missing/duplicate anchors and totals, legacy unit provenance, explicit statuses/deadlines, stale pinned drafts and errors, original Buyer conversion, existing unpaid-order readback, private session/business isolation, focus reconciliation/optional order errors, and unpaid/failed/cancelled/matching simulated receipts. Legacy cart compatibility preserves every accepted item and version with unique IDs rather than one anchor. Real browser print and independent signed-in journey evidence remain separate.
+
+The canonical target guard passed for `vt-staging` in `tester` under `akshaytester5280@gmail.com`. The real HTTP/Postgres/runtime-RLS fixture `src/negotiated-products-db.test.ts` verifies both participants' matching mixed-unit reads, unrelated-account denial, immutable title/unit snapshots, second-product counter preservation, atomic stale ACCEPT/REJECT/COUNTEROFFER rejection, duplicate/missing anchor, foreign-Seller lot, stock/MOQ, expired response and rejected state. It cleans all controlled users/businesses/lots/offers/idempotency records. Seller draft withdrawal passes under current schema. Current-proposer withdrawals needing migration171 return an explicit503 rollout error, not a pass.
+
+The separate rollback-only check compiles migration171 and verifies the original PostgreSQL function definition is restored byte-for-byte after rollback. It does not apply the migration or write the ledger. An attempted SET ROLE check failed because the available owner connection lacks that membership; it was rolled back and proves no future-runtime authorization. The real HTTP fixture exercises current runtime RLS independently. Post-deployment proposer/other-party/accepted-state checks for migration171 remain pending behind the external 167 source collision, alongside general packing-dependent acceptance/conversion and Vercel testing deferred to 13 December.
+
+Full Vendor verification passed 393 tests across 73 files; API units passed 320 across 56 files. Final focused Vendor coverage after response-history/default-note corrections passed 61 across 7 files. The final canonical HTTP/RLS plus migration-compilation fixture passed 2 cases after removing a row-lock change that incorrectly restricted public Buyer lot reads; runtime authorization was preserved. Vendor/API/contracts typechecks, Vendor ESLint zero errors/warnings and both production builds passed. Generated OpenAPI/contract consistency covers 320 operations, 144 request schemas and 308 JSON response schemas;231-document links passed. Formatting and staged/commit secret scans are required before merge. No real bank payment, escrow custody, government verification or hosted acceptance is claimed.
+
+## Installed-schema acceptance after rollout
+
+The11December [In Progress audit](../operations/in-progress-audit-2026-12-11.md) reran both database cases. With `VT_TEST_INSTALLED_MIGRATIONS=1`, the runtime HTTP test now requires ledger171 APPLIED and200/WITHDRAWN for current-proposer withdrawal, matching readback,403 for the other participant,404 for an outsider and409 for repeated withdrawal. It no longer accepts503 as a pass in installed mode. No receipt/trigger replacement occurs before that HTTP assertion; the separate compilation test still rolls its DDL back.

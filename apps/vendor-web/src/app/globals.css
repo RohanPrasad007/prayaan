@@ -1,0 +1,151 @@
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@500;600;700&family=Work+Sans:wght@400;500;600;700&display=swap');
+@import 'tailwindcss';
+@import '@vt/ui/globals.css';
+
+@layer base {
+  :root {
+    /* Prayaan Modern Agri-Green System Colors */
+    --background: #f6f9f7;
+    --foreground: #112218;
+    --card: #ffffff;
+    --card-foreground: #112218;
+    --popover: #ffffff;
+    --popover-foreground: #112218;
+
+    /* Forest Green Primary */
+    --primary: #165b33;
+    --primary-hover: #104426;
+    --primary-foreground: #ffffff;
+
+    /* Agri-Green Secondary */
+    --secondary: #16a34a;
+    --secondary-hover: #15803d;
+    --secondary-foreground: #ffffff;
+
+    /* Soft Sage Muted */
+    --muted: #e8f0ea;
+    --muted-foreground: #4b6355;
+
+    /* Soft Mint Accent */
+    --accent: #e7f5ec;
+    --accent-foreground: #14532d;
+
+    /* Semantic Destructive */
+    --destructive: #b91c1c;
+    --destructive-foreground: #ffffff;
+
+    /* Clean Borders */
+    --border: #d7e4dc;
+    --border-strong: #7a9184;
+    --input: #d7e4dc;
+    --ring: #16a34a;
+    --radius: 0.625rem;
+  }
+
+  * {
+    border-color: var(--border);
+  }
+
+  body {
+    color: var(--foreground);
+    background-color: var(--background);
+    font-family:
+      'Work Sans',
+      system-ui,
+      -apple-system,
+      BlinkMacSystemFont,
+      'Segoe UI',
+      Roboto,
+      sans-serif;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-space {
+    font-family: 'Space Grotesk', system-ui, sans-serif;
+  }
+
+  .font-mono,
+  .font-mono-tag {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+  }
+
+  /* Accessible high-contrast focus indicators (WCAG 2.2 AA) */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+@theme {
+  --color-primary: #165b33;
+  --color-primary-container: #104426;
+  --color-on-primary: #ffffff;
+  --color-inverse-primary: #bbf7d0;
+
+  --color-secondary: #16a34a;
+  --color-secondary-container: #e7f5ec;
+  --color-on-secondary: #ffffff;
+  --color-secondary-fixed: #dcfce7;
+  --color-on-secondary-fixed: #14532d;
+
+  --color-tertiary: #15803d;
+  --color-tertiary-container: #eaf7ee;
+  --color-on-tertiary: #ffffff;
+
+  --color-surface: #f6f9f7;
+  --color-surface-dim: #e8f0ea;
+  --color-surface-bright: #ffffff;
+  --color-surface-container-lowest: #ffffff;
+  --color-surface-container-low: #f0f6f2;
+  --color-surface-container: #e8f0ea;
+  --color-surface-container-high: #dde8e0;
+  --color-surface-container-highest: #d7e4dc;
+
+  --color-on-surface: #112218;
+  --color-on-surface-variant: #4b6355;
+  --color-outline: #7a9184;
+  --color-outline-variant: #d7e4dc;
+
+  --color-error: #b91c1c;
+  --color-error-container: #fef2f2;
+  --color-on-error: #ffffff;
+  --color-on-error-container: #991b1b;
+
+  --color-brand-primary: #165b33;
+  --color-brand-primary-hover: #104426;
+  --color-brand-primary-light: #e7f5ec;
+  --color-brand-dark: #112218;
+  --color-brand-surface: #f6f9f7;
+  --color-brand-border: #d7e4dc;
+}
+
+/* Soft Modern Elevation Shadows */
+.shadow-stamp {
+  box-shadow: 0 1px 2px 0 rgba(17, 34, 24, 0.06);
+}
+
+.shadow-stamp-sm {
+  box-shadow: 0 1px 2px 0 rgba(17, 34, 24, 0.05);
+}
+
+.shadow-earth {
+  box-shadow:
+    0 6px 18px -4px rgba(17, 34, 24, 0.1),
+    0 2px 6px -2px rgba(17, 34, 24, 0.05);
+}
+
+.shadow-earth-lg {
+  box-shadow: 0 16px 40px -8px rgba(17, 34, 24, 0.18);
+}
+
+/* Tabular figures for financial and quantity display */
+.num-tabular {
+  font-variant-numeric: tabular-nums;
+  font-family: 'JetBrains Mono', monospace;
+}

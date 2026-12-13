@@ -1,0 +1,19 @@
+# Pickup search verification — 13 December 2026
+
+[Architecture](../architecture/pooling-pickup-discovery.md), [implementation card](https://trello.com/c/OVMq6QOD), [independent Rohan QA](https://trello.com/c/bpcCT6l1).
+
+## Completed evidence
+
+- Full API unit suite: **611 tests / 94 files**. Full Fleet suite: **553 tests / 83 files**. API/Fleet types, Fleet lint and production API/Fleet builds pass.
+- Combined isolated checks: **36 tests / 5 files** passed, including three real PostgreSQL/RLS whole-consignment pooling journeys and four split-delivery journeys. They retain locked concurrent-claim behavior, independent receipts, correction/recovery and final completion. Changing the pickup radius between preview and claim rejects the snapshot. Road providers remain deterministic fixtures; no live routing quota is spent.
+- Final focused rerun: **30 tests / 3 files** passed after adding the zero-length current-leg case. Its eight restricted-runtime PostGIS tests cover one metre inside, exactly at and one metre outside 200 km; future-corridor proximity far from the truck; completed history and traversed inbound geometry excluded; near-truck/off-route discovery; incomplete-route uncertainty; and degenerate saved geometry without an invented approach.
+- HTTP discovery checks verify filtering/ranking before pagination, exact older requests with explicit blockers, selected-truck ownership, independent GPS precision/freshness and no raw GPS coordinate leakage. Fleet component checks verify separate search/GPS/extra-driving labels, selected-truck query scope, out-of-range guidance and retiring old policy previews without repeat automatic provider spending.
+- **Four production-built desktop/mobile browser journeys pass** for ADD and REMOVE. Mobile ADD recovers from stale/inaccurate discovery after a controlled refreshed fix, then obtains a road preview, reviews fit and claims with the unchanged actor/trip/request provenance. Keyboard/Axe and separate 200 km/200 m/actual-extra-driving labels are checked. These are controlled API/road responses, not real device or live road acceptance.
+- Canonical **vt-staging / tester / akshaytester5280@gmail.com / aqziacloliklfqxvtzjj** passed a read-only synthetic-coordinate PostGIS assessment using the existing restricted prayaan_api connection. No rows, grants or provider credits were changed. No database migration is required.
+- OpenAPI/generated contracts pass. API template inventory includes the optional nonsecret default `VT_POOL_PICKUP_SEARCH_RADIUS_KM=200`; static env coverage and handoff tests pass (3 Node and 19 Python tests). Existing env files may omit it. No updated secret ZIP was generated for this code change. Documentation links and staged/committed secret scans are checked at publication.
+
+## Release and independent acceptance
+
+Implementation: [PR #531](https://github.com/LaKsHaY5280/vt/pull/531). After integrating the independently reviewed Driver delivery-flow PR #530, the 30 pickup-search/PostGIS/HTTP discovery tests passed again; generated contracts and API types are checked on the combined branch. Driver #530 independently passed 411 tests, Driver/API typechecks and 11 focused API checks; Driver lint has zero errors and 200 existing warnings. No dependency or Driver native API changed. Hosted activation is separate; local checks do not establish a newly deployed Vercel build or the reported signed-in route.
+
+[Rohan QA](https://trello.com/c/bpcCT6l1) is actually assigned to Rohan in Review and remains incomplete. Use controlled authorized accounts/device GPS, an unrelated Fleet, real provider approach constraints, remaining versus historical road legs, page/exact-request recovery and GPS/route/radius changes before claim. Capture timestamps, accuracy, distances and outcomes; do not rewrite real commercial terms for testing.

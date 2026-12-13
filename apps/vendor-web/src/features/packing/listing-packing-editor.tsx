@@ -1,0 +1,195 @@
+'use client';
+import { useEffect, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type {
+  VendorLotDetail,
+  VendorLotPackingSelection,
+} from '@vt/api-contract';
+import type { ProductListing } from '@/types/product';
+import { useWorkspace } from '@/features/workspace/workspace-context';
+import { vtFetch } from '@/lib/api-client';
+import { Button } from '@/components/ui/button';
+import { ListingPackingFields } from './listing-packing-fields';
+
+export function ListingPackingEditor({
+  product,
+  onSaved,
+}: {
+  product: ProductListing;
+  onSaved: () => void;
+}) {
+  const { activeBusinessId } = useWorkspace();
+  return (
+    <ScopedEditor
+      key={`${activeBusinessId}:${product.id}`}
+      product={product}
+      businessId={activeBusinessId}
+      onSaved={onSaved}
+    />
+  );
+}
+function ScopedEditor({
+  product,
+  businessId,
+  onSaved,
+}: {
+  product: ProductListing;
+  businessId: string;
+  onSaved: () => void;
+}) {
+  const client = useQueryClient(),
+    lock = useRef(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const [draft, setDraft] = useState<{
+    version: number;
+    links: readonly VendorLotPackingSelection[];
+  } | null>(null);
+  const [valid, setValid] = useState(false),
+    [busy, setBusy] = useState(false),
+    [message, setMessage] = useState('');
+  const key = ['listing-packing', businessId, product.id] as const;
+  const query = useQuery({
+    queryKey: key,
+    queryFn: async () =>
+      (await vtFetch<VendorLotDetail>(`/api/v1/lots/${product.id}`)).data,
+    enabled: Boolean(businessId && businessId === product.sellerId),
+  });
+  if (!businessId || businessId !== product.sellerId)
+    return (
+      <p role="alert">
+        Select this listing’s seller business to edit its packing.
+      </p>
+    );
+  if (query.isError)
+    return (
+      <section>
+        <p role="alert">
+          Could not load current listing packing: {query.error.message}. Refresh
+          the listing before editing.
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => void query.refetch()}
+        >
+          Reload listing packing
+        </Button>
+      </section>
+    );
+  if (!query.data) return <p role="status">Loading current listing packing…</p>;
+  const lot = query.data;
+  if (lot.seller_business_id !== businessId)
+    return <p role="alert">This listing belongs to another business.</p>;
+  const links =
+    draft?.links ??
+    (lot.packing_profiles ?? []).map((p) => ({
+      profileId: p.profileId,
+      profileVersion: p.profileVersion,
+      isDefault: p.isDefault,
+    }));
+  const stale = Boolean(draft && draft.version !== lot.version);
+  return (
+    <section
+      className="flex flex-col gap-3"
+      aria-label="Listing packing editor"
+    >
+      <ListingPackingFields
+        key={lot.unit_code}
+        businessId={businessId}
+        unit={lot.unit_code}
+        value={links}
+        linkedProfiles={lot.packing_profiles ?? []}
+        onChange={(links) =>
+          setDraft((previous) => ({
+            version: previous?.version ?? lot.version,
+            links,
+          }))
+        }
+        onValidityChange={setValid}
+        disabled={busy || stale || lot.status === 'ARCHIVED'}
+      />
+      {stale && (
+        <p role="alert">
+          Listing changed while you were editing. Reload listing packing before
+          choosing profiles again.
+        </p>
+      )}
+      <Button
+        type="button"
+        disabled={
+          !valid ||
+          busy ||
+          stale ||
+          !draft ||
+          !lot.version ||
+          lot.status === 'ARCHIVED'
+        }
+        onClick={async () => {
+          if (lock.current || !valid || !draft || stale) return;
+          lock.current = true;
+          setBusy(true);
+          setMessage('');
+          try {
+            const updated = await vtFetch<VendorLotDetail>(
+              `/api/v1/lots/${lot.id}`,
+              {
+                method: 'PATCH',
+                body: JSON.stringify({
+                  expectedVersion: draft.version,
+                  packingProfiles: draft.links,
+                }),
+              },
+            );
+            if (!alive.current) return;
+            if (
+              updated.data?.id !== lot.id ||
+              updated.data.seller_business_id !== businessId ||
+              !Number.isInteger(updated.data.version) ||
+              updated.data.version <= draft.version
+            )
+              throw Error(
+                'Listing packing response could not be confirmed. Reload before retrying.',
+              );
+            client.setQueryData(key, updated.data);
+            setDraft(null);
+            onSaved();
+            setMessage(
+              'Listing packing saved. Existing booked consignment snapshots remain unchanged.',
+            );
+          } catch (error) {
+            if (!alive.current) return;
+            setMessage(
+              error instanceof Error
+                ? error.message
+                : 'Packing could not be saved. Refresh the listing before retrying.',
+            );
+          } finally {
+            lock.current = false;
+            if (alive.current) setBusy(false);
+          }
+        }}
+      >
+        {busy ? 'Saving listing packing…' : 'Save listing packing'}
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={busy}
+        onClick={async () => {
+          setDraft(null);
+          setMessage('');
+          await query.refetch();
+        }}
+      >
+        Reload listing packing
+      </Button>
+      {message && <p role="status">{message}</p>}
+    </section>
+  );
+}

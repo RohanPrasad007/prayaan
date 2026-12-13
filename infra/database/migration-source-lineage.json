@@ -1,0 +1,990 @@
+{
+  "reason": "Explicit project identifier normalization approved 12 December 2026; database ledger checksums remain unchanged; never replay applied SQL.",
+  "migrations": {
+    "20261030000100": {
+      "filename": "20261030000100_app_core.sql",
+      "normalizedSourceChecksum": "0b960198958b78cc2921abef262194515ca06836025e685e64e5a555a24d00c2",
+      "priorChecksums": [
+        "753461988c5774cc7f239901fc61b8cc45a3e8d553ffca00b2930a3007a2fbbd",
+        "d0ec415f5605028bf7590438db0b918a20382f93f4efca9164f96602f4a64c8f"
+      ]
+    },
+    "20261030001000": {
+      "filename": "20261030001000_runtime_role.sql",
+      "normalizedSourceChecksum": "de75644934242719437ea634ebb767ecebad5752af5d334cd71b7a5625fc0dcf",
+      "priorChecksums": [
+        "25958f56e5da6a31eaa7c362de409dcd5e514ffa7ac025dd3b14098971753f63",
+        "44968aeca8fb2b037e8688f5df82134489101137d4a7f247389942195d9709c1"
+      ]
+    },
+    "20261031001100": {
+      "filename": "20261031001100_auth_role_privileges.sql",
+      "normalizedSourceChecksum": "40beac395a5ba7198d72317e9b92e883e04966daa12386eda89d03fb30411d78",
+      "priorChecksums": [
+        "6f1c9a2ade3c6f4ba53c5ce1dbe305a1317c106aa78ff69696eaa521c38beeee",
+        "cf6aacad3d158728a0c8c67169c262c8568a5110c222e3b4734be0f60bac214d"
+      ]
+    },
+    "20261031001200": {
+      "filename": "20261031001200_actor_context_rls.sql",
+      "normalizedSourceChecksum": "c2b03c1f37fde2807b46bb63ac5f3cc71651c6e9b02f06da480314fb34163511",
+      "priorChecksums": [
+        "0d08a3e25c661ec644b3c79b9c433e0388849e6223608ea11e694f140c6455f1",
+        "16b0a095ea475984d31798af79ee8dbc67e62a36ee0e4f7ce1afcf66454ce401"
+      ]
+    },
+    "20261031001300": {
+      "filename": "20261031001300_actor_owned_records.sql",
+      "normalizedSourceChecksum": "ae002444e318a63bbb88a41714aa64c4efdd8e3b4fb5b9ee0642347e2e8b6d5c",
+      "priorChecksums": [
+        "44ea60b0c72c790e36b858b81c7719c85d23a2c6211d8f96d7aed63a6bab1918",
+        "cc4b3dcb0ecfffd4d607aa0388464dc69a39b00ea1bc8a1da35acba3f1b1dd4d"
+      ]
+    },
+    "20261031001400": {
+      "filename": "20261031001400_business_rls.sql",
+      "normalizedSourceChecksum": "d999312afd38378c7a160c0636b1b0303ee853b5d4d31a41a5dbbcdd881f1709",
+      "priorChecksums": [
+        "2011eb1d4d261724451f9fed61c85b53901ce7ef3384f605422cf94a9af4387f",
+        "4233d14428e9e372b58037e972f7f70ab5d5e53a5e36a14f42de3d91bbbb855a"
+      ]
+    },
+    "20261031001500": {
+      "filename": "20261031001500_integration_foundation.sql",
+      "normalizedSourceChecksum": "6b0209dcb67509c00dc0e91cfa714ecc2de16085aea8fa1336f6706560b9d4c0",
+      "priorChecksums": [
+        "135a46e286960f74603f75c7ea263dffc9e0155b62aee4fdc4c888e071469798",
+        "556422308507ef2baf7dd54ae037fbab1badc459a3efcf45d8d00d2e2c960680"
+      ]
+    },
+    "20261031001600": {
+      "filename": "20261031001600_tenant_rls.sql",
+      "normalizedSourceChecksum": "90eb8d1b54dfdabc7ffaf7131ea354d80e9915a883e8f0016eb5cb63f5b87a24",
+      "priorChecksums": [
+        "7c290d60a051d836af1b834e142e772d53f2d8949a6272c28e56d1459fe960a3",
+        "d18bf156fb6ff040d37a62dc6f2edb955fb7af97accc4e2b750692842b2de600"
+      ]
+    },
+    "20261031001700": {
+      "filename": "20261031001700_returning_safe_reads.sql",
+      "normalizedSourceChecksum": "d0c3c16046d379c30503327dfa0acc513f7438811af3026f30b8b4719e6de2d5",
+      "priorChecksums": [
+        "0c4ab54ca26371cd9fe608dc87cccf96c25ba56a53abf9813bb46c943442da52",
+        "bd953c1d5d9e0358b59838540e04b9991910d32c2f589cf6e175b3a4c75d53e3"
+      ]
+    },
+    "20261031001800": {
+      "filename": "20261031001800_update_visibility_reads.sql",
+      "normalizedSourceChecksum": "266cb076b4931614fe7895108c538976979e10a964e4fe4332f29ce43bb29b12",
+      "priorChecksums": [
+        "9fcf249ad59d0b94d0b82f7e0df3f99ce5098574b3612415403c71f77460f0e4",
+        "e388d1628925e9183bea5195168a0eb55afcec6ac1fa796db06682d3e2fe90a7"
+      ]
+    },
+    "20261031001900": {
+      "filename": "20261031001900_activation_rls.sql",
+      "normalizedSourceChecksum": "81bc969b69d1c1bb0179b82ee099e0aac66ad50f778f2163509e71779455153f",
+      "priorChecksums": [
+        "31cad144267338dd80ea297098d26f2114d78d888780e9f61a8fcbfc79f67eda",
+        "ae84608dab550e650b190626b136f96093df6ff3678cf2b0491318e7e88f0a6b"
+      ]
+    },
+    "20261031002000": {
+      "filename": "20261031002000_onboarding_lock_privilege.sql",
+      "normalizedSourceChecksum": "9f03106a81a71eb151e6e867b7bd2653adea31deb4a563e0dcc742e65a700821",
+      "priorChecksums": [
+        "436c845d6c032daa82659ebeec9bd7f22254e610ce5f0e5852dd29039c0c6190",
+        "65a4ac55fe4d7cc9d155a3607b40aace8665fd94adaf57d884b75d4134d38faa"
+      ]
+    },
+    "20261031002100": {
+      "filename": "20261031002100_rfqs.sql",
+      "normalizedSourceChecksum": "1e30d30beff4c8b9e093f507912182b0562d41659593921b2f9c5e9355467886",
+      "priorChecksums": [
+        "2feda0f275b89bb663dfa7f1872b31817ae98c505bf62ed269124dba2fac9d45",
+        "341c790ee0785b573d36d4f54bd80cefe16057abef1f0778508db21253135513"
+      ]
+    },
+    "20261031002200": {
+      "filename": "20261031002200_rfq_integrity.sql",
+      "normalizedSourceChecksum": "92f9995e1e9ebe0bbf1cc02a60e9c691e8a3fcf3544777792646dfc098b92911",
+      "priorChecksums": [
+        "2a0ef275c318464b2ce0008ca470a4eabe611b17bf87607555a4276f9a8c83af",
+        "efd2f8bf18f6c3248b7f545f43b3b5674f122aee497ab7e7c65b5ad42f957ebc"
+      ]
+    },
+    "20261031002300": {
+      "filename": "20261031002300_offers.sql",
+      "normalizedSourceChecksum": "de86a308bf0eb41ae477668608d241fb906613c522229547afebc566a75aef04",
+      "priorChecksums": [
+        "66032eeca76f7fd58e234498810b64009861696b8c0aefa54ac5f8e59371ba3b",
+        "af737955f4172ae2e13b03d74e7e1611f8fabeddd9d9dc86d707f64cbf6c98f5"
+      ]
+    },
+    "20261031002500": {
+      "filename": "20261031002500_offer_order_integrity.sql",
+      "normalizedSourceChecksum": "1b4d7e2a74409c69ea9f7fceaca9c8a34a1fd8ed1e411a97f814f80b134569df",
+      "priorChecksums": [
+        "856afc9d2cde0d4aee8fc79fd5e87c8d5ad7bcd7523ce135b6ae14f1e12e4735",
+        "fdcfbebfa81983b96f4c35869a1ed5b5e6ce7b75d8f9a8eb5da4248df9f02542"
+      ]
+    },
+    "20261031002600": {
+      "filename": "20261031002600_load_event_resolution.sql",
+      "normalizedSourceChecksum": "2bd8d2286f764cb8155dad1366b9de2276cd11fca9e1641d33bc3406ac182475",
+      "priorChecksums": [
+        "4ac5ec187a6ee385762d46be184ebf8a8e98d931ed1bdf0305b3ee9ef47e1194",
+        "6dd87b7238fc13c20a8aee25609bd9d920d9d727ad1218fd602e98a9ffb47b97"
+      ]
+    },
+    "20261031002700": {
+      "filename": "20261031002700_driver_duty_and_standing_vehicle.sql",
+      "normalizedSourceChecksum": "fbaad9c9e3cba0319b366856b47efa80cf141fa05cd1a17dcda2cdad7569ac35",
+      "priorChecksums": [
+        "b422254a0c23d3180c510db454cc1d4d667f3352d02c3c7054ac924c477b8279",
+        "c367016cfc48a510374e0765acd9ef1a7d6153c3375cb63398a87f120a075af9"
+      ]
+    },
+    "20261101002800": {
+      "filename": "20261101002800_email_identity.sql",
+      "normalizedSourceChecksum": "def3a7bb521aad7d8e9f8fbb2453c7983e11d172ec82f64de34fef230f5e88fb",
+      "priorChecksums": [
+        "396ee98f7ca5614bdb653f3a8372e0a34457c9efe7990eb36fa8706af92533c5",
+        "c4c1d3dfd48719d52888faea7a2de0a423cf1446841551a4a5d469bd3a306bc7"
+      ]
+    },
+    "20261101002900": {
+      "filename": "20261101002900_action_confirmations.sql",
+      "normalizedSourceChecksum": "78b5fb2a2e7e84329733466cb3c45af115085cea60b8109e240d2655d062fac9",
+      "priorChecksums": [
+        "1860bea470a39c3f3ef45a54824a3f6053bc787946be76ca2da9b4c0aa70ef9f",
+        "52edcb05084c16f8b724d6303819ad90914d3061f64d0f2faf3282eef0bb1e59"
+      ]
+    },
+    "20261101003100": {
+      "filename": "20261101003100_integration_units_and_buyer_offers.sql",
+      "normalizedSourceChecksum": "e57c9a98912a2c65b5d7f655e0824d5c4e50211c21357b2ff73ee220bd48c2ae",
+      "priorChecksums": [
+        "a35bd672274b6e96b941af771a4f4050954b0197cacc3b6cec4b45d0b6b89c85",
+        "a46d90f05fe10c73f4cf8982439067ff00fd56d7940b3f36fc10c7772a18bebc"
+      ]
+    },
+    "20261101003200": {
+      "filename": "20261101003200_buyer_offer_items.sql",
+      "normalizedSourceChecksum": "6b9d871afb9705856fa1d0c7b03b38d2a049775c9bbe71da70ecb77c840a65b6",
+      "priorChecksums": [
+        "38f4efe0b50373f9a734a22b4d0dfcc06a6eeeac543073ed21f00ee79ae0575f",
+        "6195d5d47511628dd1cbb39514a87e3f741ed51517947cf966b782ed1b48017b"
+      ]
+    },
+    "20261101003300": {
+      "filename": "20261101003300_driver_demo_workflows.sql",
+      "normalizedSourceChecksum": "bad381f9c4dbdae002fc672e2de5d254e0840e82622247bc9271f81f84fedc48",
+      "priorChecksums": [
+        "83bf8bb376a5b860db968d501469e685dae3265a63d081c47283705217bd80dc",
+        "b8976192066912c877b20e608cc8d0bd610b3b8c409da73f05fdd20e4102909a"
+      ]
+    },
+    "20261101003400": {
+      "filename": "20261101003400_driver_fleet_roster_read.sql",
+      "normalizedSourceChecksum": "993f492cc93ff7112009dd846b0cf001af4cae129f3b5c92caa1a1148dad2e3f",
+      "priorChecksums": [
+        "1bd670b60e159cbddecdc1ecdf5175f844fc0ce41067d0ea4c61a4de671c1d4e",
+        "ce583361a252b2d8d2e2ffda297ac92e43d3c60166fe2fe1a6d6555ee62b2b4f"
+      ]
+    },
+    "20261101003800": {
+      "filename": "20261101003800_multi_item_offers.sql",
+      "normalizedSourceChecksum": "3d2c12fad05909bf179541bd4bb5ea9cbc2df2b87dbf8b7e664ccea9bd949939",
+      "priorChecksums": [
+        "1574b80a950d8bb5fc5a7b5ce2b30b61d2a563a32e969115b30234532b18e050",
+        "f7ab5b21ad5c900c07e86700d739cb99940a2ff43f23acf7872bfe35d9ec98bd"
+      ]
+    },
+    "20261101003900": {
+      "filename": "20261101003900_driver_location.sql",
+      "normalizedSourceChecksum": "b939a2e2931f8e11ce9f987c66c3d4053fa57703bd394f5ac0c08838d9fd46a4",
+      "priorChecksums": [
+        "7ad0318548ce4a53f0db99353da4476682bb01feb303263ff178c7562042d829",
+        "c1b7b079c308d15cc21ca6e55beb788b7912bd491a890ccce0d7d597534acc96"
+      ]
+    },
+    "20261101004200": {
+      "filename": "20261101004200_trip_exceptions.sql",
+      "normalizedSourceChecksum": "d297f0b3145f647984866f0a807f5f2d364f14f8e38db32ffea0545e9bf1f6e3",
+      "priorChecksums": [
+        "8f37664406a192433af47e408ba8d8e7c9b894266b3e20b8e17647a3d38101a1",
+        "d53cfb4e7bb944a822321fc7bc2a5fd8c80ae98e10cd6cf16a73e60bd5ec1d1c"
+      ]
+    },
+    "20261101004300": {
+      "filename": "20261101004300_load_event_items.sql",
+      "normalizedSourceChecksum": "1e546f84756a53e771b651072834330bc5bb2965682c15ff4ce15fa10a8e82eb",
+      "priorChecksums": [
+        "28305cf81a77dc8618b53f5717b49763136151d2cc49834552f1abfc19d15da0",
+        "30590dd86736cf964ac3b0e531bca471cc5613e7b2965fd208a10447f621380e"
+      ]
+    },
+    "20261101004400": {
+      "filename": "20261101004400_driver_order_line_read.sql",
+      "normalizedSourceChecksum": "da14036d1e7840d5f2852fb94e929e25cb392bb6e6c1fd286116c7d9fb6e7a74",
+      "priorChecksums": [
+        "3debd88cbcd62506f5ca9184df4d3eed7e025e091f2c1659bbab93b2d35de2b8",
+        "be5bfa15e32fff5e4f8bb3801f51e3980254d21b248bbc8a81bce190c23d9e99"
+      ]
+    },
+    "20261101004500": {
+      "filename": "20261101004500_trip_change_approvals.sql",
+      "normalizedSourceChecksum": "840a8dbeda965ccd29a314b9f76d317d8c6f443dada6c7abfcd862b3931870e4",
+      "priorChecksums": [
+        "6aefa110907bbe560f4e3f7663e60d62f7725bfc6820027330a02652645cf9da",
+        "834f13a4ac831e045c78db15229ca041fe7979c983a9346b5497e4aab70b94a7"
+      ]
+    },
+    "20261101004600": {
+      "filename": "20261101004600_trip_approval_parties.sql",
+      "normalizedSourceChecksum": "329f743257c76c7be6042b1ca0a1f25ea7e2faa9bf5a67dadb4005a2abdeb237",
+      "priorChecksums": [
+        "00b2d3116b1d95d80beb677b30426126a98c7c8241ede6129c3bd34ce58c324c",
+        "fc65e53ae6e3e0da5d5e43e01434d004bb8d0f767dc709e1c236559113d18773"
+      ]
+    },
+    "20261101004700": {
+      "filename": "20261101004700_trip_change_rejections.sql",
+      "normalizedSourceChecksum": "ca60529619d35e9f22668ed26827a1e3be0b1c663777c9b5a3ae49da567409a1",
+      "priorChecksums": [
+        "9082cb63a3a0060b6f6f7a9784e3cb6af0e436d41202e8d2c5fd66e6718ba360",
+        "bb9ba7d6279775e98866687a4ed3adc0b13e740fce7b8e08bf7de514da04eddc"
+      ]
+    },
+    "20261102004900": {
+      "filename": "20261102004900_location_delivery_boundary.sql",
+      "normalizedSourceChecksum": "97096296f46d40a69c36c1e5a4b206bea8c13b66a27e4cc37c5ca698cd795b5b",
+      "priorChecksums": [
+        "4ecde785e909230934edaf37d946e17267614473f1c67f209cc9e18205b78e6b",
+        "ef4a0538a4b87c0c5b252350ead7fe1d820409b315d91d2277ac81be9d198d2e"
+      ]
+    },
+    "20261102005000": {
+      "filename": "20261102005000_offer_messages.sql",
+      "normalizedSourceChecksum": "7bada08d4ff4c8ff80b34961e419e0cc96ebf363b846622069ae6c0bf2e93ff1",
+      "priorChecksums": [
+        "247dec45859f44d7948630ae09cab3a9d4a127754365c136483fe3cae49ca0de",
+        "a4aec35dfbe4512696c45fcf632c94ad3ca127fa4331e2d56e3321b8f4b08522"
+      ]
+    },
+    "20261102005100": {
+      "filename": "20261102005100_offer_draft_visibility.sql",
+      "normalizedSourceChecksum": "df83ad896b5d16021db895823afe73082227332f6bde44b1845e5d5227bdb96d",
+      "priorChecksums": [
+        "1bff0727e0a88bdee54b25aeaa2604e817a24d1bbe74be9d884cb0622c1c2965",
+        "6e1c13aeaed3576b13c8801e91ff603120123966bed8a295749b17ad3158a2c7"
+      ]
+    },
+    "20261102005200": {
+      "filename": "20261102005200_vehicle_documents.sql",
+      "normalizedSourceChecksum": "aecaa7222c8d999d02ec8efcbac0d4cec55f7aecfc8e1b9c3c7bf83ffaa3d34f",
+      "priorChecksums": [
+        "38dbfc2a03f829dc6b31c7a3b4f90b0fedad118105c7b8c0c1ead3991951fca4",
+        "7f592d753110f3cd72bec6f1738c038eaeb41f39201db6b1dfe03e78a539caf3"
+      ]
+    },
+    "20261102005300": {
+      "filename": "20261102005300_seller_advance_payment_visibility.sql",
+      "normalizedSourceChecksum": "d71c95e325a40e8ecb9be4dec32b7ddbac1c32b0fb65894b64b3bb395ebd2d61",
+      "priorChecksums": [
+        "379b9895b03c85112573a6bbea792dac01aa662e8365a81d68143c7066e24d82",
+        "f5ec304186735072cbb9629cc811759492c2274d7006dfc1589794488c9fd128"
+      ]
+    },
+    "20261103005600": {
+      "filename": "20261103005600_open_transport_marketplace.sql",
+      "normalizedSourceChecksum": "b4824ca94afd7a6a45236ef818f148905266d9465a87ebe0c93a9189932415a7",
+      "priorChecksums": [
+        "0cc6fef4ba8a6a1a96e91954717998e6b6b6aa1adf19f4f5fb778ecc2dc7be0d",
+        "2e7471f240f15e4152dc9bfe3e6ed00e822d29501f09afe17c6ba4c9848735f2"
+      ]
+    },
+    "20261103005700": {
+      "filename": "20261103005700_consignment_delivery_handoffs.sql",
+      "normalizedSourceChecksum": "83fc0b8043e26fcd31cf4af55adc24a8f2df59623e6ccef6e9a592b4128d48a4",
+      "priorChecksums": [
+        "7be4f97c4adbd21943d4cae1087fcaf99e630fdb5b79c51a5331ab6edb03feab",
+        "805682f17bf66af95b42c897cc6337ca8d9acd1e2d1aca068355d9df12b7557c"
+      ]
+    },
+    "20261103005800": {
+      "filename": "20261103005800_buyer_tracking_sample.sql",
+      "normalizedSourceChecksum": "82bab0ace1fa17f6f551a97a94fecbcb3fb9558126c90e041e1aa24913df4c1b",
+      "priorChecksums": [
+        "714c49e08210cb2b0ddca235c270623e32040d58f16f3d0b4335e932127d000c",
+        "9ed8e442fd890042094df7fd3a2fb65d9180ed05779e238e25ad7fea48b39a07"
+      ]
+    },
+    "20261103005900": {
+      "filename": "20261103005900_on_demand_supply.sql",
+      "normalizedSourceChecksum": "b0e7115433dda4f69e774aee2041cb5ac83433fe6f597938ad177c75eb607797",
+      "priorChecksums": [
+        "46be62b9dfd1597be8b9d5bf8a492778b6588ed796118f7df6fe0d322c387247",
+        "8c469595f7547acf86c5f1158ac79085cb5e5b5d0684bff4adfe1b5f5a581131"
+      ]
+    },
+    "20261103006000": {
+      "filename": "20261103006000_seller_self_dispatch.sql",
+      "normalizedSourceChecksum": "4319477f0f2bc24cfb4cec7f545e492aec17eac1573839b51b3a02966463ff22",
+      "priorChecksums": [
+        "53834a6bce1f718a9d393547759ef11bf0fb8bc01d540bd771804d40033fa3fe",
+        "7c1e326982cd81a3a5e3f4224aa0ac5e24470cd73dec66e165cacdad87b3167e"
+      ]
+    },
+    "20261103006100": {
+      "filename": "20261103006100_invoice_drafts.sql",
+      "normalizedSourceChecksum": "5a1c3f793df27bd255937e9506d9d2f1451684b30b8ac493307e7bf3d993fdd3",
+      "priorChecksums": [
+        "18791a9641422be3933e31da8d8a8e803973bdedea27541084fc1ae8381acc88",
+        "1f69f6994532c995288e89ffd86a405066776ab78620b57851e63a3edebd3600"
+      ]
+    },
+    "20261104006400": {
+      "filename": "20261104006400_pin_directory.sql",
+      "normalizedSourceChecksum": "377dbd035224022763f4737d3ef3e10d37f021ee23d128663b3a0228c146bed2",
+      "priorChecksums": [
+        "2b7f459306b07ef2d3adaca67d870f853099f196d70dc930042adfe53e16de68",
+        "4b18cdad9fb1d9956a78bd18c354af46b9ff118f586960f256cdee32924eb707"
+      ]
+    },
+    "20261104006500": {
+      "filename": "20261104006500_driver_push.sql",
+      "normalizedSourceChecksum": "994fcf5e0e92fd2498223f9823fbd608add33311c69b20f3918552ee3ca05137",
+      "priorChecksums": [
+        "79ab30e07742ced5e40ce6cb29e4676e078333c448b1591d2bdd54e57ec73c98",
+        "8f66feac9c2c65205e7dc10e139d39bc391c65293a12cde6532499e705d2bb6d"
+      ]
+    },
+    "20261104006700": {
+      "filename": "20261104006700_extension_runtime_usage.sql",
+      "normalizedSourceChecksum": "4ee75467bf89bfff52b59c5511a4258fb3e101b6fd22b674b98b02402c9ecdd3",
+      "priorChecksums": [
+        "840a9fe1fb189c5ff8c35968823f06f85d68a392c8ca1da064a690b5b9c74cc0",
+        "c4bb2343db34d6e9ead5787cdd995ae625d482f05660ba5984ccb48ff32f8c3a"
+      ]
+    },
+    "20261104006800": {
+      "filename": "20261104006800_listing_images.sql",
+      "normalizedSourceChecksum": "3a30b47b70da1fcbe63d0a67b0b1aea7a8caca2176f6f7f678b84014e4378730",
+      "priorChecksums": [
+        "39644881a2deba571b38c7b61d64f503d4f4740b07cf6183a8520035e3331b76",
+        "801c0b5a4db820e2ccfb55a55b6e5893481a3066a26ccdabba018056eed8d3ac"
+      ]
+    },
+    "20261104006900": {
+      "filename": "20261104006900_realtime_topics.sql",
+      "normalizedSourceChecksum": "e1b3942e25c11a58d1ef599050ae15fc15fa9c332ec20c3466d0cc67614620de",
+      "priorChecksums": [
+        "03a9a59f1b0691a5f8cc9a8a113477ba834e19786f8bb6b4025e81e5df9504aa",
+        "12891fbef36f518d9627eb4f3d285eed59cff6ef8d7d93717a5045312e0d2c5f"
+      ]
+    },
+    "20261104007000": {
+      "filename": "20261104007000_realtime_private_schema_bridge.sql",
+      "normalizedSourceChecksum": "54b65e4719878961727e6038eb266bfee4d85140be9176675648adf1becb6e3e",
+      "priorChecksums": [
+        "319ec9a6bb4a2c17ba6e91948705d3f208a592b29b341924261e70ad7264435e",
+        "8e5666e66e943a07b317a4035719bdc56f71487c40bdfedfcaf161106a812b61"
+      ]
+    },
+    "20261105007200": {
+      "filename": "20261105007200_auth_rate_limit.sql",
+      "normalizedSourceChecksum": "5bfe38abdc9618cad32af9458e50e8ab33ade74b4d216d9ce6b89431e4a41e38",
+      "priorChecksums": [
+        "2d60d8c6cc1ceca8bf17f3dc88651401e19deaa7de30493de0bf8109bc29c72b",
+        "b8a6c4a602f88197f63aa3fdfb856b67c6479640cdc43b9078b09e798fb16754"
+      ]
+    },
+    "20261105007300": {
+      "filename": "20261105007300_fleet_corridor_upsert.sql",
+      "normalizedSourceChecksum": "d887fa0f77261a86a449bf16b790344d2bfb6913bef5a41e1e6993d569208d4a",
+      "priorChecksums": [
+        "3738fe03d931c44fad5a2af3e630ec388799602d3ba7b9d237f5665e12fe9b74",
+        "64ec849bbbd6723388e1169d0504bac9889487a1bb31781edf6522d8b8482c1c"
+      ]
+    },
+    "20261105007400": {
+      "filename": "20261105007400_market_reference_snapshots.sql",
+      "normalizedSourceChecksum": "7a5b31f1a4bcd068e8533294c30871a25eaed0ad09034df96b8f8b76a92a4287",
+      "priorChecksums": [
+        "3ca9297fd8fc568606ed3bc2e328bb41f343cefd2990820de383b912e4dae6f8",
+        "8a101dc87fb32d79522df06d5af3b7eeb15c3a106eb7d58a814fd8333138762c"
+      ]
+    },
+    "20261106007800": {
+      "filename": "20261106007800_listing_derivative_cleanup.sql",
+      "normalizedSourceChecksum": "5287fde6264ce03f4120c1751f6e60183ab607fb0903f9743ff37bd14ac19790",
+      "priorChecksums": [
+        "522931d3921e1a7c71c7ab919bd1354053e2743c095234670e5d29ade16fc5a7",
+        "7732e58a9f244722795231ba341886cfb6d94f7db480b18e34edd59a4ff1088a"
+      ]
+    },
+    "20261106008200": {
+      "filename": "20261106008200_private_worker_heartbeat.sql",
+      "normalizedSourceChecksum": "570486f6ece0c022a2a8f37d304a0fae7ff970afeb3b7d1def6d0eaf48e900fd",
+      "priorChecksums": [
+        "71c5f388085ccd84457abd0baf9aba0dc2e7419eb9925e6d40321ae76160ed59",
+        "788092fad936dab96188d7176910c1c7557fa0310c5b3d28698230586dec87f3"
+      ]
+    },
+    "20261106008300": {
+      "filename": "20261106008300_market_commodity_mappings.sql",
+      "normalizedSourceChecksum": "135fbfe66cdf225818771a7c1249a33c392c51ce543d5ed2a18b94b6a1ab6343",
+      "priorChecksums": [
+        "372aab8eba2cb8f5cd5ddc2d3389ab524cdc30a1836fafdaa5fb14c3247819ba",
+        "5461f033ded746f308cd353018c359163181d3ef587271f9fb2f8949d1306037"
+      ]
+    },
+    "20261110008400": {
+      "filename": "20261110008400_booking_before_cargo_ready.sql",
+      "normalizedSourceChecksum": "625ac46c70b4c1b3994982d20b4c0cd973a9e270aa302e097d0f95e8f34c4900",
+      "priorChecksums": [
+        "bc12538010b6a3038b5e44ece0cb5b6b14263eea96e532691e9c09dac0e75a30",
+        "ca3be5b50b87481f01bc63ff9a536e506e11312b658049a9ffb00d1ac8d3d765"
+      ]
+    },
+    "20261111008800": {
+      "filename": "20261111008800_demo_buyer_cargo_handoff.sql",
+      "normalizedSourceChecksum": "949c41270155f4f0923a100a898178f83710ac9f367eef9032f3f7d86203d5bf",
+      "priorChecksums": [
+        "c11526b7d69c49a1ee8490c4aad7aa12c47f507fe88542cb1f46fe81e094c2c0",
+        "d1bc864a2e8888292f3eb2ae6f2550c011965128a0a5c089fc68a2aa08fba3fc"
+      ]
+    },
+    "20261129009000": {
+      "filename": "20261129009000_function_privileges_and_search_paths.sql",
+      "normalizedSourceChecksum": "f028abdc9c821f8b9405883308e3769996bff80432a40ed2b38839b76143914c",
+      "priorChecksums": [
+        "448fb0e72ccb998f1922461b48f0d31f40c5e161e3dea7203ce53241b546c1e8",
+        "74abdb79e83bb462468925ae6e7ccb6e4818e4a972c7d1a60d1d7d34d2038124"
+      ]
+    },
+    "20261202009100": {
+      "filename": "20261202009100_order_dispute_intake.sql",
+      "normalizedSourceChecksum": "d578e9b0d3ef6fea479b6d43597e23139a889cbe71c6230b15bbcd2f7af6d0b3",
+      "priorChecksums": [
+        "193a0fb92deef68b4171bf0544faf0a03d8e60209ed35ffd900891a44cd5f345",
+        "84ccc7cbb8da5ef06470f997725d9afe2f4a08b021b97184feed86d25ae1a724"
+      ]
+    },
+    "20261203009200": {
+      "filename": "20261203009200_disable_fake_integration.sql",
+      "normalizedSourceChecksum": "a98a0285057cb64eca4b10118a2462e67abfc4022d312fc48f46baf924298864",
+      "priorChecksums": [
+        "00a82f1de5f531b646d62ef694c726b7ffa454d5f930ed6ffba3154cd4e545e3",
+        "8b330b86830454aa7c065d4d77561630bd304e52244ab909de6fd221bb6102f0"
+      ]
+    },
+    "20261203009300": {
+      "filename": "20261203009300_seller_only_pickup_handoff.sql",
+      "normalizedSourceChecksum": "9c85cb0808cc9f585a6bda1784b7e22f58137b6c4fce78850829a6a9408c3131",
+      "priorChecksums": [
+        "ae00b36544058c2d50ab07e9fa8010c88c9f2f0eec4be7db4f34be11f4d5fa0a",
+        "d5cbd7ac00695b32a9bc92c1a7e6759cb985c7633ee8c4890ea6c94982457a22"
+      ]
+    },
+    "20261203009400": {
+      "filename": "20261203009400_driver_sos_inbox_insert.sql",
+      "normalizedSourceChecksum": "7c1f2d40c8795e7700cecfc3e8373ae114e9bc15cdc9de045e02398ed38acab6",
+      "priorChecksums": [
+        "9e007bd38faa2dcf8e3c9c547ed5bc4cebc0bfe755b441348907d56bb2405fa4",
+        "ba5e004a37a8e3881bddc5b008327015b7dc534f4ded08b95a2e60d911d2aae3"
+      ]
+    },
+    "20261203009500": {
+      "filename": "20261203009500_carrier_freight_quotes.sql",
+      "normalizedSourceChecksum": "34aa8b84fb2459d10b5e984a8664f514770773d581da7c114c23054b152027d6",
+      "priorChecksums": [
+        "981f4e5df68735fe93ab5788c6638b6b0b8a219fbb9bdc29779e91a9c7a91fc5",
+        "e2dbfeda1b0af4e5a2b7b7267379962a5f923a8ad2d54ef2eafdbf70c3ef4e80"
+      ]
+    },
+    "20261203009700": {
+      "filename": "20261203009700_lock_invited_quote_order.sql",
+      "normalizedSourceChecksum": "75e427fef498d25861d5065c71da98f47b24fdfb3f6a4bb1bf020c31872037e6",
+      "priorChecksums": [
+        "001e8fb2646aab5f09df156ea54124967fbd1913061ea74389f56056a5f84f4c",
+        "8ed534f1334f40d085f055fd56f66da8f7a25b47a98226d5119b66b1c4c4f1d1"
+      ]
+    },
+    "20261203009800": {
+      "filename": "20261203009800_fix_quote_lock_parameter.sql",
+      "normalizedSourceChecksum": "bed11d4d62161fafc0f94ea33821a988ac6234dcea26ffff69d2cee9de2772c3",
+      "priorChecksums": [
+        "54fab59adcf94b43a9bba55fe34502646338165d6c1993493c411ddfab906594",
+        "d3c650a2442aa42ee033d425e77581564abd1ece0d78dcf9098a7ef2fae9abed"
+      ]
+    },
+    "20261204009900": {
+      "filename": "20261204009900_incident_evidence_links.sql",
+      "normalizedSourceChecksum": "f35b91bd05d0345cb3b5c47e914bc40cd17509b022fa1c826b8080a76198b42d",
+      "priorChecksums": [
+        "b2ff0bfc770a428d2820dc6a0196f9622b5d2327e9c48939ab82e640a1830ab7",
+        "c6bbbcf95cb3569fe995e641c177b92af15dab17925e893df1862053119ae9dc"
+      ]
+    },
+    "20261204010000": {
+      "filename": "20261204010000_fleet_notification_scope.sql",
+      "normalizedSourceChecksum": "7d011d86d61aa40a068cc372c0b6ea6fed6e01960c2d81099ecc4bc974ed01b3",
+      "priorChecksums": [
+        "11671d68ac97a7db5c9314831b605fea058b13bc62ad22c49304d1792fb9642e",
+        "4fc5412994404d6a3cfa730b9e08a58d141d8731d9e340b50f35de8476ce2a2f"
+      ]
+    },
+    "20261205010100": {
+      "filename": "20261205010100_quote_confirmed_orders.sql",
+      "normalizedSourceChecksum": "c6b3d88159fdfe6fe2fcd10468b630d537a20e716bf386f603384cbbc702d5d3",
+      "priorChecksums": [
+        "45f2065d518e5ff33641c34bcc0839425025ffc315356f869565129732d18511",
+        "b41955b5d5068fa497693e5e7b2f1b3e42bbd06090c1531b5966b33fccfd92ef"
+      ]
+    },
+    "20261206010200": {
+      "filename": "20261206010200_require_freight_before_trip.sql",
+      "normalizedSourceChecksum": "03a8b960c3882c67afdc438853ee11cf874c708dcedecada5153cdd70e09ed37",
+      "priorChecksums": [
+        "38ddf8a96ddfd0615106d0651f3ba5990853f3982e0db77322f539db50f763b9",
+        "ea01b3c699902c594e2bc48d7864bdd9cecacf1664e7ad6764efb2c4fd59e378"
+      ]
+    },
+    "20261206010400": {
+      "filename": "20261206010400_driver_support_requests.sql",
+      "normalizedSourceChecksum": "de154e5f6ede8ec6fafdf7ae7c4e46636e63b7d7cd9a8613155f87b637cc9082",
+      "priorChecksums": [
+        "53670c4a73ba76020d16ccb1ef499b46a07f5aec4f86e593d80ca12c4e337d0e",
+        "62a6cfcfd805ee52f8501ffc96d2789d4f3ea0e4a1f4ae734278c2e9bb116ef3"
+      ]
+    },
+    "20261206010500": {
+      "filename": "20261206010500_platform_admin.sql",
+      "normalizedSourceChecksum": "462549cb2e1052033bcce01fe6af8160f5ca7e5dba2d83a6a84d763465d36328",
+      "priorChecksums": [
+        "0df954558410f0295240dd9bfada2a770b647bdd832fae5736ba3620aad945da",
+        "5fd52a6645bd7ba8f2483a6abe1c24478d5cf9183c74c35e891464ac67985662"
+      ]
+    },
+    "20261206010600": {
+      "filename": "20261206010600_platform_admin_hardening.sql",
+      "normalizedSourceChecksum": "1730c83126c5860dd68fa2018aae31aa97d66ce676b001db677bc3c9e6548ce7",
+      "priorChecksums": [
+        "84a1d3e22d0db0da3f22391a47812dba246171fa7c76926143da75ddf9ce58e7",
+        "d2ee39d339240c314fd0b50bb9fc6c48a11e7dbb9d06dcabb9aa495e028a8e3c"
+      ]
+    },
+    "20261206010700": {
+      "filename": "20261206010700_platform_driver_case_read.sql",
+      "normalizedSourceChecksum": "0a2b946c26f45b855da42324b15608a756e171c29ac08f809ac49985ccacb450",
+      "priorChecksums": [
+        "c43fe4775503b3104fa623bf61ca59b4a3a5264120e493dcd8467a007134083e",
+        "dc5a14ed6f4b91c203626339fde3431d2812b123e8c1351168930c4e2c451e47"
+      ]
+    },
+    "20261206010800": {
+      "filename": "20261206010800_platform_audit_replay.sql",
+      "normalizedSourceChecksum": "cdaf6c18fb9c01b6d6af362854d23452c905f956640d35eaddc3d4fa7ae74aa0",
+      "priorChecksums": [
+        "3661db1e40c53df9eebba328765586cb0084902fae15037220454567e9e0dba8",
+        "c294ce97aa660e1d0cb859107d20d84d350bf0d9e6774cc5dd669f822016e3c1"
+      ]
+    },
+    "20261206010900": {
+      "filename": "20261206010900_platform_assignee_directory.sql",
+      "normalizedSourceChecksum": "b7d95dd587810f41177f8153686f2a95dd6d6c7fbe0b32c3f70ee90f4e77f24a",
+      "priorChecksums": [
+        "265aac5a2b96d4f0ffa8f240b1f857fa6670c74114006416e3d2e2ed58df8ec9",
+        "8f314643dc0a3e0b6f260d04263bc89b26efd2e5a2f3e5c335bf89e6f16eaa8c"
+      ]
+    },
+    "20261206011100": {
+      "filename": "20261206011100_platform_fixed_roster.sql",
+      "normalizedSourceChecksum": "b6434d107108cbea545ca1b7b92992bddb4eee0ade9d6efe84089219d8978816",
+      "priorChecksums": [
+        "48215ba3d7b271ee88000bae0e2297fdd36c8b10018a5e3762286951f8e8d142",
+        "6c010d6dc93716d8ee01031491b92dfa981f161aa5084791516f7791e465929d"
+      ]
+    },
+    "20261206011200": {
+      "filename": "20261206011200_pickup_freight_cutoff.sql",
+      "normalizedSourceChecksum": "4e6fcfc0e5a3b4d1c094b96083ac4089d6b1f01e01670e44102a03a8b35cb94b",
+      "priorChecksums": [
+        "ab4c6fe73e489815a9b40a0d9360e619d380983c9489d0d891339ffb3bfcaf4c",
+        "f6f52c1b23c3b6741f9e7a8ece8636de89087db95b39efdda7ce56032513654d"
+      ]
+    },
+    "20261206011300": {
+      "filename": "20261206011300_quote_lock_before_pickup_check.sql",
+      "normalizedSourceChecksum": "0c1cda56b55f75d9de1bd161feb9c2230b7e3b8216415ea820bf84eba1f1056c",
+      "priorChecksums": [
+        "5aef40f55a5a56fd02ebaf85344597d30d3ce615fc89c24599597b0144a626a1",
+        "fe6014795b4b2156a35050790a85e6f0c9a99d83df3d5f4ca4ce0facf20b4710"
+      ]
+    },
+    "20261207011400": {
+      "filename": "20261207011400_reject_same_business_trade.sql",
+      "normalizedSourceChecksum": "139febb6b4177fd10922a3f14c0dda22a03a122a35274829d06872a17021df24",
+      "priorChecksums": [
+        "3b4d5ab8eca844ac7778a675f531aff450db410046bc75e0fe5f49c901ac0323",
+        "72cb7d428646b1fe937f87d00783c98732665fee0895965eb68a1a8a3d1f5340"
+      ]
+    },
+    "20261207011600": {
+      "filename": "20261207011600_driver_pickup_readiness.sql",
+      "normalizedSourceChecksum": "67e55ac658cc0ebf0055aa28094b6fcd7ba33d41626209897141d352553d86f9",
+      "priorChecksums": [
+        "67d3884c8b592db2e9f7caf13929a68ae55331f8a83ddbad21956863d52622db",
+        "8cc5a5ee6a2d497fd5d9bb6a0003453110e15c9ccae0475ccee50030841631fd"
+      ]
+    },
+    "20261207011700": {
+      "filename": "20261207011700_driver_pickup_quote_state.sql",
+      "normalizedSourceChecksum": "25fd9fef1c73f47a5aa403e0b724c4aa2d25848447ed986c13869f5bb46087ce",
+      "priorChecksums": [
+        "54ebb4f93d1a715048c8c8dbf5e2944b164dc5cdfbc71f48ffbaa7271d4b4def",
+        "c014c0a0f3cd2fbbf21a05c7b19df577028ce4a620f22b7f08620265f208aaef"
+      ]
+    },
+    "20261207011800": {
+      "filename": "20261207011800_shipment_contacts.sql",
+      "normalizedSourceChecksum": "a84a1b53199cff8c14b89a3c22731e6f5f3d66bcdee5f74aa42abc00e9a4211d",
+      "priorChecksums": [
+        "f27edfb045e0744126da33bce17d7b43d38970790be69b0a847ddb9018f6d6c7",
+        "f965f7d5c0ed5be769e99d33aedce258558acaef2edd26f8326c642bbe6bbc65"
+      ]
+    },
+    "20261207011900": {
+      "filename": "20261207011900_seller_pickup_quote_state.sql",
+      "normalizedSourceChecksum": "acd8906c0884452ef57db1b70f647593896afe10673b4d8874a2082826e15430",
+      "priorChecksums": [
+        "279e71a0268151b687284bfad733396897b1ad511f7c6d8016dcd8bdb63d7de4",
+        "459dbce1c91345fee44466e7b9f83ee4aeee4d53b8d07251f12551609fbf275f"
+      ]
+    },
+    "20261207012100": {
+      "filename": "20261207012100_verified_business_reviews.sql",
+      "normalizedSourceChecksum": "ed3e3ff0d1fece4a5cea6f72674b73eded406f5de6691df42b3ffe213dc8de2d",
+      "priorChecksums": [
+        "1522f1966d3decab933eb6e9d5832acb496f3643e07b2f0d8b6b9a338a8e20ec",
+        "38aba8d4d59b4acb514fcd516f9903240592f5cb14f1f91b220b0c9d439f3829"
+      ]
+    },
+    "20261207012200": {
+      "filename": "20261207012200_weight_tolerance_policies.sql",
+      "normalizedSourceChecksum": "fa7ca543646ec19066fb70195afab01cf17b21d14e5684a2f7cb92637618cf2b",
+      "priorChecksums": [
+        "7f1b7006ed5dd93e032f032f903bf59cf0e4bc80eabe6dc7f012dd0803ce84e0",
+        "9b6312c2798908faed9754e5eeb5a3355766238b3c91980e5ac0640940bdad10"
+      ]
+    },
+    "20261207012300": {
+      "filename": "20261207012300_weight_policy_driver_read.sql",
+      "normalizedSourceChecksum": "71d6de5ce221313f1bbe34e085b35bf288d6981669eef21d7dc9aa1f14e374fb",
+      "priorChecksums": [
+        "165f54f5f046c6022d482c73f28eb4202d87512bda3b2161422dee21a2256f6b",
+        "e52704a4d9b120bd2f3956984bc387092890402cc754aa76571e3f69d81d76b7"
+      ]
+    },
+    "20261207012400": {
+      "filename": "20261207012400_delivery_proof_documents.sql",
+      "normalizedSourceChecksum": "f1e808004a6d9056e223446db263bce93ef2da63bcebdadf56124d20397a5775",
+      "priorChecksums": [
+        "cf7a865595b82d7a351862082ff7da0523e82f152f2a494128f59fcf796baed4",
+        "dd04f780ecd74b0c7ae3db7523692e974c5f52ce572fee7b23ac2ed7733d1efd"
+      ]
+    },
+    "20261207012500": {
+      "filename": "20261207012500_business_location_versions.sql",
+      "normalizedSourceChecksum": "21ca31d9fd9581db86b4ef511ee966ef80c92c7faf8216977ea176861fbab0f3",
+      "priorChecksums": [
+        "6c925314cb509f0ba78773e1ab2e040a1835544c447d2780f3d3dca2e132499d",
+        "71696c52f455acf192a0e8c180e9b4930e8eb2fee97e8184cb07ea7c0a4a8e8b"
+      ]
+    },
+    "20261207012600": {
+      "filename": "20261207012600_weight_adjustment_agreements.sql",
+      "normalizedSourceChecksum": "81b29095c12760654b1aa32d283bcbd0a2ac700cc93c7b28fa6229cc5bc54423",
+      "priorChecksums": [
+        "836401d1f6840eb54f7a2330a386f35d9771bd655c634e6a05edc1d5fc1c1dbb",
+        "fb4b3cf5fbf9de9d4d9f4622d2565b3bc88df36107a6415f44bc5d926635f6ad"
+      ]
+    },
+    "20261207013100": {
+      "filename": "20261207013100_driver_pickup_freight_lock.sql",
+      "normalizedSourceChecksum": "b31859764267c86e682d2aefacd9fb8b1f31db3352a0964fa0bf15006343be80",
+      "priorChecksums": [
+        "1f410ddf6db0460b86d6d0788eb3582af8aee2f5d8023010d07648d6b1592500",
+        "3e8f36c267ae413c1d08f946dc52c88087c32b2fec467005f1cab167599e58d0"
+      ]
+    },
+    "20261207013200": {
+      "filename": "20261207013200_party_eway_records.sql",
+      "normalizedSourceChecksum": "1fac121b18972f3296681a413b4eb05562431ec74eb9d909773b2c51c4f16fe4",
+      "priorChecksums": [
+        "415cdf3b60599e5a93e72ee147bea6534d639450c635ab9b7eb767a53d27dc8c",
+        "6c76bee651dee44e63035cb9f1ea509a0c5e9717995cf2bff9d18d7855d56931"
+      ]
+    },
+    "20261207013300": {
+      "filename": "20261207013300_direct_bank_payment_records.sql",
+      "normalizedSourceChecksum": "c579c3f6dc159eb41d581e1167d2a2ea1f72a230bffeee76881578238ae12eb6",
+      "priorChecksums": [
+        "3daae48e1d5ca63c72cca8289715edc2cfefd426382aa9abe22403e3b7ba4783",
+        "615e8e124de551ea90b25035b3faabfa45a1ca08fceef56ae2975572cdc71b8d"
+      ]
+    },
+    "20261207013400": {
+      "filename": "20261207013400_direct_bank_pickup_gate.sql",
+      "normalizedSourceChecksum": "68e282a8992739396137f5025e1c497ae7464a4276a6a79feadb36bd4e30776c",
+      "priorChecksums": [
+        "365d36122a94f150eedff6895b368251a1a94c0481fa531f974a56359b4cba3e",
+        "d85f3f9fd0a1280e89e61d9fb8f652901079f576f47d159901d960a1501a7b33"
+      ]
+    },
+    "20261207013450": {
+      "filename": "20261207013450_manual_document_reviews.sql",
+      "normalizedSourceChecksum": "9631a8a37b0dee30f554b5479a7bed5770669466d036a8c8ee9e0a7f1f1255f9",
+      "priorChecksums": [
+        "b221e58ecff47375c8dc2d60bf64a5980c146b4b5b3265f5e214d1e3024678eb",
+        "ff3aa59b0d4bee76100f581fcfe5ada7eb90a090efed9abc02b62b752eefdb55"
+      ]
+    },
+    "20261207013600": {
+      "filename": "20261207013600_geoapify_request_budget.sql",
+      "normalizedSourceChecksum": "3ad01ae7171fb56d856534871dbaa9be31c58b4a29eeb19743b7fa38e5ebe264",
+      "priorChecksums": [
+        "48f0748603b11e87abcb7f1b160e0d3090d885bee6334b1adc8c0240b42d26ef",
+        "67ff1630158792ea4fac73168a44e8130de228070b8ea8a91aebe31ed2e2fdc9"
+      ]
+    },
+    "20261208013700": {
+      "filename": "20261208013700_seller_packing_profiles.sql",
+      "normalizedSourceChecksum": "2b248c22dcfbce57bfaf5e133dec52e5ae374155aecdbab199f482246728960e",
+      "priorChecksums": [
+        "8b30798640836cd578cce31f4e1c7ceb4fc23383c6b0d05234cbef22dd81a64a",
+        "a65e46aaad9a1d3b3726cad125c594b0df628022128a7fb6992cfec3f3b13c37"
+      ]
+    },
+    "20261208013800": {
+      "filename": "20261208013800_consignment_packing_versions.sql",
+      "normalizedSourceChecksum": "6991713cd8021f1ae0871d67e9acae6f33a05050965b5e13c3e9d453d94c536f",
+      "priorChecksums": [
+        "bc950d790959b4d71c69e785471489584936026914217ab4b4acecb561ce8c74",
+        "efb1835a4e71db9cf09e52e8aee0886b9f401a6c59e7fc5f0a0ba5d2d5fbebae"
+      ]
+    },
+    "20261208013900": {
+      "filename": "20261208013900_seller_transport_request_visibility.sql",
+      "normalizedSourceChecksum": "c8d6d9b30dfb2ad7917a4144faba2af3c53216bc30c68a04cdd084287f1bb9d5",
+      "priorChecksums": [
+        "2259aca20674728c238e13059145def78c34bf960b0a9313836a1eb5ec9b0622",
+        "acf6267a23e17031728893d028020670222a14f2f44ad10935ead1f935c0ec55"
+      ]
+    },
+    "20261208014000": {
+      "filename": "20261208014000_seller_transport_request_state_lock.sql",
+      "normalizedSourceChecksum": "de469f82688f4ee18083fa8a39e52f4f08cf3310d7c7abade1e5094deaf42975",
+      "priorChecksums": [
+        "5326947460ec5a93cdc182b0e7f7f1ece7f7a89d54386354ef5d3ce6879ce7e8",
+        "f2070ee9b47989dc00d5ec1b06fda7df76cae928601f99f1252514a8e152e6fc"
+      ]
+    },
+    "20261208014100": {
+      "filename": "20261208014100_actor_app_business_context.sql",
+      "normalizedSourceChecksum": "268e48c4b6bb47bb9e9466e5642202a7f8e7f28d08a9b71c1b706ff7e35848b1",
+      "priorChecksums": [
+        "8b23eea4b788cde03bec9e2172420863bec8aaf262dee9e2373b8de8f6284792",
+        "ad8a21e08404bf98824a69ad89d93fbc19b4ad1f49445af13c07c8882a7e3830"
+      ]
+    },
+    "20261208014200": {
+      "filename": "20261208014200_actor_driver_context.sql",
+      "normalizedSourceChecksum": "3a331752849a1cc8da6cda90d216e0c70f81627af84b69471e10a51a32b8d53e",
+      "priorChecksums": [
+        "61249efdd79dfd5fc9b997375eb5f2cfda775f3eb85a0c407e6c2f7b63e91455",
+        "c9c006ee67ecd17681450e7b47b751791191f5cdda6fbe2f295724a8ce251964"
+      ]
+    },
+    "20261208014600": {
+      "filename": "20261208014600_driver_load_manifest.sql",
+      "normalizedSourceChecksum": "9d3ae6bf5580bff1f28e5ce0fead76ecdb949332c59478079e5e7516f8869b4c",
+      "priorChecksums": [
+        "cfc4b5f27499565bded11964cd2c0c590e5c22a39190bf8f1e74059f7b2b2312",
+        "fd8537368865baaa52267b1faf60b76ff814f65de8b7b1ad19140bb36cfe8ab0"
+      ]
+    },
+    "20261208014900": {
+      "filename": "20261208014900_agmarknet_modal_fetch_budget.sql",
+      "normalizedSourceChecksum": "26bb39e57ad6cfbc56b5b51144f2f42f5176daa4359090fe01710e53a32540cf",
+      "priorChecksums": [
+        "045d5d881e343e6187a7d4e5fa44a9a79fef189755be577033a76b10696d3369",
+        "25812f525b7540c73f6b065ac7a5641f21351ae9619120ca461f5187fed5f202"
+      ]
+    },
+    "20261208015000": {
+      "filename": "20261208015000_canonical_goods_taxonomy.sql",
+      "normalizedSourceChecksum": "a5cc5fa75efe28273a9012a84c813640d40c840861692a8086a611520a5d0a94",
+      "priorChecksums": [
+        "0da4dbaa3b363a8d98e040d4bf6f5e07f70842440b6481df5737da425e4a2381",
+        "0f44c39aec2b725242e5bdbb4d8e482706336cf8344325e4fcf57c7fedfc4d9f"
+      ]
+    },
+    "20261208015100": {
+      "filename": "20261208015100_vehicle_capacity_holds.sql",
+      "normalizedSourceChecksum": "a2f6121af7cdb43a76e863817d11c660cd8d0f5084a8eb60b36a58d9cc9fbed6",
+      "priorChecksums": [
+        "7efee42d9186a4255eedae8c4f8b93eae887b5e313d3ce6ff53d439322a828ec",
+        "b549a7d81488739bb6a86ef7593ea3f451999263c351932f1e0cff56f1d99cab"
+      ]
+    },
+    "20261208015200": {
+      "filename": "20261208015200_active_trip_pooling.sql",
+      "normalizedSourceChecksum": "5dc3d51207c76fe7ac39bd9c009a4a5953166bae497db7bc09f2fe1c8dc404b0",
+      "priorChecksums": [
+        "3cf66579a558029762afb6e5939b4120b2d58cfb28999ccbad94e12dd9e59753",
+        "9757f0fa3cb6259cd6d774d13d01b2d02ba8706e699bb7ae500fbc8ffa8f5ccd"
+      ]
+    },
+    "20261208015300": {
+      "filename": "20261208015300_pool_route_previews.sql",
+      "normalizedSourceChecksum": "9b8868828a10cf90ed94893ab8ee9b690c7c3301330b6d477cfa9cd4c8cf96cf",
+      "priorChecksums": [
+        "3591e2457dfb5c99929f95f135d72bfd30d00eab2dfe908025f27ac6bbc6ba5c",
+        "46b7a01cb85bc153f1bc229968d0100b92aaf7ca33d92a4995e995a9ec40611c"
+      ]
+    },
+    "20261209015400": {
+      "filename": "20261209015400_platform_freight_tariff.sql",
+      "normalizedSourceChecksum": "7623efa5f903f5da42d7920033006c3e7fa7a9ebd5690b15d04fd9cb0aea6db5",
+      "priorChecksums": [
+        "2e55943469ad3511f69b5ccf9985f20c0c9d558ddccc58fbf05f131bfac30db7",
+        "bc939c0974abb3b53d6781b064976294290a65d367df417d0839cb76e3b62446"
+      ]
+    },
+    "20261209015500": {
+      "filename": "20261209015500_platform_freight_bank_beneficiary.sql",
+      "normalizedSourceChecksum": "4c72419089e20f42547934aa67a2a2e23f651b3a7b8b6610d0911a2b87b186c7",
+      "priorChecksums": [
+        "fdb0cba7e71eaf01bbc31f7465f8cce03955b8a7ade3d00e0d845a45efcb6bc7",
+        "ffbde7d418dd95808245296644e0b1f74e62ba494f4e76f3ca30578d1d57c5b7"
+      ]
+    },
+    "20261209015700": {
+      "filename": "20261209015700_delivery_measurement_corrections.sql",
+      "normalizedSourceChecksum": "4ee7ad71beb55ce4e892ed10c429d862793ca984ee2193c39f981bef65c425ca",
+      "priorChecksums": [
+        "1e7a65e27f3da3e8423295b9b8d3f2580b8241a10417c7bc184e6d4886f5c898",
+        "1ee2f9ee36938537a1e29e4942c3c706eb543de30d7e029c6db4ba667fbe6579"
+      ]
+    },
+    "20261209015800": {
+      "filename": "20261209015800_measurement_correction_audit_guards.sql",
+      "normalizedSourceChecksum": "e5359de675226152b33dd2e0542c079b6b2648fdd3f6cd1f0c0a2746bc8f4efd",
+      "priorChecksums": [
+        "2f53c5d29313d42cb50fda6c77ef9ea72511d525e65d201a8955359ca483fd5c",
+        "e860efb9bb62913bc4c5816dbce230492eb0f4f500ff747e3d36c110d90e1afc"
+      ]
+    },
+    "20261209015900": {
+      "filename": "20261209015900_delivery_receipt_readiness.sql",
+      "normalizedSourceChecksum": "13a7ad22b37e2a0d7129fcfad35530cb01c838c7858abd6c6187a8d922c69aff",
+      "priorChecksums": [
+        "52844aeb4419524a0ef866d2a0123fc6daa5e82d5ba411f3255c725415366e03",
+        "98443d2d07acfcd8a38807d155747b8d3f848c1f56e13a9864c6cb155af668e8"
+      ]
+    },
+    "20261210016500": {
+      "filename": "20261210016500_destination_reapproval.sql",
+      "normalizedSourceChecksum": "0a6e55b703b97f66d8be1c9425cbf1524c18349a2e18e912da3a5296eef83d9a",
+      "priorChecksums": [
+        "02ca0065fedaee267732e1a71510dc5fbe4dabd7969e3ad45c5d838c8f4acacb",
+        "1569eb094d045b3a588b90014cdf479e385137f86382fc5a6ee1bb781f2c4307"
+      ]
+    },
+    "20261210016600": {
+      "filename": "20261210016600_corrected_trip_window.sql",
+      "normalizedSourceChecksum": "c86e3138d045af8a418275ca2be767c1205930199064fb523cc9437b76855d14",
+      "priorChecksums": [
+        "2c8eabbd1e0f2db20667eb8a7708b65cf8dd31aa531561dbfc832e9068f243d4",
+        "c28c9c8afac6afc0fa1245db6b60950cd5eb4553d31eb70be8fd5293464e60ca"
+      ]
+    },
+    "20261210016700": {
+      "filename": "20261210016700_canonical_fleet_corridors.sql",
+      "normalizedSourceChecksum": "46d7afe3dcb726b92d1ddde15821260c05d764b282d040472c27eeb076334435",
+      "priorChecksums": [
+        "246c4fb2362900b52ccd0e8f77068d1e246628f2ddaffbacc672764152992231",
+        "abb1764df52581404a639c2ec1b6098253eb5b6d4b821db6d50c277454800da7"
+      ]
+    },
+    "20261211016800": {
+      "filename": "20261211016800_listing_packing_profiles.sql",
+      "normalizedSourceChecksum": "72c8f2fe5790584dbe0f07c276f812390d0dca4d4abd7aa346ea84fbf71261f9",
+      "priorChecksums": [
+        "44d542bd75bccf689d79d52c3ae3e68ce0331b4e8655c9d87536b87024e1f6ab",
+        "e632162972fec74bac990b9ccaccefd2742db02561b2a0b86001715ea1233bf4"
+      ]
+    },
+    "20261211017000": {
+      "filename": "20261211017000_delivery_receipt_actual_loaded_baseline.sql",
+      "normalizedSourceChecksum": "265110f1b427c2d6f97c52d57b2fb7be8b0d554844ef2158f11a91ea9a131171",
+      "priorChecksums": [
+        "23a58359d9e6c2c7eafadb946a7728046a80f27f86a1e62a9fa4859478abfb4a",
+        "7f2ccc4345087f8e4485232b4962c35d6d762bfdbbaa74c81656e3df6e5c351f"
+      ]
+    },
+    "20261211017100": {
+      "filename": "20261211017100_offer_proposer_withdrawal.sql",
+      "normalizedSourceChecksum": "9f3db3136d5931d0c1929cbcc88094598683acf555a2eb8051a17d3711c82d96",
+      "priorChecksums": [
+        "9f931123426a97ee6d61862d3b6899f695b57195464aff058d9ff92fb54dd7c2",
+        "fc596d509067f6636e84a6c743f34bde52cd5e89c014d1b05f401493485bc475"
+      ]
+    },
+    "20261211017200": {
+      "filename": "20261211017200_admin_entity_verification.sql",
+      "normalizedSourceChecksum": "f303e6c3f7457a842ec14f698c8a7926bb762e39293d2391668b4ac9c3298df2",
+      "priorChecksums": [
+        "4a7cd05ebd851af2b3774bf314502c3e669dd47ae33fe3ae7b0fcd102398c953",
+        "9cb51858ec28085d8b60e4392c86af31ba22fe187ba4912b620430230b88c22b",
+        "d98828053c9793ec0be86ea5a2941ed2c9a5d05c22ff249b0063dcc820b17406"
+      ]
+    },
+    "20261211017300": {
+      "filename": "20261211017300_entity_identity_verification_revision.sql",
+      "normalizedSourceChecksum": "990df87cc84d368328f78fdcde65190a452774479dec44cab58f7a283ee782f7",
+      "priorChecksums": [
+        "7afc925c69754d9d7bb531fd70f749c5b3413fc81b4babacca208ad86f15d026",
+        "8c5f2ad79a9c5fb38fa379170fc7a52b008857057daa99d34c4d8a65d3884b47"
+      ]
+    },
+    "20261211017500": {
+      "filename": "20261211017500_prayaan_infra_compatibility.sql",
+      "normalizedSourceChecksum": "d67ff26420fc6c8ded1454d1f3bc2cc2fac8ae7d9031c20a99e4d3476166e7f7",
+      "priorChecksums": [
+        "627a1ff7676c10cd7ed3dd3744547f0a0ec349f06db4e00a3e953f9cd2055e9c",
+        "ce919bff6859763552293f9826276a82bcaacf57f11d60c589b1677bb39f292e"
+      ]
+    },
+    "20261211017600": {
+      "filename": "20261211017600_prayaan_worker_names.sql",
+      "normalizedSourceChecksum": "fd36a15097bfa68214b793b45543d992c8cd72de5235846e583111b4e092d18f",
+      "priorChecksums": [
+        "5f7011023a0fb576a439890aa23581c216529e11f8f6f766989f4ad3e1f8c681",
+        "d1c65f14cf93160bd056d403e1da6c20b5fbb0dd45a200c782e8c874fb39a365"
+      ]
+    },
+    "20261211017700": {
+      "filename": "20261211017700_platform_roster_and_triage.sql",
+      "normalizedSourceChecksum": "0e5d185b1ecc13fc384f918872c79c752e450f3b4cd65d7ee93299cf27555b85",
+      "priorChecksums": [
+        "4b78fc11f5ccd11d98c17f913fde57d8b453bbd0d466df345df01321535ecf4b",
+        "b32bdb59c6b175a146233ec04128f06a0369dbdde3b2ae59a03fc63c330ffb67"
+      ]
+    }
+  }
+}

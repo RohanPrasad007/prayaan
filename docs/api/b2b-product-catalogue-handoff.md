@@ -1,0 +1,15 @@
+# B2B product catalogue handoff
+
+**Vendor verification, 12 December:** [full-source selection and filters](../architecture/vendor-taxonomy-selection.md) cover all 36 approved goods categories / 352 paths / 1,464 types with searchable controls and consistent cascades. [Fresh evidence](../testing/vendor-taxonomy-selection-2026-12-12.md) records one additional referenced Weight test entry in vt-staging separately; no taxonomy/history was deleted to force an exact global count. Independent Rohan QA and hosted activation remain separate.
+
+The reviewed source workbook contains 37 categories, 356 category/subcategory paths and 1,509 product/service types. The approved goods-only catalogue excludes its 45 non-physical services: **36 active categories and 1,464 active goods types**. Services and unmatched legacy entries remain archived for historical references. Existing Other/custom product entry remains supported.
+
+Migration `20261208015000_canonical_goods_taxonomy.sql` supersedes the independently coded SWCAT/SWTYPE and B2B seeds. It reconciles logical paths, retains referenced canonical UUIDs, remaps incoming FKs before removing duplicate rows, archives excluded types, and enforces normalized active category/path uniqueness. Historical migration 145 is unchanged. Do not count only one code prefix or assume all retained records have a B2B code.
+
+Read `GET /api/v1/reference/commodity-categories` and `GET /api/v1/reference/commodities` with a signed-in session. Both return all active rows in `{data:[...]}` with no pagination cap. Each commodity includes `id`, `code`, `name`, `category_id`, `category_code`, `category_name`, `subcategory_name`, `item_kind` and `specification_schema`. Submit `commodityId`, `categoryId` and `subcategoryName` from the **same returned commodity row**, never independent name lookups. Refresh reference data after this migration: deleted duplicate IDs must not remain in an open form's old cache.
+
+The workbook supplies taxonomy names, not verified package size, weight, available stock, price or shipping suitability. Sellers still declare these values. Custom products do not create shared reference rows. Archived services cannot be used for a new physical lot.
+
+The guarded vt-staging database has been reconciled. Connected API tests cover complete goods coverage, exact Agricultural supplies → Aquaculture → Fish feed creation/filtering and archived service rejection. Transactional schema tests cover two seed families, arbitrary incoming FKs, conflicting references with rollback, repeat execution and uniqueness. The Vendor regression covers duplicate category display names. These tests do not establish hosted browser acceptance.
+
+Use the one supported seed command with default dry-run rollback and required private backups. Commands, applied counts, recovery limits and the workbook checksum are in the [repair record](../testing/canonical-goods-taxonomy.md). Both urgent cards are addressed together: [API/database](https://trello.com/c/7KCfKQig) and [Vendor form](https://trello.com/c/C610aKLF).

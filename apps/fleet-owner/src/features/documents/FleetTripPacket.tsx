@@ -1,0 +1,352 @@
+import {
+  DOCUMENT_MAX_BYTES,
+  packetDocumentPath,
+  isPacketPdfPath,
+  isPartyEwayFilePath,
+  validateDocumentFile,
+} from '@vt/api-contract/document-file-policy';
+import { useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Button } from '@vt/ui/components/button';
+import { useAuth } from '@/context/AuthContext';
+import { apiOwnerRepository } from '@/api/repositories/apiOwner.repository';
+import { httpClient } from '@/api/client/httpClient';
+export interface PacketDocument {
+  kind: string;
+  status: string;
+  source: string;
+  official: boolean;
+  issuerBusinessId: string | null;
+  version: number | null;
+  documentId: string | null;
+  expiresAt: string | null;
+  downloadUrl: string | null;
+  notice: string;
+}
+interface Packet {
+  tripId: string;
+  revision: string;
+  generatedAt: string;
+  consignments: {
+    consignmentId: string;
+    consignmentRef: string;
+    documents: PacketDocument[];
+  }[];
+}
+export function canDownloadDocument(
+  doc: PacketDocument,
+  consignmentId?: string,
+) {
+  try {
+    packetDocumentPath(doc, consignmentId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+export async function fetchPacketFile(path: string) {
+  if (!isPacketPdfPath(path) && !isPartyEwayFilePath(path))
+    throw Error('Invalid document link. Refresh the packet.');
+  const blob = await httpClient.get<Blob>(path, {
+    responseType: 'blob',
+    redirect: 'error',
+  });
+  if (blob.size > DOCUMENT_MAX_BYTES)
+    throw Error('Invalid or oversized document response.');
+  const format = validateDocumentFile(
+    new Uint8Array(await blob.arrayBuffer()),
+    blob.type,
+    isPartyEwayFilePath(path),
+  );
+  return { blob, ...format };
+}
+export async function fetchPacketPdf(path: string) {
+  if (!isPacketPdfPath(path))
+    throw Error('Invalid document link. Refresh the packet.');
+  return (await fetchPacketFile(path)).blob;
+}
+export function FleetTripPacket({ tripId }: { tripId: string }) {
+  const { session } = useAuth();
+  const userId = session?.user?.userId ?? session?.userId ?? '';
+  const businessId = apiOwnerRepository.getActiveBusinessId() || '';
+  if (!userId || !businessId || !/^[0-9a-f-]{36}$/i.test(tripId)) return null;
+  return (
+    <TripPacket
+      key={`${userId}:${businessId}:${tripId}`}
+      tripId={tripId}
+      userId={userId}
+      businessId={businessId}
+    />
+  );
+}
+function TripPacket({
+  tripId,
+  userId,
+  businessId,
+}: {
+  tripId: string;
+  userId: string;
+  businessId: string;
+}) {
+  const query = useQuery({
+    queryKey: ['fleet', 'document-packet', userId, businessId, tripId],
+    queryFn: async () => {
+      const trip = await httpClient.get<{
+        id: string;
+        owner_business_id: string;
+      }>(`/api/v1/trips/${tripId}`);
+      if (trip.id !== tripId || trip.owner_business_id !== businessId)
+        throw new Error(
+          'This trip does not belong to the selected Fleet workspace.',
+        );
+      const packet = await httpClient.get<Packet>(
+        `/api/v1/trips/${tripId}/document-packet`,
+      );
+      if (
+        packet.tripId !== tripId ||
+        !packet.revision ||
+        !Array.isArray(packet.consignments)
+      )
+        throw new Error('Invalid packet response.');
+      return packet;
+    },
+    retry: false,
+  });
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [prepared, setPrepared] = useState<{
+    url: string;
+    revision: string;
+    filename: string;
+    label: string;
+    extension: string;
+    expiresAt: number;
+  } | null>(null);
+  const lock = useRef(false),
+    mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!prepared) return;
+    const timer = setTimeout(
+      () => setPrepared(null),
+      Math.max(0, prepared.expiresAt - Date.now()),
+    );
+    return () => {
+      clearTimeout(timer);
+      URL.revokeObjectURL(prepared.url);
+    };
+  }, [prepared]);
+  const prepare = async (documentId?: string) => {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    setPrepared(null);
+    try {
+      if (apiOwnerRepository.getActiveBusinessId() !== businessId)
+        throw new Error('Workspace changed. Reopen the trip.');
+      const refreshed = await query.refetch();
+      if (refreshed.isError || !refreshed.data)
+        throw new Error(
+          'Refresh failed. No file prepared; retry when access is restored.',
+        );
+      const packet = refreshed.data;
+      const doc = documentId
+        ? packet.consignments
+            .flatMap((c) => c.documents)
+            .find((d) => d.documentId === documentId)
+        : undefined;
+      if (
+        documentId &&
+        (!doc ||
+          !canDownloadDocument(
+            doc,
+            packet.consignments.find((c) => c.documents.includes(doc))
+              ?.consignmentId,
+          ))
+      )
+        throw new Error(
+          'This document is missing, expired, restricted or superseded. Refresh the packet.',
+        );
+      const file = await fetchPacketFile(
+        doc
+          ? packetDocumentPath(
+              doc,
+              packet.consignments.find((c) => c.documents.includes(doc))
+                ?.consignmentId,
+            )
+          : `/api/v1/trips/${tripId}/document-packet/pdf`,
+      );
+      if (doc && !canDownloadDocument(doc))
+        throw Error('Document expired during download. Refresh the packet.');
+      if (
+        !mounted.current ||
+        apiOwnerRepository.getActiveBusinessId() !== businessId
+      )
+        return;
+      setPrepared({
+        url: URL.createObjectURL(file.blob),
+        revision: packet.revision,
+        filename: `trip-${tripId}-${documentId || 'packet'}.${file.extension}`,
+        extension: file.extension,
+        label: doc ? doc.kind.replace(/_/g, ' ') : 'Trip packet',
+        expiresAt: Math.min(
+          Date.now() + 5 * 60_000,
+          doc?.expiresAt ? Date.parse(doc.expiresAt) : Infinity,
+        ),
+      });
+    } catch (error) {
+      if (mounted.current)
+        setError(
+          error instanceof Error ? error.message : 'Document unavailable.',
+        );
+    } finally {
+      lock.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  };
+  const current =
+    prepared &&
+    prepared.revision === query.data?.revision &&
+    !query.isFetching &&
+    !query.isError &&
+    prepared.expiresAt > Date.now()
+      ? prepared
+      : null;
+  return (
+    <section
+      aria-label="Trip document packet"
+      className="rounded-card border border-line bg-white p-5"
+    >
+      <h2 className="text-lg font-bold">Trip document packet</h2>
+      <p className="text-sm text-ink-muted">
+        VT does not verify party-supplied e-way files with the government. Draft
+        invoices and simulations are not official transport documents. The
+        packet contains only records your workspace may access.
+      </p>
+      {query.isPending && <p role="status">Loading packet…</p>}
+      {query.isError && (
+        <p role="alert">
+          {query.error instanceof Error
+            ? query.error.message
+            : 'Could not load packet.'}
+        </p>
+      )}
+      <div className="my-3 flex flex-wrap gap-3">
+        <Button
+          variant="outline"
+          disabled={query.isFetching || busy}
+          onClick={() => {
+            setPrepared(null);
+            void query.refetch();
+          }}
+        >
+          Refresh packet
+        </Button>
+        <Button
+          disabled={!query.data || query.isError || query.isFetching || busy}
+          onClick={() => void prepare()}
+        >
+          {busy ? 'Preparing file…' : 'Prepare packet PDF'}
+        </Button>
+      </div>
+      {!!error && <p role="alert">{error}</p>}
+      {current && (
+        <div role="status" className="flex flex-wrap gap-4">
+          <span>
+            {current.label} {current.extension.toUpperCase()} ready.
+          </span>
+          <a
+            href={current.url}
+            onClick={(e) => {
+              if (
+                current.expiresAt <= Date.now() ||
+                apiOwnerRepository.getActiveBusinessId() !== businessId
+              ) {
+                e.preventDefault();
+                setPrepared(null);
+                setError(
+                  'Prepared file expired or workspace changed. Refresh the packet.',
+                );
+              }
+            }}
+            download={current.filename}
+            className="underline"
+          >
+            Download {current.extension.toUpperCase()}
+          </a>
+          <a
+            href={current.url}
+            onClick={(e) => {
+              if (
+                current.expiresAt <= Date.now() ||
+                apiOwnerRepository.getActiveBusinessId() !== businessId
+              ) {
+                e.preventDefault();
+                setPrepared(null);
+                setError(
+                  'Prepared file expired or workspace changed. Refresh the packet.',
+                );
+              }
+            }}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline"
+          >
+            Open {current.extension === 'pdf' ? 'PDF' : 'image'} to print
+          </a>
+          <span className="text-sm">
+            Use the document viewer print control. Links expire after five
+            minutes; refresh for revised records.
+          </span>
+        </div>
+      )}
+      {!query.isError &&
+        query.data?.consignments.map((c) => (
+          <div key={c.consignmentId} className="mt-4 border-t border-line pt-3">
+            <h3 className="font-bold">{c.consignmentRef}</h3>
+            <ul className="grid gap-3 sm:grid-cols-2">
+              {c.documents.map((doc, index) => (
+                <li
+                  key={`${doc.kind}-${index}`}
+                  className="rounded border border-line p-3"
+                >
+                  <p className="font-bold">
+                    {doc.kind.replace(/_/g, ' ')} ·{' '}
+                    {doc.status.replace(/_/g, ' ')}
+                  </p>
+                  <p>{doc.notice}</p>
+                  <p className="text-sm break-words">
+                    Source: {doc.source.replace(/_/g, ' ')} · Version:{' '}
+                    {doc.version ?? 'not issued'} · Issuer:{' '}
+                    {doc.issuerBusinessId || 'not provided'}
+                  </p>
+                  {doc.expiresAt && (
+                    <p className="text-sm">
+                      Expires: {new Date(doc.expiresAt).toLocaleString()}
+                    </p>
+                  )}
+                  {canDownloadDocument(doc, c.consignmentId) && (
+                    <Button
+                      className="mt-2 min-h-11"
+                      variant="outline"
+                      disabled={busy || query.isFetching}
+                      onClick={() => void prepare(doc.documentId!)}
+                    >
+                      Prepare {doc.kind.replace(/_/g, ' ')}{' '}
+                      {doc.source === 'PARTY_SUPPLIED' ? 'file' : 'PDF'}
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+    </section>
+  );
+}

@@ -1,0 +1,26 @@
+{
+  "cli": {
+    "appVersionSource": "local"
+  },
+  "build": {
+    "development": {
+      "extends": "vt-test",
+      "developmentClient": true
+    },
+    "vt-test": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "ios": {
+        "simulator": true
+      },
+      "env": {
+        "EXPO_PUBLIC_APP_NAME": "Prayaan Driver",
+        "EXPO_PUBLIC_BRAND_NAME": "Prayaan",
+        "EXPO_PUBLIC_DEMO_KYC": "true",
+        "EXPO_PUBLIC_VT_API_BASE_URL": "https://vt-api-git-staging-akuma-lakshays-projects.vercel.app"
+      }
+    }
+  }
+}

@@ -1,0 +1,21 @@
+import { catalogueApiService } from './api/catalogue-api.service';
+import { listingApiService } from './api/listing-api.service';
+import { cartApiService } from './api/cart-api.service';
+import { orderApiService } from './api/order-api.service';
+import { paymentApiService } from './api/payment-api.service';
+import { negotiationApiService } from './api/negotiation-api.service';
+import { notificationApiService } from './api/notification-api.service';
+import { authApiService } from './api/auth-api.service';
+import { freightApiService } from './api/freight-api.service';
+import { subscriptionApiService } from './api/subscription-api.service';
+
+export const catalogueService = catalogueApiService;
+export const listingService = listingApiService;
+export const cartService = cartApiService;
+export const orderService = orderApiService;
+export const paymentService = paymentApiService;
+export const negotiationService = negotiationApiService;
+export const notificationService = notificationApiService;
+export const authService = authApiService;
+export const freightService = freightApiService;
+export const subscriptionService = subscriptionApiService;

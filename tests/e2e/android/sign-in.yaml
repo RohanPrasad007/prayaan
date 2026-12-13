@@ -1,0 +1,14 @@
+appId: com.prayaan.drivers
+---
+- launchApp
+- extendedWaitUntil:
+    visible: 'Welcome to VT'
+    timeout: 120000
+- assertVisible: 'Welcome to VT'
+- assertVisible: 'REGISTERED EMAIL ADDRESS'
+- tapOn: 'driver@example.com'
+- inputText: 'not-an-email'
+- assertVisible: 'Please enter a valid email address (e.g. driver@logistics.in)'
+- assertVisible:
+    text: 'REQUEST VERIFICATION CODE.*'
+    enabled: false

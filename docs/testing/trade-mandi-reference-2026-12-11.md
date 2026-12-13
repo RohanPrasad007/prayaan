@@ -1,0 +1,11 @@
+# RFQ and negotiation mandi reference verification — 11 December 2026
+
+Implementation: https://trello.com/c/waPtDAhq. See [architecture](../architecture/trade-mandi-reference.md) and [source contract](../api/mandi-reference-handoff.md). The client displays the existing reviewed mapped contract; it creates no mapping or live-feed activation claim.
+
+Controlled tests cover explicit canonical selection for free-text RFQs with same-name choices, actual linked-lot identity/state, no provider request until Load, unsupported package/mass units, market-state edits invalidating the applied comparison, business/context/session isolation, failed listing lookup and retry, and reference controls not submitting an enclosing trade form. The offer test verifies actual listing-price initialization and preserves a user-entered price when stored benchmark props refresh. RFQ MSW readback preserves the actual linked lot ID without inventing one for unlinked items.
+
+The shared official panel tests AVAILABLE/LIVE and CACHE, STALE/SNAPSHOT, UNKNOWN freshness, UNMAPPED, NO_DATA and UNAVAILABLE, mismatch-unit failure/retry, exact server-supplied KG versus QUINTAL paise and provenance/unit/fetch metadata. The display never overwrites a negotiated price or derives a mass from a bag.
+
+After the canonical database target guard, `market-data.test.ts`, `market-mapping.test.ts` and `market-refresh.test.ts` passed all14 cases across3 files. These include the real runtime-role mapping/HTTP and snapshot database fixture with a stubbed official provider, exact variety/market/grade filtering, conversion, dated snapshot/provider failure and cleanup. They do not prove current live official observations, unattended refresh, government terms acceptance or hosted activation.
+
+Full Vendor validation passed 349 tests across 69 files (15 additional cases), typecheck, production build and ESLint with zero errors/warnings. Formatting and the 226-document link check passed; final focused checks and staged/commit secret scans must pass before merging. Independent signed-in RFQ/bid/negotiation and government-source display acceptance is assigned to Rohan separately. Vercel verification remains deferred to 13 December; only the earlier reviewed local Wheat/Madhya Pradesh mapping is established.

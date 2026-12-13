@@ -1,0 +1,11 @@
+# Canonical VT migration history — reviewed reconciliation completed
+
+On 11 December 2026, Lakshay requested applying all pending migrations. Canonical migrations167–171 are now applied to `vt-staging` / `tester` / `akshaytester5280@gmail.com` / `aqziacloliklfqxvtzjj`. Normal status exits0 with no pending migration. See the [rollout, exact recovery boundary and verification](migration-rollout-2026-12-11.md).
+
+The original incident involved an applied external `20261211016700_listing_default_packing_profile.sql` with SHA-256 `a8273135cf925aff6fa73eec9ba14162afc6211508cd929eb08b32158554fb9b`, missing from Git, plus the earlier unapplied canonical corridor migration. PR446 provided diagnostics and sanitized503 responses; it did not repair the database at that time.
+
+The original external SQL source remains unavailable. Its observed nullable UUID column and validated Seller-profile foreign key were independently checked, and its immutable ledger row/checksum/timestamp retained. A project/row/effect-pinned reviewed exception now permits this known historical record without replay or checksum fabrication. Status explicitly prints `REVIEWED_EXTERNAL_SOURCE_UNAVAILABLE`. This is documented effect verification, not a claim that original source bytes were recovered. Unknown history and altered sources still fail.
+
+The dedicated `reconcile-reviewed` command applies only the exact reviewed earlier corridor migration under the migration advisory lock. Normal apply then installed packing168, advance schedule169, receipt170 and withdrawal171. Before rehearsal/apply, a local ledger/function metadata snapshot was saved; all original rows were compared unchanged afterward. No data reset, original history edit, paid resource or hosted deployment occurred.
+
+The matching local API must be used; older hosted corridor upserts are incompatible. Hosted acceptance remains deferred to13December. The installed-schema unloading regression passes while preserving pickup review and refusing transit discrepancy; independent Rohan Android/media/OTP-channel acceptance remains separate. The recovery card https://trello.com/c/YFwFG1kH should distinguish this completed rollout from the retained source-provenance limitation and independent QA.
