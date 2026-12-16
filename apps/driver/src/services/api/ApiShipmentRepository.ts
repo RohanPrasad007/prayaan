@@ -88,6 +88,7 @@ export class ApiShipmentRepository implements IShipmentRepository {
                 destination: c.destination
                   ? mapStopAddress(c.destination)
                   : destination,
+                cargoItemSource: 'CARGO_TOTALS',
                 cargoItems: [
                   {
                     itemId: c.id,
@@ -130,6 +131,7 @@ export class ApiShipmentRepository implements IShipmentRepository {
                 tripDetail.public_ref || `TRP-${tripDetail.id.slice(0, 8)}`,
               origin,
               destination,
+              cargoItemSource: 'CARGO_TOTALS',
               cargoItems: [
                 {
                   itemId: `ITEM-${tripDetail.id.slice(0, 8)}`,

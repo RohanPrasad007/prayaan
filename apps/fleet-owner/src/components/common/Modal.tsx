@@ -1,6 +1,8 @@
+'use client';
 import React, { useEffect } from 'react';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { useWorkflowMessages } from '@/i18n/workflow-messages';
 
 export interface ModalProps {
   isOpen: boolean;
@@ -23,6 +25,8 @@ export const Modal: React.FC<ModalProps> = ({
   maxWidth = 'md',
   isLoading = false,
 }) => {
+  const vt = useWorkflowMessages();
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !isLoading) onClose();
@@ -78,7 +82,7 @@ export const Modal: React.FC<ModalProps> = ({
             type="button"
             onClick={onClose}
             disabled={isLoading}
-            aria-label="Close dialog"
+            aria-label={vt('mc8df66c5fe3f')}
             className="cursor-pointer rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-surface-subtle hover:text-ink disabled:opacity-50"
           >
             <svg

@@ -91,6 +91,10 @@ function getTypeIcon(type: NotificationType) {
 }
 
 export default function AlertsTabScreen() {
+  const driverId = useAuthStore((state) => state.driver?.driverId);
+  return <AlertsTabScreenContent key={driverId || 'signed-out'} />;
+}
+function AlertsTabScreenContent() {
   useAppLanguage();
 
   const router = useRouter();
@@ -209,16 +213,18 @@ export default function AlertsTabScreen() {
         <Header
           title={driverCopy('Notifications & Alerts')}
           statusBadge={
-            unreadCount > 0
-              ? driverCopy('{value0} UNREAD', { value0: unreadCount })
-              : driverCopy('ALL READ')
+            isLoading || error
+              ? undefined
+              : unreadCount > 0
+                ? driverCopy('{value0} UNREAD', { value0: unreadCount })
+                : driverCopy('ALL READ')
           }
           rightAction={
             unreadCount > 0 ? (
               <TouchableOpacity
                 activeOpacity={0.8}
                 onPress={handleMarkAllAsRead}
-                className="min-h-[40px] flex-row items-center px-3 py-1.5 bg-surface-low border border-outline-variant rounded-xl"
+                className="min-h-[48px] flex-row items-center px-3 py-1.5 bg-surface-low border border-outline-variant rounded-xl"
               >
                 <CheckCheck size={14} color="#165B33" />
                 <Text className="text-[10px] font-mono-bold text-primary ml-1.5">
@@ -232,7 +238,12 @@ export default function AlertsTabScreen() {
     >
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingBottom: 24 }}
+        contentContainerStyle={{
+          paddingBottom: 24,
+          width: '100%',
+          maxWidth: 720,
+          alignSelf: 'center',
+        }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -243,12 +254,14 @@ export default function AlertsTabScreen() {
         }
       >
         {/* 2. Filter Pills */}
-        <View className="flex-row items-center justify-between mb-3">
+        <View className="flex-row flex-wrap items-center gap-2 mb-3">
           <View className="flex-row gap-2">
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={() => setFilter('ALL')}
-              className={`px-3 py-1.5 rounded-full border ${
+              accessibilityRole="button"
+              accessibilityState={{ selected: filter === 'ALL' }}
+              className={`min-h-[48px] justify-center px-3 py-2 rounded-full border ${
                 filter === 'ALL'
                   ? 'bg-primary border-primary'
                   : 'bg-surface border-outline'
@@ -266,7 +279,9 @@ export default function AlertsTabScreen() {
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={() => setFilter('UNREAD')}
-              className={`px-3 py-1.5 rounded-full border ${
+              accessibilityRole="button"
+              accessibilityState={{ selected: filter === 'UNREAD' }}
+              className={`min-h-[48px] justify-center px-3 py-2 rounded-full border ${
                 filter === 'UNREAD'
                   ? 'bg-primary border-primary'
                   : 'bg-surface border-outline'
@@ -281,22 +296,12 @@ export default function AlertsTabScreen() {
               </Text>
             </TouchableOpacity>
           </View>
-
-          {unreadCount > 0 && (
-            <TouchableOpacity activeOpacity={0.8} onPress={handleMarkAllAsRead}>
-              <Text className="text-[11px] font-mono-bold text-primary ">
-                {driverCopy('Mark all as read')}
-              </Text>
-            </TouchableOpacity>
-          )}
         </View>
 
         {/* 3. Notification List State */}
         {isLoading ? (
           <View className="py-12 items-center justify-center">
-            <LoadingIndicator
-              label={driverCopy('Loading alerts from fleet storage...')}
-            />
+            <LoadingIndicator label={driverCopy('Loading alerts…')} />
           </View>
         ) : error ? (
           <ErrorState
@@ -357,7 +362,9 @@ export default function AlertsTabScreen() {
                     </View>
                     <View className="flex-row items-center gap-1.5 shrink-0">
                       {isUnread && (
-                        <View className="w-2 h-2 rounded-full bg-primary" />
+                        <Text className="text-xs font-work text-primary">
+                          {driverCopy('Unread')}
+                        </Text>
                       )}
                       <Badge
                         label={driverLabel(priorityConfig.label)}
@@ -382,9 +389,10 @@ export default function AlertsTabScreen() {
                       </Text>
                     </View>
                     <Text className="text-[10px] font-mono-bold text-primary">
-                      {item.type === 'trip'
+                      {item.target?.kind === 'trip' ||
+                      item.target?.kind === 'assignment'
                         ? driverCopy('VIEW TRIP →')
-                        : item.type === 'document'
+                        : item.target?.kind === 'document'
                           ? driverCopy('VIEW E-WAY BILL →')
                           : isUnread
                             ? driverCopy('TAP TO READ')

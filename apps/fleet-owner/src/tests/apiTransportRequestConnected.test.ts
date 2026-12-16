@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { httpClient } from '@/api/client/httpClient';
 import { ApiTransportRequestRepository } from '@/api/repositories/apiTransportRequest.repository';
 import { ApiError } from '@/api/client/apiError';
@@ -6,6 +6,11 @@ import { apiOwnerRepository } from '@/api/repositories/apiOwner.repository';
 
 const requestId = '550e8400-e29b-41d4-a716-446655440000';
 
+beforeEach(() =>
+  vi
+    .spyOn(apiOwnerRepository, 'getActiveBusinessId')
+    .mockReturnValue(requestId),
+);
 afterEach(() => vi.restoreAllMocks());
 
 describe('connected transport request decisions', () => {
@@ -31,7 +36,8 @@ describe('connected transport request decisions', () => {
     const repository = new ApiTransportRequestRepository();
     vi.spyOn(repository, 'getByIdOrFail').mockResolvedValue({
       id: requestId,
-      status: 'OPEN',
+      status: 'NEW',
+      ownerBusinessId: requestId,
     } as never);
     const post = vi
       .spyOn(httpClient, 'post')
@@ -44,12 +50,14 @@ describe('connected transport request decisions', () => {
     const repository = new ApiTransportRequestRepository();
     vi.spyOn(repository, 'getByIdOrFail').mockResolvedValue({
       id: requestId,
-      status: 'OPEN',
+      status: 'NEW',
+      ownerBusinessId: requestId,
     } as never);
     const post = vi
       .spyOn(httpClient, 'post')
       .mockResolvedValueOnce({
         id: requestId,
+        owner_business_id: requestId,
         consignment_id: requestId,
         created_at: '2026-12-04T08:00:00Z',
         status: 'ACCEPTED',
@@ -57,6 +65,7 @@ describe('connected transport request decisions', () => {
       })
       .mockResolvedValueOnce({
         id: requestId,
+        owner_business_id: requestId,
         consignment_id: requestId,
         created_at: '2026-12-04T08:00:00Z',
         status: 'REJECTED',
@@ -73,7 +82,8 @@ describe('connected transport request decisions', () => {
     const repository = new ApiTransportRequestRepository();
     vi.spyOn(repository, 'getByIdOrFail').mockResolvedValue({
       id: requestId,
-      status: 'OPEN',
+      status: 'NEW',
+      ownerBusinessId: requestId,
     } as never);
     vi.spyOn(httpClient, 'post').mockRejectedValue(
       Object.assign(new Error('not found'), { status: 404 }),

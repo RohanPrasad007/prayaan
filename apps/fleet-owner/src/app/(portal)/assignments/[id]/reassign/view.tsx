@@ -1,3 +1,4 @@
+'use client';
 import React, { useState, useEffect, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -10,7 +11,11 @@ import { DriverAssignment, Vehicle, DriverEligibilityResult } from '@/models';
 import { OperationBanner } from '@/components/common/OperationBanner';
 import { Button } from '@/components/common/Button';
 import { useLocalOperation } from '@/hooks/useLocalOperation';
-import { Field, FieldError, FieldLabel } from '@vt/ui/components/field';
+import { Field, FieldError, FieldLabel } from '@/i18n/field';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
 
 const reassignSchema = z.object({
   vehicleRegistration: z.string().min(1, 'Choose a replacement vehicle.'),
@@ -24,6 +29,10 @@ const reassignSchema = z.object({
 type ReassignFormValues = z.infer<typeof reassignSchema>;
 
 export const ReassignPage: React.FC = () => {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const { id = 'TR-2026-0131' } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
@@ -133,7 +142,7 @@ export const ReassignPage: React.FC = () => {
         data-testid="reassign-loading"
         className="py-12 text-center font-mono text-sm text-ink-muted"
       >
-        Loading reassignment details...
+        {vt('m8043ce022a5a')}
       </div>
     );
   }
@@ -144,12 +153,12 @@ export const ReassignPage: React.FC = () => {
         role="alert"
         className="py-12 text-center font-archivo text-sm text-ink-muted"
       >
-        Could not load reassignment details.{' '}
+        {vt('m9fd0633c7e58')}{' '}
         <Button
           variant="secondary"
           onClick={() => setLoadAttempt((attempt) => attempt + 1)}
         >
-          Retry
+          {vt('m942087cc2d41')}
         </Button>
       </div>
     );
@@ -158,7 +167,7 @@ export const ReassignPage: React.FC = () => {
   if (!assignment) {
     return (
       <div className="py-12 text-center font-mono text-sm text-ink-muted">
-        Assignment not found.
+        {vt('m56d1dba2e8b5')}
       </div>
     );
   }
@@ -171,14 +180,13 @@ export const ReassignPage: React.FC = () => {
           to={`/assignments/${id}`}
           className="mb-1.5 inline-flex items-center gap-1 font-mono text-[10.5px] font-bold tracking-[0.08em] text-ink-muted uppercase no-underline hover:underline"
         >
-          &larr; BACK TO ASSIGNMENT {refCode}
+          {vt('m90763bb7f8e1')} {refCode}
         </Link>
         <h1 className="m-0 font-archivo text-[26px] leading-[1.15] font-bold tracking-tight text-ink">
-          REASSIGN {refCode}
+          {vt('m5f0caebc6a6e')} {refCode}
         </h1>
         <p className="mt-1.5 mb-5 font-archivo text-[13px] leading-[1.4] font-medium text-ink-muted">
-          Old assignment stays in history. The replacement pairing is validated
-          and resets the 1-hour acknowledgement deadline.
+          {vt('mf637fba1e2d1')}
         </p>
       </div>
 
@@ -193,13 +201,13 @@ export const ReassignPage: React.FC = () => {
           className="flex flex-col justify-start rounded-card border border-line bg-white p-5 shadow-sm"
         >
           <div className="mb-2 font-mono text-[10px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-            CURRENT (WILL BE REPLACED)
+            {vt('mf2691196c0a9')}
           </div>
           <div className="mt-1 font-mono text-[16px] font-bold text-ink line-through">
-            {assignment.vehicleRegistration || 'Vehicle unavailable'}
+            {assignment.vehicleRegistration || vt('mc03b84bca270')}
           </div>
           <div className="mt-0.5 mb-3 font-archivo text-[13px] font-medium text-ink-muted line-through">
-            {assignment.driverName || 'Driver unavailable'}
+            {assignment.driverName || vt('m349495d4659e')}
           </div>
           <div>
             <span className="inline-flex items-center rounded-md border-[1.5px] border-red-interlock bg-[#FBE3E1] px-2.5 py-0.5 font-mono text-[10.5px] font-bold tracking-[0.08em] text-[#9B1313] uppercase">
@@ -208,8 +216,7 @@ export const ReassignPage: React.FC = () => {
           </div>
 
           <div className="mt-4 border-t border-line pt-4 font-archivo text-xs leading-relaxed text-ink-muted">
-            Note: Current driver and vehicle will be released back to the fleet
-            repository upon successful reassignment.
+            {vt('m9680bf26757c')}
           </div>
         </div>
 
@@ -220,7 +227,7 @@ export const ReassignPage: React.FC = () => {
           className="space-y-3.5 rounded-card border border-line bg-white p-5 shadow-sm"
         >
           <div className="font-mono text-[10px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-            REPLACEMENT VEHICLE &amp; DRIVER
+            {vt('m75624462cfc9')}
           </div>
 
           {/* Replacement Vehicle Dropdown */}
@@ -230,7 +237,7 @@ export const ReassignPage: React.FC = () => {
                 htmlFor="reassign-vehicle"
                 className="mb-1 block font-mono text-[10px] font-bold text-ink-muted uppercase"
               >
-                REPLACEMENT VEHICLE *
+                {vt('m483ae319d943')}
               </FieldLabel>
               <select
                 id="reassign-vehicle"
@@ -238,16 +245,19 @@ export const ReassignPage: React.FC = () => {
                 {...register('vehicleRegistration')}
                 className="h-11 w-full cursor-pointer rounded-lg border border-line bg-white px-3 font-mono text-[13.5px] font-bold text-ink outline-none focus:border-rust"
               >
-                <option value="">Select a vehicle</option>
+                <option value="">{vt('m39c5bb7b2ce5')}</option>
                 {candidateVehicles.map((v) => (
                   <option key={v.id} value={v.registrationNumber}>
-                    {v.registrationNumber} · {v.categoryName || 'Truck'}{' '}
-                    (payload {v.capacity.payloadTonnes} t)
+                    {v.registrationNumber} ·{' '}
+                    {v.categoryName || vt('m1195427e2c1c')}{' '}
+                    {vt('m9f0bff6ea04e')} {v.capacity.payloadTonnes} t)
                   </option>
                 ))}
               </select>
               {errors.vehicleRegistration && (
-                <FieldError>{errors.vehicleRegistration.message}</FieldError>
+                <FieldError>
+                  {workflowError(errors.vehicleRegistration.message)}
+                </FieldError>
               )}
             </Field>
           </div>
@@ -259,7 +269,7 @@ export const ReassignPage: React.FC = () => {
                 htmlFor="reassign-driver"
                 className="mb-1 block font-mono text-[10px] font-bold text-ink-muted uppercase"
               >
-                REPLACEMENT DRIVER *
+                {vt('md2dd47e9c079')}
               </FieldLabel>
               <select
                 id="reassign-driver"
@@ -267,7 +277,7 @@ export const ReassignPage: React.FC = () => {
                 {...register('driverId')}
                 className="h-11 w-full cursor-pointer rounded-lg border border-line bg-white px-3 font-archivo text-[13.5px] font-extrabold text-ink outline-none focus:border-rust"
               >
-                <option value="">Select a driver</option>
+                <option value="">{vt('m3b9f4cb65570')}</option>
                 {candidateDrivers.map((d) => (
                   <option
                     key={d.driver.id}
@@ -276,13 +286,15 @@ export const ReassignPage: React.FC = () => {
                   >
                     {d.driver.fullName}{' '}
                     {d.isEligible
-                      ? '✓ Eligible'
-                      : `✕ Ineligible (${d.reasons.join(', ')})`}
+                      ? vt('m9285e87d99f9')
+                      : vt('mf4e3b925f7f0', { v0: d.reasons.join(', ') })}
                   </option>
                 ))}
               </select>
               {errors.driverId && (
-                <FieldError>{errors.driverId.message}</FieldError>
+                <FieldError>
+                  {workflowError(errors.driverId.message)}
+                </FieldError>
               )}
             </Field>
           </div>
@@ -294,18 +306,18 @@ export const ReassignPage: React.FC = () => {
                 htmlFor="reassign-reason"
                 className="mb-1 block font-mono text-[10px] font-bold text-ink-muted uppercase"
               >
-                REASSIGNMENT REASON *
+                {vt('m241447ef7483')}
               </FieldLabel>
               <input
                 id="reassign-reason"
                 type="text"
                 data-testid="reassign-reason-input"
                 {...register('reason')}
-                placeholder="e.g. Driver did not acknowledge within 1 hour, breakdown..."
+                placeholder={vt('m15dc0c635fb2')}
                 className="h-11 w-full rounded-lg border border-line bg-white px-3 font-archivo text-[13px] text-ink outline-none focus:border-rust"
               />
               {errors.reason && (
-                <FieldError>{errors.reason.message}</FieldError>
+                <FieldError>{workflowError(errors.reason.message)}</FieldError>
               )}
             </Field>
           </div>
@@ -324,7 +336,7 @@ export const ReassignPage: React.FC = () => {
               }
               className="h-11 flex-1 px-6 text-[12px] uppercase"
             >
-              CONFIRM REASSIGNMENT
+              {vt('m27232dc60c15')}
             </Button>
 
             <Button
@@ -333,7 +345,7 @@ export const ReassignPage: React.FC = () => {
               onClick={() => navigate(`/assignments/${id}`)}
               className="h-11 px-5 text-[11.5px] uppercase"
             >
-              CANCEL
+              {vt('mad8d698573fc')}
             </Button>
           </div>
         </form>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { platformFetch } from './platform';
+import { platformFetch, PlatformError } from './platform';
 export function useQueueFilters<T extends Record<string, string>>(defaults: T) {
   const params = useSearchParams(),
     router = useRouter(),
@@ -28,15 +28,21 @@ export function usePlatformQueue<T>(path: string | null) {
     scope: string;
     data: T[];
     next: number | null;
+    checkedAt: string | null;
   } | null>(null);
   const [failure, setFailure] = useState<{
     scope: string;
     message: string;
+    code: string;
   } | null>(null);
   useEffect(() => {
     if (!path) return;
     const controller = new AbortController();
-    void platformFetch<{ data: T[]; nextOffset: number | null }>(path, {
+    void platformFetch<{
+      data: T[];
+      nextOffset: number | null;
+      checkedAt?: unknown;
+    }>(path, {
       signal: controller.signal,
     })
       .then((value) => {
@@ -52,7 +58,16 @@ export function usePlatformQueue<T>(path: string | null) {
         )
           throw new Error('Invalid queue response');
         if (!controller.signal.aborted)
-          setResult({ scope, data: value.data, next: value.nextOffset });
+          setResult({
+            scope,
+            data: value.data,
+            next: value.nextOffset,
+            checkedAt:
+              typeof value.checkedAt === 'string' &&
+              Number.isFinite(Date.parse(value.checkedAt))
+                ? value.checkedAt
+                : null,
+          });
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted)
@@ -60,6 +75,12 @@ export function usePlatformQueue<T>(path: string | null) {
             scope,
             message:
               error instanceof Error ? error.message : 'Queue unavailable',
+            code:
+              error instanceof PlatformError &&
+              error.code &&
+              /^[A-Z][A-Z0-9_]{1,79}$/.test(error.code)
+                ? error.code
+                : 'QUEUE_UNAVAILABLE',
           });
       });
     return () => controller.abort();
@@ -69,8 +90,10 @@ export function usePlatformQueue<T>(path: string | null) {
   return {
     rows: current?.data ?? [],
     next: current?.next ?? null,
+    checkedAt: current?.checkedAt ?? null,
     loading: Boolean(path) && !current && !error,
     error,
+    errorCode: failure?.scope === scope ? failure.code : '',
     reload: useCallback(() => setRevision((v) => v + 1), []),
   };
 }

@@ -1,3 +1,4 @@
+'use client';
 import { BRAND_CONFIG } from '@/config/brand';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -15,6 +16,8 @@ import {
   instructionIdentity,
   type BankInstruction,
 } from './bankPayment';
+import { useWorkflowMessages } from '@/i18n/workflow-messages';
+
 function useLifetime() {
   const alive = useRef(true);
   useEffect(() => {
@@ -38,11 +41,13 @@ const message = (error: unknown) =>
     ? error.message
     : 'Request not confirmed. Refresh before retrying.';
 export function FleetBankBeneficiary() {
+  const vt = useWorkflowMessages();
+
   const scope = useScope();
   return scope.userId && scope.businessId ? (
     <Beneficiary key={`${scope.userId}:${scope.businessId}`} {...scope} />
   ) : (
-    <p>Sign in to a fleet business to configure bank payments.</p>
+    <p>{vt('m8a999b600920')}</p>
   );
 }
 function Beneficiary({
@@ -52,6 +57,8 @@ function Beneficiary({
   userId: string;
   businessId: string;
 }) {
+  const vt = useWorkflowMessages();
+
   const alive = useLifetime();
   const write = useRef(bankWriter()).current;
   const lock = useRef(false);
@@ -136,43 +143,66 @@ function Beneficiary({
   };
   return (
     <section
-      aria-label="Carrier bank beneficiary"
+      aria-label={vt('mab4cd1539e56')}
       className="space-y-3 rounded-card border border-line bg-white p-5"
     >
-      <h2 className="text-lg font-bold">Carrier bank beneficiary</h2>
+      <h2 className="text-lg font-bold">{vt('mab4cd1539e56')}</h2>
       <p>
-        Use your carrier business account. Changes create a new beneficiary
-        version; unresolved transfer claims or disputes must be reconciled
-        first. {BRAND_CONFIG.name} records party statements and does not verify
-        bank ownership.
+        {vt('md106a0180102')} {BRAND_CONFIG.name} {vt('m2b4c84ff86c5')}
       </p>
       {query.isFetching ? (
-        <p role="status">Checking owner access…</p>
+        <p role="status">{vt('ma500a58a51fc')}</p>
       ) : query.isError ? (
         <p role="alert">
-          Could not load beneficiary.{' '}
+          {vt('m64d13e344617')}{' '}
           <Button onClick={() => void query.refetch()}>
-            Retry beneficiary
+            {vt('m2e37fdd3f856')}
           </Button>
         </p>
       ) : query.data?.owner ? (
         <>
           {query.data.beneficiary ? (
-            <p>
-              Current: {query.data.beneficiary.accountHolder} · Account ending{' '}
-              {query.data.beneficiary.accountNumber.slice(-4)} · IFSC{' '}
-              {query.data.beneficiary.ifsc} · Version{' '}
-              {query.data.beneficiary.version}
-            </p>
+            <div className="space-y-3 rounded border border-sage/30 bg-green-50 p-4">
+              <h3 className="font-semibold text-green-900">
+                {vt('freightBeneficiarySaved')}
+              </h3>
+              <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                <div>
+                  <dt className="text-ink-muted">{vt('m53477ca834fa')}</dt>
+                  <dd className="font-semibold break-words">
+                    {query.data.beneficiary.accountHolder}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-ink-muted">{vt('mf7573b7f5db0')}</dt>
+                  <dd className="font-semibold">
+                    •••• {query.data.beneficiary.accountNumber.slice(-4)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-ink-muted">{vt('mf3d8c96e7194')}</dt>
+                  <dd className="font-semibold">
+                    {query.data.beneficiary.ifsc}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-ink-muted">{vt('mc94fbda69529')}</dt>
+                  <dd>{query.data.beneficiary.version}</dd>
+                </div>
+              </dl>
+            </div>
           ) : (
-            <p>No beneficiary configured.</p>
+            <p className="rounded border border-amber-300 bg-amber-50 p-4 text-sm">
+              {vt('m4d66d147338f')}
+            </p>
           )}
+          <h3 className="pt-3 font-semibold">{vt('freightBeneficiaryEdit')}</h3>
           <form
             onSubmit={(event) => void submit(event)}
-            className="grid gap-3 sm:grid-cols-2"
+            className="grid items-end gap-4 text-sm sm:grid-cols-2"
           >
             <label>
-              Account holder
+              {vt('m53477ca834fa')}
               <input
                 className={inputClass}
                 required
@@ -183,7 +213,7 @@ function Beneficiary({
               />
             </label>
             <label>
-              Account number
+              {vt('mf7573b7f5db0')}
               <input
                 className={inputClass}
                 required
@@ -195,7 +225,7 @@ function Beneficiary({
               />
             </label>
             <label>
-              IFSC
+              {vt('mf3d8c96e7194')}
               <input
                 className={inputClass}
                 required
@@ -205,16 +235,13 @@ function Beneficiary({
                 onChange={(e) => setIfsc(e.target.value)}
               />
             </label>
-            <Button type="submit" disabled={pending}>
-              {pending ? 'Saving…' : 'Save carrier beneficiary'}
+            <Button type="submit" className="min-h-11" disabled={pending}>
+              {pending ? vt('m23e39291d613') : vt('mbbeacdbf2bba')}
             </Button>
           </form>
         </>
       ) : (
-        <p>
-          Only the business owner can view or change bank details. Contact your
-          carrier owner.
-        </p>
+        <p>{vt('mca86e55685a5')}</p>
       )}
       {!!feedback && <p role="status">{feedback}</p>}
     </section>
@@ -245,6 +272,8 @@ function Instructions({
   businessId: string;
   consignmentId: string;
 }) {
+  const vt = useWorkflowMessages();
+
   const query = useQuery({
     queryKey: ['fleet', 'bank-instructions', userId, businessId, consignmentId],
     queryFn: async () => {
@@ -268,30 +297,18 @@ function Instructions({
   });
   return (
     <section
-      aria-label="Carrier freight payments"
+      aria-label={vt('m26c81e8be027')}
       className="space-y-3 rounded-card border border-line bg-white p-5"
     >
-      <h2 className="text-lg font-bold">Carrier freight bank payments</h2>
+      <h2 className="text-lg font-bold">{vt('m45d6da683d3f')}</h2>
       <p>
-        A UTR or screenshot is a payer report. Confirm only after independently
-        finding the exact credit in your bank statement. {BRAND_CONFIG.name} has
-        not received or bank-verified this payment.
+        {vt('md6c13d5e9292')} {BRAND_CONFIG.name} {vt('mbde4fc3db11c')}
       </p>
-      {query.isFetching && <p role="status">Refreshing payment records…</p>}
-      {query.isError && (
-        <p role="alert">
-          Payment records unavailable. Previous records may be stale; refresh
-          before acting.
-        </p>
-      )}
+      {query.isFetching && <p role="status">{vt('mf09423a5bde4')}</p>}
+      {query.isError && <p role="alert">{vt('m18eb7cc73647')}</p>}
       {query.data && (
         <>
-          {!query.data.rows.length && (
-            <p>
-              No freight instruction payable to this carrier. The buyer must
-              accept the current quote and issue the freight instruction.
-            </p>
-          )}
+          {!query.data.rows.length && <p>{vt('m136b0b115ba6')}</p>}
           {query.data.rows.map((instruction, index) => (
             <Payment
               key={instructionIdentity(instruction)}
@@ -309,7 +326,7 @@ function Instructions({
         disabled={query.isFetching}
         onClick={() => void query.refetch()}
       >
-        Refresh freight payments
+        {vt('m040a0434da1d')}
       </Button>
     </section>
   );
@@ -333,6 +350,8 @@ function Payment({
   latest: boolean;
   refresh: () => Promise<unknown>;
 }) {
+  const vt = useWorkflowMessages();
+
   const alive = useLifetime();
   const write = useRef(bankWriter()).current,
     lock = useRef(false);
@@ -425,35 +444,50 @@ function Payment({
     }
   };
   return (
-    <article className="space-y-3 rounded border border-line p-4">
-      <h3 className="font-bold">{i.paymentReference}</h3>
-      <p>{bankStatus(i.status)}</p>
+    <article className="space-y-4 rounded-card border border-line bg-white p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="font-semibold break-all">{i.paymentReference}</h3>
+          <p className="mt-2 rounded border border-line bg-sand-canvas p-2 text-sm">
+            {bankStatus(i.status)}
+          </p>
+        </div>
+        <p className="font-archivo text-2xl font-bold tabular-nums">
+          {i.currency} {formatMinor(i.amountMinor)}
+        </p>
+      </div>
+      <details className="rounded border border-line p-3 text-sm">
+        <summary className="min-h-11 cursor-pointer font-semibold">
+          {vt('freightInstructionAudit')}
+        </summary>
+        <div className="space-y-2 pt-2 break-all">
+          <p>
+            {vt('m0ccaf5b37c70')} {i.payerBusinessId} {vt('m143a082d365e')}{' '}
+            {i.payeeBusinessId}
+          </p>
+          <p>
+            {vt('me439a1b29396')} {i.orderVersion} {vt('mfa2dd5b43c63')}{' '}
+            {i.freightEstimateId || vt('mca1844969742')} {vt('md608e2762020')}{' '}
+            {i.beneficiary.version}
+          </p>
+        </div>
+      </details>
       <p>
-        {i.currency} {formatMinor(i.amountMinor)} · Payer {i.payerBusinessId} ·
-        Payee {i.payeeBusinessId}
-      </p>
-      <p>
-        Order revision {i.orderVersion} · Quote{' '}
-        {i.freightEstimateId || 'Unavailable'} · Beneficiary version{' '}
-        {i.beneficiary.version}
-      </p>
-      <p>
-        {i.beneficiary.accountHolder} · Account ending{' '}
+        {i.beneficiary.accountHolder} {vt('m86b92318d6c9')}{' '}
         {i.beneficiary.accountLast4} · {i.beneficiary.ifsc}
       </p>
-      {i.claimedUtr && <p>Reported UTR: {i.claimedUtr}</p>}
-      {!latest && (
+      {i.claimedUtr && (
         <p>
-          Historical instruction. Use the latest current instruction for
-          actions.
+          {vt('m96eaeba21c84')} {i.claimedUtr}
         </p>
       )}
+      {!latest && <p>{vt('m592fc00c8b9c')}</p>}
       {latest && owner && !['VOIDED', 'REVERSED'].includes(i.status) ? (
         <fieldset disabled={pending || !fresh} className="space-y-3">
           {i.status === 'PAYER_CLAIMED' && (
             <>
               <label>
-                Credited UTR
+                {vt('m75e9824e31bd')}
                 <input
                   className={inputClass}
                   value={utr}
@@ -462,7 +496,7 @@ function Payment({
                 />
               </label>
               <label>
-                Credited amount (₹)
+                {vt('mf94e5f760ff2')}
                 <input
                   className={inputClass}
                   inputMode="numeric"
@@ -471,7 +505,7 @@ function Payment({
                 />
               </label>
               <label>
-                Credit date and time
+                {vt('ma569a10553d5')}
                 <input
                   className={inputClass}
                   type="datetime-local"
@@ -485,12 +519,12 @@ function Payment({
                   checked={checked}
                   onChange={(e) => setChecked(e.target.checked)}
                 />
-                I checked this credit in our own bank statement
+                {vt('m11d766cedcb4')}
               </label>
             </>
           )}
           <label>
-            Bank check or exception note
+            {vt('me2528b4c9af2')}
             <textarea
               className={inputClass}
               minLength={10}
@@ -504,7 +538,7 @@ function Payment({
               disabled={pending}
               onClick={() => void action('confirm-credit')}
             >
-              Confirm matching bank credit
+              {vt('m1eb69ba6df09')}
             </Button>
           )}
           {i.status === 'DISPUTED' ? (
@@ -512,11 +546,11 @@ function Payment({
               variant="outline"
               onClick={() => void action('withdraw-dispute')}
             >
-              Withdraw our dispute
+              {vt('m306aa4ae862e')}
             </Button>
           ) : (
             <Button variant="outline" onClick={() => void action('dispute')}>
-              Report payment dispute
+              {vt('m1ba5c6d2fb5a')}
             </Button>
           )}
           {(i.status === 'PAYEE_CONFIRMED' ||
@@ -525,18 +559,15 @@ function Payment({
               variant="outline"
               onClick={() => void action('record-reversal')}
             >
-              Record bank credit reversal
+              {vt('m61a0f80fb893')}
             </Button>
           )}
         </fieldset>
       ) : !owner ? (
-        <p>
-          Only the carrier owner can confirm bank credit or report payment
-          exceptions.
-        </p>
+        <p>{vt('mf4f9b75d1978')}</p>
       ) : null}
       <Button variant="outline" onClick={() => void history()}>
-        View payment history
+        {vt('mda836b8b2571')}
       </Button>
       {events?.map((e) => (
         <p key={e.id}>

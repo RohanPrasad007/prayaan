@@ -640,6 +640,15 @@ describe('Step 6: Transport Requests & Multi-Consignment Dispatch Flow API Integ
         isDesignated: true,
         reasons: [],
       },
+      {
+        driver: {
+          id: 'busy-driver',
+          fullName: 'Busy Driver',
+          activeAssignmentId: 'existing-assignment',
+        } as any,
+        isEligible: false,
+        reasons: ['Active assignment overlaps current trip'],
+      },
     ]);
 
     vi.spyOn(transportRequestService, 'listRequests').mockResolvedValue([
@@ -697,9 +706,34 @@ describe('Step 6: Transport Requests & Multi-Consignment Dispatch Flow API Integ
     // Wait for driver selection to load
     await waitFor(() => {
       expect(
-        screen.getByText(/DISPATCH SCHEDULE & MULTI-CONSIGNMENT/i),
+        screen.getByRole('heading', { name: '2. Review schedule' }),
       ).toBeInTheDocument();
     });
+
+    const steps = screen.getByRole('navigation', {
+      name: 'Dispatch review steps',
+    });
+    expect(steps.querySelectorAll('a')).toHaveLength(4);
+    expect(
+      screen.getByRole('link', { name: '3. Booked stops and cargo fit' }),
+    ).toHaveAttribute('href', '#dispatch-fit');
+    expect(
+      screen.getByRole('heading', { name: '4. Confirm dispatch' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByLabelText('Review note (optional)').closest('section'),
+    ).toHaveAttribute('id', 'dispatch-fit');
+
+    const unavailable = screen.getByTestId('driver-ineligible-busy-driver');
+    expect(unavailable).not.toBeVisible();
+    fireEvent.click(screen.getByText(/INELIGIBLE DRIVERS/));
+    expect(unavailable).toBeVisible();
+    expect(
+      screen.getByRole('link', { name: 'Review current assignment' }),
+    ).toHaveAttribute('href', '/assignments/existing-assignment');
+    expect(
+      screen.getByRole('link', { name: 'Review driver details' }),
+    ).toHaveAttribute('href', '/drivers/busy-driver');
 
     // Schedule summary remains visible; editor is optional.
     expect(screen.getByTestId('planned-start-input')).not.toBeVisible();
@@ -975,7 +1009,7 @@ describe('Step 6: Transport Requests & Multi-Consignment Dispatch Flow API Integ
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => {
       expect(
-        screen.getByText(/DISPATCH SCHEDULE & MULTI-CONSIGNMENT/i),
+        screen.getByRole('heading', { name: '2. Review schedule' }),
       ).toBeInTheDocument();
     });
   });

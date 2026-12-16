@@ -1,6 +1,12 @@
-import React, { useState } from 'react';
+'use client';
+import React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from '@/lib/navigation';
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from '@/lib/navigation';
 import { EmptyState, StatusBadge } from '@/components';
 import { PageLoader } from '@/components/common/PageLoader';
 import { PrayaanPageBanner } from '@/components/common/PrayaanBrand';
@@ -12,11 +18,18 @@ import {
 import { assignmentService } from '@/services/assignment.service';
 import { apiOwnerRepository } from '@/api/repositories/apiOwner.repository';
 import { useAuth } from '@/context/AuthContext';
+import {
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
 
 interface Assignment {
   id: string;
   ref: string;
-  vehicleDriver: string;
+  vehicle: string;
+  driver: string;
+  route?: string;
+  tripStatus?: string;
   milestone: string;
   lastUpdate: string;
   status: DriverAssignment['status'];
@@ -28,23 +41,63 @@ type FilterKey = 'ALL' | 'AWAITING ACK' | 'ACTIVE' | 'EXCEPTIONS' | 'COMPLETED';
 const PAGE_SIZE = 4;
 
 export const AssignmentsPage: React.FC = () => {
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const { session } = useAuth();
   const userId = session?.user?.userId ?? session?.userId ?? '';
   const businessId = apiOwnerRepository.getActiveBusinessId();
   const enabled = Boolean(userId && businessId);
-  const [filter, setFilter] = useState<FilterKey>('ALL');
-  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [params] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const rawFilter = params.get('status');
+  const filter: FilterKey = [
+    'ALL',
+    'AWAITING ACK',
+    'ACTIVE',
+    'EXCEPTIONS',
+    'COMPLETED',
+  ].includes(rawFilter || '')
+    ? (rawFilter as FilterKey)
+    : 'ALL';
+  const rawPage = params.get('page') || '1';
+  const currentPage =
+    /^\d+$/.test(rawPage) &&
+    Number.isSafeInteger(Number(rawPage)) &&
+    Number(rawPage) > 0
+      ? Number(rawPage)
+      : 1;
+  const setQuery = (nextFilter: FilterKey, page: number) => {
+    const next = new URLSearchParams(location.search);
+    next.set('status', nextFilter);
+    next.set('page', String(page));
+    navigate(`${location.pathname}?${next}`, { replace: true });
+  };
+
   const assignmentsQuery = useQuery({
     queryKey: ['fleet', 'assignments', userId, businessId],
     queryFn: () => assignmentService.listAssignments(),
     enabled,
     refetchOnMount: 'always',
   });
-  const sourceAssignments = assignmentsQuery.data ?? [];
+  const sourceAssignments = [...(assignmentsQuery.data ?? [])].sort(
+    (a, b) =>
+      (Date.parse(b.createdAt || b.assignedAt) || 0) -
+        (Date.parse(a.createdAt || a.assignedAt) || 0) ||
+      a.id.localeCompare(b.id),
+  );
   const assignments: Assignment[] = sourceAssignments.map((a) => ({
     id: a.id,
     ref: a.publicRef || a.id,
-    vehicleDriver: `${a.vehicleRegistration} · ${a.driverName}`,
+    vehicle: a.vehicleRegistration,
+    driver: a.driverName,
+    route:
+      a.routeOriginCity && a.routeDestinationCity
+        ? `${a.routeOriginCity} → ${a.routeDestinationCity}`
+        : undefined,
+    tripStatus: a.tripStatus,
     milestone: a.milestoneDescription || 'Status unavailable',
     lastUpdate: a.lastUpdateDisplay || '—',
     status: a.status,
@@ -83,21 +136,17 @@ export const AssignmentsPage: React.FC = () => {
   const displayedAssignments = filteredAssignments.slice(startIndex, endIndex);
 
   if (!enabled) {
-    return (
-      <p role="alert">
-        Select a fleet business and sign in to load assignments.
-      </p>
-    );
+    return <p role="alert">{vt('mee344e36e335')}</p>;
   }
   if (assignmentsQuery.isPending && assignmentsQuery.isFetching) {
-    return <PageLoader message="Loading assignments and trips..." />;
+    return <PageLoader message={vt('m34d51899c978')} />;
   }
   if (assignmentsQuery.isError && !assignmentsQuery.data) {
     return (
       <p role="alert">
-        Assignments could not be loaded.{' '}
+        {vt('m2e745b246fd8')}{' '}
         <button type="button" onClick={() => void assignmentsQuery.refetch()}>
-          Retry
+          {vt('m942087cc2d41')}
         </button>
       </p>
     );
@@ -108,20 +157,37 @@ export const AssignmentsPage: React.FC = () => {
   );
 
   return (
-    <div className="space-y-5">
+    <div className="mx-auto max-w-6xl space-y-5">
       {/* ── Page Header ── */}
       <PrayaanPageBanner
-        eyebrow="Live Trip Dispatch"
-        title="Assignments / Trips"
-        subtitle={`${summary.active} active · ${summary.awaitingAck + summary.exceptions} need attention`}
+        eyebrow={vt('mc099f31c2dfe')}
+        title={vt('mebf829a19857')}
+        subtitle={vt('m838839ade2ab', {
+          v0: summary.active,
+          v1: summary.awaitingAck + summary.exceptions,
+        })}
       />
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="max-w-3xl font-archivo text-sm leading-relaxed text-ink-muted">
+          {vt('assignmentsLoadedBoundary')}
+        </p>
+        <button
+          type="button"
+          disabled={assignmentsQuery.isFetching}
+          onClick={() => void assignmentsQuery.refetch()}
+          className="inline-flex min-h-11 items-center rounded-btn border border-line bg-white px-4 font-archivo text-sm font-bold text-sage disabled:opacity-50"
+        >
+          {vt('assignmentsRefresh')}
+        </button>
+      </div>
 
       {assignmentsQuery.isError && (
         <p
           role="alert"
           className="rounded-btn border border-amber-delay/40 bg-alert-amber p-3 font-archivo text-xs text-[#854D0E]"
         >
-          Assignment refresh failed. Showing the last confirmed list.
+          {vt('madc7028df600')}
         </p>
       )}
 
@@ -135,18 +201,18 @@ export const AssignmentsPage: React.FC = () => {
               key={tab.key}
               type="button"
               data-testid={tabTestId}
+              aria-pressed={isActive}
               onClick={() => {
-                setFilter(tab.key);
-                setCurrentPage(1);
+                setQuery(tab.key, 1);
               }}
               className={[
-                'h-8 cursor-pointer rounded-chip border px-3.5 py-1 font-mono text-[11px] font-semibold tracking-[0.06em] uppercase transition-colors duration-150',
+                'min-h-11 cursor-pointer rounded-chip border px-3.5 py-1 font-mono text-[11px] font-semibold tracking-[0.06em] uppercase transition-colors duration-150',
                 isActive
                   ? 'border-rust bg-rust text-white shadow-sm'
                   : 'border-line bg-white text-ink hover:border-rust hover:text-rust',
               ].join(' ')}
             >
-              {tab.label} · {tab.count}
+              {workflowText(tab.label)} · {tab.count}
             </button>
           );
         })}
@@ -155,87 +221,111 @@ export const AssignmentsPage: React.FC = () => {
       {/* ── Table Card or Empty State ── */}
       {displayedAssignments.length === 0 ? (
         <EmptyState
-          title="No assignments found"
-          description={`There are no assignments matching the "${filter}" filter.`}
-          badgeText="EMPTY"
-          actionLabel="Show All Assignments"
+          title={vt('m20a7d0ea327f')}
+          description={vt('mbb242c4bcc83', { v0: filter })}
+          badgeText={vt('mcc1d2f838445')}
+          actionLabel={vt('mc4789056a24b')}
           onAction={() => {
-            setFilter('ALL');
-            setCurrentPage(1);
+            setQuery('ALL', 1);
           }}
         />
       ) : (
-        <div className="overflow-hidden rounded-card border border-line bg-white shadow-sm">
-          <div className="overflow-x-auto">
-            <table
-              data-testid="assignments-table"
-              className="w-full border-collapse"
-            >
-              <thead>
-                <tr className="border-b border-line bg-surface-subtle text-left">
-                  <th className="w-[14%] px-4 py-3 font-mono text-[11px] font-semibold tracking-[0.07em] text-ink-muted uppercase">
-                    Ref
-                  </th>
-                  <th className="w-[32%] px-4 py-3 font-mono text-[11px] font-semibold tracking-[0.07em] text-ink-muted uppercase">
-                    Vehicle / Driver
-                  </th>
-                  <th className="w-[26%] px-4 py-3 font-mono text-[11px] font-semibold tracking-[0.07em] text-ink-muted uppercase">
-                    Milestone
-                  </th>
-                  <th className="w-[14%] px-4 py-3 font-mono text-[11px] font-semibold tracking-[0.07em] text-ink-muted uppercase">
-                    Last Update
-                  </th>
-                  <th className="w-[14%] px-4 py-3 font-mono text-[11px] font-semibold tracking-[0.07em] text-ink-muted uppercase">
-                    Status
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {displayedAssignments.map((row, index) => {
-                  const isLast = index === displayedAssignments.length - 1;
-                  return (
-                    <tr
-                      key={row.id}
-                      className={`h-[56px] transition-colors hover:bg-surface-subtle/50 ${isLast ? '' : 'border-b border-line/60'}`}
+        <ul
+          data-testid="assignments-table"
+          className="grid list-none gap-3 p-0"
+        >
+          {displayedAssignments.map((row) => (
+            <li key={row.id}>
+              <article
+                aria-labelledby={`assignment-${row.id}`}
+                className="rounded-card border border-line bg-white p-4 shadow-sm sm:p-5"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <h2
+                      id={`assignment-${row.id}`}
+                      className="font-archivo text-base font-bold text-ink"
                     >
-                      <td className="px-4 py-3.5 font-mono text-[13px] font-bold text-ink">
-                        <Link
-                          to={`/assignments/${row.id}`}
-                          className="font-bold text-rust no-underline hover:underline"
-                        >
-                          {row.ref}
-                        </Link>
-                      </td>
-                      <td className="px-4 py-3.5 font-archivo text-[13.5px] font-medium text-ink">
-                        {row.vehicleDriver}
-                      </td>
-                      <td className="px-4 py-3.5 font-archivo text-[13px] font-medium text-ink-muted">
-                        {row.milestone}
-                      </td>
-                      <td className="px-4 py-3.5 font-mono text-[12.5px] font-semibold text-ink">
-                        {row.lastUpdate}
-                      </td>
-                      {/* STATUS BADGE (centralized resolver) */}
-                      <td className="px-4 py-3.5">
-                        <StatusBadge
-                          status={row.status}
-                          resolver={resolveAssignmentStatus}
-                        />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
+                      {row.vehicle}
+                    </h2>
+                    <p className="font-archivo text-sm text-ink-muted">
+                      {row.driver}
+                    </p>
+                    <Link
+                      to={`/assignments/${row.id}`}
+                      className="mt-1 inline-flex min-h-11 items-center font-mono text-xs font-bold break-all text-sage underline"
+                    >
+                      {row.ref}
+                    </Link>
+                  </div>
+                  <StatusBadge
+                    status={row.status}
+                    resolver={resolveAssignmentStatus}
+                  />
+                </div>
+                <p className="my-3 font-archivo text-sm font-semibold text-ink">
+                  {row.route || vt('assignmentsRouteUnavailable')}
+                </p>
+                <div className="grid gap-3 border-y border-line py-3 font-archivo text-sm sm:grid-cols-2">
+                  <div>
+                    <p className="text-xs text-ink-muted">
+                      {vt('assignmentsProgress')}
+                    </p>
+                    <p>{workflowText(row.milestone)}</p>
+                    {row.tripStatus && (
+                      <p className="mt-1 text-xs text-ink-muted">
+                        {vt('assignmentsTripStatus', {
+                          v0: workflowText(row.tripStatus),
+                        })}
+                      </p>
+                    )}
+                  </div>
+                  <div>
+                    <p className="text-xs text-ink-muted">
+                      {vt('m44e1950b8200')}
+                    </p>
+                    <p>{row.lastUpdate}</p>
+                  </div>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                  <p className="max-w-xl font-archivo text-xs text-ink-muted">
+                    {vt(
+                      row.status === 'COMPLETED'
+                        ? 'assignmentsCompletedHelp'
+                        : ['REASSIGNED', 'CANCELLED'].includes(row.status)
+                          ? 'assignmentsClosedHelp'
+                          : 'assignmentsActiveHelp',
+                    )}
+                  </p>
+                  <Link
+                    to={`/assignments/${row.id}`}
+                    className="inline-flex min-h-11 items-center rounded-btn bg-sage px-4 font-archivo text-sm font-bold text-white no-underline hover:opacity-90"
+                  >
+                    {vt(
+                      row.status === 'COMPLETED'
+                        ? 'assignmentsViewCompleted'
+                        : ['REASSIGNED', 'CANCELLED'].includes(row.status)
+                          ? 'assignmentsViewRecord'
+                          : row.category === 'AWAITING ACK'
+                            ? 'assignmentsCheckAck'
+                            : row.category === 'EXCEPTIONS'
+                              ? 'assignmentsReviewException'
+                              : 'assignmentsOpenProgress',
+                    )}
+                  </Link>
+                </div>
+              </article>
+            </li>
+          ))}
+        </ul>
       )}
 
       {/* ── Pagination ── */}
       {totalItems > 0 && (
-        <div className="flex items-center justify-between py-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 py-2">
           <span className="font-archivo text-[13px] font-medium text-ink-muted">
-            Showing {startIndex + 1}–{endIndex} of {totalItems}
+            {vt('md604310a789a')} {startIndex + 1}–{endIndex}{' '}
+            {vt('m28391d3bc64e')} {totalItems}
           </span>
 
           <div className="flex items-center gap-2">
@@ -243,9 +333,11 @@ export const AssignmentsPage: React.FC = () => {
             <button
               type="button"
               disabled={validCurrentPage === 1}
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              onClick={() =>
+                setQuery(filter, Math.max(1, validCurrentPage - 1))
+              }
               className={[
-                'h-9 rounded-btn border border-line bg-white px-3.5',
+                'min-h-11 rounded-btn border border-line bg-white px-3.5',
                 'font-mono text-[12px] font-semibold text-ink uppercase',
                 'transition-colors duration-100',
                 validCurrentPage === 1
@@ -253,20 +345,28 @@ export const AssignmentsPage: React.FC = () => {
                   : 'cursor-pointer hover:bg-surface-subtle',
               ].join(' ')}
             >
-              ← Prev
+              {vt('m525432ec085b')}
             </button>
 
             {/* Page Numbers */}
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map(
-              (pageNum) => {
+            {Array.from({ length: totalPages }, (_, i) => i + 1)
+              .filter(
+                (page) =>
+                  page === 1 ||
+                  page === totalPages ||
+                  Math.abs(page - validCurrentPage) <= 1,
+              )
+              .map((pageNum) => {
                 const isCurrent = pageNum === validCurrentPage;
                 return (
                   <button
                     key={pageNum}
+                    aria-current={isCurrent ? 'page' : undefined}
+                    aria-label={vt('assignmentsPage', { v0: pageNum })}
                     type="button"
-                    onClick={() => setCurrentPage(pageNum)}
+                    onClick={() => setQuery(filter, pageNum)}
                     className={[
-                      'flex h-9 w-9 items-center justify-center rounded-btn border',
+                      'flex h-11 w-11 items-center justify-center rounded-btn border',
                       'cursor-pointer font-mono text-[13px] font-bold transition-colors duration-100',
                       isCurrent
                         ? 'border-rust bg-rust text-white'
@@ -276,16 +376,17 @@ export const AssignmentsPage: React.FC = () => {
                     {pageNum}
                   </button>
                 );
-              },
-            )}
+              })}
 
             {/* NEXT */}
             <button
               type="button"
               disabled={validCurrentPage === totalPages}
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              onClick={() =>
+                setQuery(filter, Math.min(totalPages, validCurrentPage + 1))
+              }
               className={[
-                'h-9 rounded-btn border border-line bg-white px-3.5',
+                'min-h-11 rounded-btn border border-line bg-white px-3.5',
                 'font-mono text-[12px] font-semibold text-ink uppercase',
                 'transition-colors duration-100',
                 validCurrentPage === totalPages
@@ -293,7 +394,7 @@ export const AssignmentsPage: React.FC = () => {
                   : 'cursor-pointer hover:bg-surface-subtle',
               ].join(' ')}
             >
-              Next →
+              {vt('mbcf0489a7b45')}
             </button>
           </div>
         </div>
@@ -305,12 +406,12 @@ export const AssignmentsPage: React.FC = () => {
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <div className="mb-1 font-mono text-[11px] font-bold tracking-[0.08em] text-red-interlock uppercase">
-                Active Exceptions ({exceptionsList.length})
+                {vt('mba5953443234')}
+                {exceptionsList.length})
               </div>
               <div className="font-archivo text-[16px] font-bold text-ink">
                 {exceptionsList[0].publicRef || exceptionsList[0].id}:{' '}
-                {exceptionsList[0].milestoneDescription ||
-                  'Driver attention required'}
+                {exceptionsList[0].milestoneDescription || vt('mc9446449c0ae')}
               </div>
               <div className="mt-0.5 font-archivo text-[13px] font-medium text-ink-muted">
                 {exceptionsList[0].vehicleRegistration} ·{' '}
@@ -321,7 +422,7 @@ export const AssignmentsPage: React.FC = () => {
               to={`/assignments/${exceptionsList[0].id}`}
               className="inline-flex h-10 shrink-0 items-center justify-center rounded-btn bg-rust px-5 font-archivo text-[13px] font-bold text-white no-underline shadow-sm transition-colors hover:bg-primary-hover"
             >
-              Review Trip
+              {vt('m18a167df3d20')}
             </Link>
           </div>
         </div>

@@ -31,6 +31,8 @@ vi.mock('leaflet', () => ({
 import { InteractiveRoadMap } from './InteractiveRoadMap';
 import { routeMapModel, endpointStops } from './road-map-model';
 import { roadSegments } from './road-provenance';
+import { VtLanguageProvider } from '@vt/i18n/react';
+import { LanguageSelector } from '@vt/ui/components/language-selector';
 const model = () =>
   routeMapModel(
     roadSegments([
@@ -105,6 +107,31 @@ beforeEach(() => {
     },
   );
 });
+it('changes map popup language without rebuilding layers, refitting or changing original addresses', async () => {
+  const saved = model();
+  render(
+    <VtLanguageProvider
+      storage={{ getItem: async () => null, setItem: async () => {} }}
+    >
+      <LanguageSelector />
+      <InteractiveRoadMap model={saved} />
+    </VtLanguageProvider>,
+  );
+  await waitFor(() => expect(m.marker).toHaveBeenCalledTimes(2));
+  const fits = m.fit.mock.calls.length,
+    clears = m.clear.mock.calls.length;
+  expect(m.popups[0].textContent).toContain('Pickup');
+  fireEvent.change(screen.getByTestId('vt-language-selector'), {
+    target: { value: 'kn' },
+  });
+  await waitFor(() => expect(m.popups[0].textContent).not.toContain('Pickup'));
+  expect(m.popups[0].textContent).toContain('<img');
+  expect(m.popups[0].querySelector('img')).toBeNull();
+  expect(m.marker).toHaveBeenCalledTimes(2);
+  expect(m.fit).toHaveBeenCalledTimes(fits);
+  expect(m.clear).toHaveBeenCalledTimes(clears);
+});
+
 it('fits independent saved lines and numbered markers, keeps labels as text and cleans up on unmount', async () => {
   const view = render(<InteractiveRoadMap model={model()} />);
   await waitFor(() => expect(m.marker).toHaveBeenCalledTimes(2));

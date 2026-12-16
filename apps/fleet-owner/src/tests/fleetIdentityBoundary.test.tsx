@@ -1,12 +1,7 @@
+import { renderFleetLanguage as render } from './render-fleet-language';
 import React from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import {
   AuthContext,
@@ -129,7 +124,13 @@ it('hides private content during logout and never restores it after failure or f
   fireEvent(window, new Event('focus'));
   expect(screen.queryByText('Private content')).not.toBeInTheDocument();
   expect(authService.resolveSession).toHaveBeenCalledOnce();
-  expect(screen.getByRole('alert')).toHaveTextContent('Revocation failed');
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'FLEET_SIGN_OUT_UNCONFIRMED',
+  );
+  expect(screen.getByRole('alert')).not.toHaveTextContent('Revocation failed');
+  expect(
+    screen.getByRole('button', { name: 'Retry Fleet identity' }),
+  ).toBeDisabled();
 });
 it('Header displays only the verified projection and never a first membership or asynchronous name fallback', () => {
   const read = vi.spyOn(ownerService, 'getBusinessWorkspace');

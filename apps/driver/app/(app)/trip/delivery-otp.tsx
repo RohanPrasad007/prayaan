@@ -1,3 +1,4 @@
+import { tripContact } from '@/src/services/shipmentContact';
 import {
   scopeDeliveryTrip,
   deliveryHandoverVerified,
@@ -65,6 +66,10 @@ function DeliveryOTPForm() {
   const [otpValue, setOtpValue] = useState<string>('');
   const [otpError, setOtpError] = useState<string | undefined>(undefined);
   const [evidenceIds, setEvidenceIds] = useState<string[]>([]);
+  const [recovery, setRecovery] = useState<'proof' | 'code' | 'status' | null>(
+    null,
+  );
+  const verificationLock = useRef(false);
 
   const generationRef = useRef(0);
   const loadData = useCallback(async () => {
@@ -165,15 +170,17 @@ function DeliveryOTPForm() {
   );
 
   const handleVerifyOTP = async () => {
-    if (!trip || isVerifying || verified) return;
+    if (!trip || isVerifying || verified || verificationLock.current) return;
 
     if (otpValue.trim().length !== 6) {
       setOtpError('Please enter the full 6-digit receiver security code.');
       return;
     }
 
+    verificationLock.current = true;
     setIsVerifying(true);
     setOtpError(undefined);
+    setRecovery(null);
 
     try {
       assertCurrent();
@@ -209,6 +216,17 @@ function DeliveryOTPForm() {
       assertCurrent();
       if (!verifyRes.success) {
         setOtpError(verifyRes.error.message);
+        setRecovery(
+          [
+            'DELIVERY_PROOF_MISMATCH',
+            'DELIVERY_EVIDENCE_NOT_READY',
+            'DELIVERY_EVIDENCE_MISSING',
+          ].includes(verifyRes.error.code)
+            ? 'proof'
+            : verifyRes.error.code === 'INVALID_DELIVERY_CODE'
+              ? 'code'
+              : 'status',
+        );
         setIsVerifying(false);
         return;
       }
@@ -227,7 +245,7 @@ function DeliveryOTPForm() {
         ),
         [
           {
-            text: 'View Trip',
+            text: driverCopy('View Trip'),
             onPress: () =>
               router.replace({
                 pathname: '/(app)/trip/active',
@@ -238,9 +256,12 @@ function DeliveryOTPForm() {
       );
       return;
     } catch (err: any) {
-      if (isCurrent())
+      if (isCurrent()) {
         setOtpError(err?.message || 'Failed to verify receiver OTP.');
+        setRecovery('status');
+      }
     } finally {
+      verificationLock.current = false;
       if (isCurrent()) setIsVerifying(false);
     }
   };
@@ -324,6 +345,14 @@ function DeliveryOTPForm() {
 
   const isOwner = trip.driverId === driver?.driverId;
   const isAlreadyDelivered = trip.status === 'delivered';
+  const deliveryGate =
+    tripContact(trip, 'destination', trip.shipmentId) ||
+    ((trip.consignments?.length || 0) <= 1 ? trip.destination : undefined);
+  const openEvidence = () =>
+    router.push({
+      pathname: '/(app)/trip/evidence',
+      params: { tripId: trip.tripId, consignmentId: trip.shipmentId },
+    });
 
   return (
     <ScreenWrapper
@@ -331,7 +360,7 @@ function DeliveryOTPForm() {
       header={
         <Header
           title={driverCopy('Delivery Verification')}
-          subtitle={trip.tripId}
+          subtitle={shipment.publicRef || shipment.orderReference}
           showBack
           onBack={() => router.back()}
           rightAction={
@@ -354,7 +383,13 @@ function DeliveryOTPForm() {
     >
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingBottom: 50 }}
+        contentContainerStyle={{
+          paddingBottom: 50,
+          width: '100%',
+          maxWidth: 720,
+          alignSelf: 'center',
+        }}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
         {/* 1. Receiver Security Code Notice */}
@@ -379,10 +414,12 @@ function DeliveryOTPForm() {
               {driverCopy('CONSIGNEE DESTINATION')}
             </Text>
             <Text className="text-sm font-space-bold text-on-surface mt-0.5">
-              {trip.destination.name}
+              {deliveryGate?.name ||
+                deliveryGate?.city ||
+                driverCopy('Address unavailable')}
             </Text>
             <Text className="text-xs font-work text-on-surface-variant mt-0.5">
-              {trip.destination.addressLine}, {trip.destination.city}
+              {deliveryGate?.addressLine || driverCopy('Address unavailable')}
             </Text>
           </View>
 
@@ -397,8 +434,7 @@ function DeliveryOTPForm() {
         {/* 3. Receiver OTP Entry Card */}
         <Card
           level={1}
-          subtitle={driverCopy('CONSIGNEE CHALLENGE')}
-          title={driverCopy('Enter 6-Digit Delivery OTP')}
+          title={driverCopy('Enter this Buyer’s delivery PIN')}
           className="mb-3"
         >
           <Text className="text-xs font-work text-on-surface-variant mb-4 leading-relaxed">
@@ -410,15 +446,41 @@ function DeliveryOTPForm() {
           <View className="py-2 mb-2">
             <OTPInput
               length={6}
+              pasteEnabled
+              accessibilityLabel={driverCopy('Buyer delivery PIN')}
+              disabled={isVerifying || !isApproved || !isOwner}
               value={otpValue}
               onChange={(val) => {
                 setOtpValue(val);
                 if (otpError) setOtpError(undefined);
+                setRecovery(null);
               }}
               error={driverError(otpError)}
             />
           </View>
 
+          {recovery ? (
+            <View className="gap-2 mb-3">
+              <Text
+                accessibilityLiveRegion="polite"
+                className="font-work text-sm"
+              >
+                {driverCopy(
+                  recovery === 'proof'
+                    ? 'Check this delivery’s saved proof before retrying the PIN.'
+                    : recovery === 'code'
+                      ? 'Ask this Buyer for the current PIN for this exact delivery. Check all six digits.'
+                      : 'The outcome may be unconfirmed. Refresh this delivery’s status before retrying.',
+                )}
+              </Text>
+              <Button
+                title={driverCopy('Check delivery status')}
+                variant="outline"
+                disabled={isVerifying}
+                onPress={loadData}
+              />
+            </View>
+          ) : null}
           {isAlreadyDelivered ? (
             <View className="bg-status-confirmed-bg p-3 rounded border border-status-confirmed flex-row items-center mt-2">
               <CheckCircle2 size={16} color="#15803D" />
@@ -446,7 +508,7 @@ function DeliveryOTPForm() {
                 title={driverCopy('VIEW DELIVERY EVIDENCE SUMMARY')}
                 variant="outline"
                 size="md"
-                onPress={() => router.back()}
+                onPress={openEvidence}
               />
             </View>
           )}

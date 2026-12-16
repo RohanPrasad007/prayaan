@@ -64,10 +64,31 @@ describe('vendor Better Auth client boundary', () => {
       success: true,
       maskedContact: 'ow•••••@example.com',
     });
-    expect(mocks.sendVerificationOtp).toHaveBeenCalledWith({
-      email: 'owner@example.com',
-      type: 'sign-in',
+    expect(mocks.sendVerificationOtp).toHaveBeenCalledWith(
+      {
+        email: 'owner@example.com',
+        type: 'sign-in',
+      },
+      expect.objectContaining({ onResponse: expect.any(Function) }),
+    );
+  });
+
+  it('passes retry metadata from the SDK response to the form', async () => {
+    mocks.sendVerificationOtp.mockImplementationOnce(async (_body, options) => {
+      options.onResponse({
+        response: new Response(null, {
+          status: 429,
+          headers: { 'X-Retry-After': '85' },
+        }),
+      });
+      return {
+        data: null,
+        error: { status: 429, code: 'TOO_MANY_REQUESTS', message: 'Wait' },
+      };
     });
+    await expect(
+      authApiService.sendOtp('owner@example.com'),
+    ).rejects.toMatchObject({ status: 429, retryAfterSeconds: 85 });
   });
 
   it('requires the server actor before saving a signed-in user', async () => {
@@ -87,10 +108,13 @@ describe('vendor Better Auth client boundary', () => {
     await expect(
       authApiService.verifyOtp('Owner@Example.com', '123456'),
     ).resolves.toMatchObject({ me });
-    expect(mocks.signInEmailOtp).toHaveBeenCalledWith({
-      email: 'owner@example.com',
-      otp: '123456',
-    });
+    expect(mocks.signInEmailOtp).toHaveBeenCalledWith(
+      {
+        email: 'owner@example.com',
+        otp: '123456',
+      },
+      expect.objectContaining({ onResponse: expect.any(Function) }),
+    );
     expect(mocks.vtFetch).toHaveBeenCalledWith('/api/v1/me', {
       cache: 'no-store',
     });

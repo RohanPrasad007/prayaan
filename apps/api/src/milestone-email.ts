@@ -3,6 +3,7 @@ import { brandedEmailSender } from './email-brand.js';
 import type { PoolClient } from 'pg';
 import { adminTransaction } from './db.js';
 import { config } from './config.js';
+import { resolvePresentationLanguage } from './presentation-language.js';
 
 const milestones: Record<string, string> = {
   ORDER_ADVANCE_PAID: 'ORDER_CONFIRMED',
@@ -55,6 +56,7 @@ type MailRow = {
   event_at: Date;
   email_verified: boolean;
   membership_active: boolean;
+  preferred_language?: string;
   address_bounced?: boolean;
 };
 
@@ -102,7 +104,27 @@ export function milestoneMessage(row: MailRow): {
     DELIVERED: 'Delivery confirmed',
     E_POD_AVAILABLE: `${config.EMAIL_PRODUCT_NAME} delivery proof available`,
   };
-  const label = labels[row.milestone];
+  const language = resolvePresentationLanguage(row.preferred_language);
+  const localized: Record<'hi' | 'kn', Record<string, string>> = {
+    hi: {
+      ORDER_CONFIRMED: 'ऑर्डर की पुष्टि हुई',
+      LOAD_RECORDED: 'माल लोड करने का रिकॉर्ड बना',
+      IN_TRANSIT: 'खेप रास्ते में है',
+      DELIVERED: 'डिलीवरी की पुष्टि हुई',
+      E_POD_AVAILABLE: `${config.EMAIL_PRODUCT_NAME} डिलीवरी प्रमाण उपलब्ध है`,
+    },
+    kn: {
+      ORDER_CONFIRMED: 'ಆರ್ಡರ್ ದೃಢೀಕರಿಸಲಾಗಿದೆ',
+      LOAD_RECORDED: 'ಸರಕು ಲೋಡ್ ದಾಖಲಿಸಲಾಗಿದೆ',
+      IN_TRANSIT: 'ಸರಕು ಸಾಗಣೆಯಲ್ಲಿದೆ',
+      DELIVERED: 'ವಿತರಣೆ ದೃಢೀಕರಿಸಲಾಗಿದೆ',
+      E_POD_AVAILABLE: `${config.EMAIL_PRODUCT_NAME} ವಿತರಣೆಯ ಪುರಾವೆ ಲಭ್ಯವಿದೆ`,
+    },
+  };
+  const label =
+    language === 'en'
+      ? labels[row.milestone]
+      : localized[language][row.milestone];
   if (!label) throw new Error('UNKNOWN_MAIL_MILESTONE');
   if (!config.VENDOR_WEB_ORIGIN)
     throw new Error('VENDOR_WEB_ORIGIN_NOT_CONFIGURED');
@@ -112,7 +134,12 @@ export function milestoneMessage(row: MailRow): {
   ).toString();
   return {
     subject: `${config.EMAIL_PRODUCT_NAME}: ${label} · ${row.consignment_ref}`,
-    text: `${label} for consignment ${row.consignment_ref} in order ${row.order_ref}.\nRecorded: ${row.event_at.toISOString()}\nView your order and available documents after signing in: ${url}\n\nThis is a ${config.EMAIL_PRODUCT_NAME} status record. Any delivery proof is a ${config.EMAIL_PRODUCT_NAME} document, not a government-issued certificate.`,
+    text:
+      language === 'hi'
+        ? `${row.order_ref} ऑर्डर की खेप ${row.consignment_ref}: ${label}।\nदर्ज करने का समय (UTC): ${row.event_at.toISOString()}\nसाइन इन करने के बाद अपना ऑर्डर और उपलब्ध दस्तावेज़ देखें: ${url}\n\nयह ${config.EMAIL_PRODUCT_NAME} की स्थिति का रिकॉर्ड है। डिलीवरी का कोई भी प्रमाण ${config.EMAIL_PRODUCT_NAME} का दस्तावेज़ है, सरकारी प्रमाणपत्र नहीं।`
+        : language === 'kn'
+          ? `${row.order_ref} ಆರ್ಡರ್‌ನ ಸರಕು ${row.consignment_ref}: ${label}.\nದಾಖಲಿಸಿದ ಸಮಯ (UTC): ${row.event_at.toISOString()}\nಸೈನ್ ಇನ್ ಮಾಡಿದ ನಂತರ ನಿಮ್ಮ ಆರ್ಡರ್ ಮತ್ತು ಲಭ್ಯವಿರುವ ದಾಖಲೆಗಳನ್ನು ವೀಕ್ಷಿಸಿ: ${url}\n\nಇದು ${config.EMAIL_PRODUCT_NAME} ಸ್ಥಿತಿಯ ದಾಖಲೆ. ಯಾವುದೇ ವಿತರಣೆಯ ಪುರಾವೆಯು ${config.EMAIL_PRODUCT_NAME} ದಾಖಲೆಯಾಗಿದೆ, ಸರ್ಕಾರ ನೀಡಿದ ಪ್ರಮಾಣಪತ್ರವಲ್ಲ.`
+          : `${label} for consignment ${row.consignment_ref} in order ${row.order_ref}.\nRecorded: ${row.event_at.toISOString()}\nView your order and available documents after signing in: ${url}\n\nThis is a ${config.EMAIL_PRODUCT_NAME} status record. Any delivery proof is a ${config.EMAIL_PRODUCT_NAME} document, not a government-issued certificate.`,
   };
 }
 
@@ -177,9 +204,10 @@ export async function processMilestoneEmailOne(
            where previous.bounced_at is not null
              and lower(previous.sent_to_email)=lower(u.email)) as address_bounced,
          o.id as order_id,o.public_ref as order_ref,c.public_ref as consignment_ref,
-         e.created_at as event_at
+         e.created_at as event_at,p.preferred_language
        from app.milestone_email_deliveries d
        join better_auth."user" u on u.id=d.recipient_user_id
+       left join app.profiles p on p.auth_user_id=d.recipient_user_id
        join app.consignments c on c.id=d.consignment_id
        join app.orders o on o.id=c.order_id
        join app.outbox_events e on e.id=d.outbox_event_id

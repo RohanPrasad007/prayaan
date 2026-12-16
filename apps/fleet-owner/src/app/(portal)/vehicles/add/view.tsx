@@ -1,3 +1,9 @@
+'use client';
+import { useVehicleMessages } from '@/i18n/vehicles';
+import {
+  VehicleFormSection,
+  PayloadConversion,
+} from '@/features/vehicles/VehicleFormSection';
 import { VehicleReferenceFields } from '@/features/vehicles/VehicleReferenceFields';
 import React, { useEffect, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
@@ -17,7 +23,8 @@ import {
   type OperationFeedback,
 } from '@/services/operationFeedback';
 import { ROUTES } from '@/routes/paths';
-import { Field, FieldError, FieldLabel } from '@vt/ui/components/field';
+import { Field, FieldError, FieldLabel } from '@/i18n/field';
+import { useWorkflowMessages } from '@/i18n/workflow-messages';
 
 const positiveNumber = (label: string) =>
   z
@@ -25,7 +32,10 @@ const positiveNumber = (label: string) =>
     .trim()
     .min(1, `${label} is required.`)
     .refine(
-      (value) => Number.isFinite(Number(value)) && Number(value) > 0,
+      (value) =>
+        /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(value) &&
+        Number.isFinite(Number(value) * 1000) &&
+        Number(value) > 0,
       `${label} must be greater than 0.`,
     );
 const vehicleFormSchema = z.object({
@@ -56,22 +66,22 @@ const vehicleFormSchema = z.object({
     .trim()
     .refine(
       (value) =>
-        value !== '' && Number.isInteger(Number(value)) && Number(value) > 0,
+        value !== '' &&
+        Number.isSafeInteger(Number(value)) &&
+        Number(value) > 0,
       'Package capacity must be a positive whole number.',
     ),
 });
 type VehicleFormValues = z.infer<typeof vehicleFormSchema>;
 
 export const AddVehiclePage: React.FC = () => {
+  const vt = useWorkflowMessages();
+
   const { session } = useAuth();
   const userId = session?.user?.userId ?? session?.userId ?? '';
   const businessId = apiOwnerRepository.getActiveBusinessId() || '';
   if (!userId || !businessId)
-    return (
-      <div role="alert">
-        Choose an authenticated fleet workspace before registering a vehicle.
-      </div>
-    );
+    return <div role="alert">{vt('m658076eb84fb')}</div>;
   return (
     <VehicleRegistrationForm
       key={`${userId}:${businessId}`}
@@ -87,6 +97,9 @@ function VehicleRegistrationForm({
   userId: string;
   businessId: string;
 }) {
+  const vt = useWorkflowMessages();
+
+  const { t } = useVehicleMessages();
   const navigate = useNavigate();
   const inFlight = useRef(false);
   const {
@@ -113,6 +126,7 @@ function VehicleRegistrationForm({
     },
   });
 
+  const measuredPayload = useWatch({ control, name: 'payloadTonnes' }) ?? '';
   const vehicleModelId = useWatch({ control, name: 'vehicleModelId' });
   const bodyTypeCode = useWatch({ control, name: 'bodyTypeCode' });
   const fuelType = useWatch({ control, name: 'fuelType' });
@@ -223,15 +237,15 @@ function VehicleRegistrationForm({
       <div>
         <Link
           to={ROUTES.VEHICLES}
-          className="mb-1.5 inline-flex items-center gap-1 font-mono text-[10.5px] font-bold tracking-[0.08em] text-ink-muted uppercase no-underline hover:underline"
+          className="mb-1.5 inline-flex items-center gap-1 font-archivo text-sm font-bold tracking-[0.08em] text-ink-muted no-underline hover:underline"
         >
-          &larr; ALL FLEET VEHICLES
+          {t('back')}
         </Link>
         <h1 className="m-0 font-archivo text-[26px] leading-[1.2] font-bold tracking-tight text-ink">
-          ADD VEHICLE
+          {t('addTitle')}
         </h1>
         <p className="mt-1 mb-0 font-archivo text-[14px] font-medium text-ink-muted">
-          Class, body type, payload and volume are distinct attributes.
+          {vt('m599d28087e2f')}
         </p>
       </div>
 
@@ -240,40 +254,35 @@ function VehicleRegistrationForm({
         feedback={feedback}
         onDismiss={() => setFeedback(null)}
       />
-      {entitlement.isPending && (
-        <p role="status">
-          Checking this fleet subscription before registration...
-        </p>
-      )}
+      {entitlement.isPending && <p role="status">{vt('m5ad7f596e369')}</p>}
       {entitlement.isError && (
         <div role="alert">
-          Could not check this fleet subscription. Your entries are kept.{' '}
+          {vt('mf0ea1b9d24ca')}{' '}
           <button type="button" onClick={() => void entitlement.refetch()}>
-            Retry subscription check
+            {vt('m5560006a5954')}
           </button>
         </div>
       )}
       {entitlement.isSuccess && !canRegister && (
         <div role="alert">
-          An active fleet subscription is required to register a vehicle.{' '}
-          <Link to={ROUTES.SUBSCRIPTION}>Review subscription</Link>
+          {vt('md61af48acd7b')}{' '}
+          <Link to={ROUTES.SUBSCRIPTION}>{vt('m2db1ec68a9a7')}</Link>
         </div>
       )}
 
       {/* ── Form Card ── */}
-      <form
-        onSubmit={handleSave}
-        noValidate
-        className="space-y-5 rounded-card border border-line bg-white p-6 shadow-sm"
-      >
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+      <form onSubmit={handleSave} noValidate className="space-y-6">
+        <VehicleFormSection
+          title={t('identityTitle')}
+          description={t('identityHelp')}
+        >
           {/* Registration */}
           <Field data-invalid={!!errors.registration} className="gap-0">
             <FieldLabel
               htmlFor="vehicle-registration"
-              className="mb-1 block font-mono text-[10.5px] font-bold tracking-wider text-ink-muted uppercase"
+              className="mb-1 block font-archivo text-sm font-bold text-ink-muted"
             >
-              Registration Number *
+              {vt('m0e0e58541581')}
             </FieldLabel>
             <input
               id="vehicle-registration"
@@ -291,8 +300,8 @@ function VehicleRegistrationForm({
                   );
                 },
               })}
-              placeholder="e.g. OD-02-EF-5521"
-              className="h-11 w-full rounded-lg border border-line bg-white px-3 font-mono text-[14px] font-bold text-ink uppercase outline-none focus:border-rust"
+              placeholder={vt('m5d389ad0ccd4')}
+              className="h-11 w-full rounded-lg border border-line bg-white px-3 font-archivo text-[14px] font-bold text-ink outline-none focus:border-rust"
             />
             {errors.registration && (
               <FieldError
@@ -320,22 +329,28 @@ function VehicleRegistrationForm({
             onFuelChange={(value) => setValue('fuelType', value)}
           />
           <label>
-            Body description *
+            {vt('m5fab910d05cd')}
             <input
-              aria-label="Body description"
+              aria-label={vt('m38951c68e8b6')}
               data-testid="add-vehicle-body-type"
               {...register('bodyType')}
               className="h-11 w-full rounded-lg border border-line px-3"
             />
             {errors.bodyType && <FieldError errors={[errors.bodyType]} />}
           </label>
+        </VehicleFormSection>
+        <VehicleFormSection
+          title={t('measuredTitle')}
+          description={t('measuredHelp')}
+        >
           <Field data-invalid={!!errors.maxCargoLengthM} className="gap-0">
             <FieldLabel htmlFor="vehicle-cargo-length">
-              Usable cargo length (m) *
+              {vt('m5e6ab22cbbdc')}
             </FieldLabel>
             <input
               id="vehicle-cargo-length"
               type="number"
+              inputMode="decimal"
               min="0.01"
               max="999999.99"
               step="0.01"
@@ -348,10 +363,7 @@ function VehicleRegistrationForm({
               id="vehicle-cargo-length-help"
               className="text-sm text-ink-muted"
             >
-              Declare the actual internal usable length, not vehicle overall
-              length. Do not infer it from tonnage or volume. Missing
-              declarations cannot match cargo with a known package length. If
-              assigned, unassign/replan before editing vehicle specifications.
+              {vt('mcddf12cb1933')}
             </p>
             {errors.maxCargoLengthM && (
               <FieldError errors={[errors.maxCargoLengthM]} />
@@ -361,13 +373,14 @@ function VehicleRegistrationForm({
           <Field data-invalid={!!errors.payloadTonnes} className="gap-0">
             <FieldLabel
               htmlFor="vehicle-payload"
-              className="mb-1 block font-mono text-[10.5px] font-bold tracking-wider text-ink-muted uppercase"
+              className="mb-1 block font-archivo text-sm font-bold text-ink-muted"
             >
-              Payload Capacity (Tonnes) *
+              {vt('m9fb835e94446')}
             </FieldLabel>
             <input
               id="vehicle-payload"
               type="number"
+              inputMode="decimal"
               step="0.001"
               data-testid="add-vehicle-payload"
               aria-invalid={!!errors.payloadTonnes}
@@ -375,9 +388,10 @@ function VehicleRegistrationForm({
                 errors.payloadTonnes ? 'vehicle-payload-error' : undefined
               }
               {...register('payloadTonnes')}
-              placeholder="e.g. 19.0"
-              className="h-11 w-full rounded-lg border border-line bg-white px-3 font-mono text-[14px] font-bold text-ink outline-none focus:border-rust"
+              placeholder={vt('m88c8e5ede558')}
+              className="h-11 w-full rounded-lg border border-line bg-white px-3 font-archivo text-[14px] font-bold text-ink outline-none focus:border-rust"
             />
+            <PayloadConversion value={measuredPayload} />
             {errors.payloadTonnes && (
               <FieldError
                 id="vehicle-payload-error"
@@ -392,13 +406,14 @@ function VehicleRegistrationForm({
           <Field data-invalid={!!errors.usableVolumeM3} className="gap-0">
             <FieldLabel
               htmlFor="vehicle-volume"
-              className="mb-1 block font-mono text-[10.5px] font-bold tracking-wider text-ink-muted uppercase"
+              className="mb-1 block font-archivo text-sm font-bold text-ink-muted"
             >
-              Usable Volume (m³) *
+              {vt('mda5ce0f8e397')}
             </FieldLabel>
             <input
               id="vehicle-volume"
               type="number"
+              inputMode="decimal"
               step="0.001"
               data-testid="add-vehicle-volume"
               aria-invalid={!!errors.usableVolumeM3}
@@ -406,8 +421,8 @@ function VehicleRegistrationForm({
                 errors.usableVolumeM3 ? 'vehicle-volume-error' : undefined
               }
               {...register('usableVolumeM3')}
-              placeholder="e.g. 58"
-              className="h-11 w-full rounded-lg border border-line bg-white px-3 font-mono text-[14px] font-bold text-ink outline-none focus:border-rust"
+              placeholder={vt('m885b2c2739e9')}
+              className="h-11 w-full rounded-lg border border-line bg-white px-3 font-archivo text-[14px] font-bold text-ink outline-none focus:border-rust"
             />
             {errors.usableVolumeM3 && (
               <FieldError
@@ -421,41 +436,53 @@ function VehicleRegistrationForm({
 
           {/* Package Capacity */}
           <div>
-            <label className="mb-1 block font-mono text-[10.5px] font-bold tracking-wider text-ink-muted uppercase">
-              Package Capacity (Bags / Units) *
+            <label
+              htmlFor="vehicle-package-capacity"
+              className="mb-1 block font-archivo text-sm font-bold text-ink-muted"
+            >
+              {vt('m90d8cd3f3bf7')}
             </label>
             <input
               type="number"
+              inputMode="decimal"
               step="1"
+              id="vehicle-package-capacity"
               data-testid="add-vehicle-package-capacity"
               aria-invalid={!!errors.packageCapacity}
               {...register('packageCapacity')}
-              placeholder="e.g. 600"
-              className="h-11 w-full rounded-lg border border-line bg-white px-3 font-mono text-[14px] font-bold text-ink outline-none focus:border-rust"
+              placeholder={vt('me32e809a2696')}
+              className="h-11 w-full rounded-lg border border-line bg-white px-3 font-archivo text-[14px] font-bold text-ink outline-none focus:border-rust"
             />
             {errors.packageCapacity && (
               <FieldError errors={[errors.packageCapacity]} />
             )}
           </div>
-        </div>
+        </VehicleFormSection>
 
+        {!canRegister && (
+          <p id="vehicle-save-blocker" role="status">
+            {t('saveBlocked')}
+          </p>
+        )}
+        <p className="text-sm text-ink-muted">{t('draftHelp')}</p>
         {/* Action Buttons */}
         <div className="flex items-center justify-end gap-3 border-t border-line pt-4">
           <Link
             to={ROUTES.VEHICLES}
-            className="inline-flex h-11 cursor-pointer items-center justify-center rounded-btn border border-line bg-transparent px-6 font-archivo text-[12.5px] font-extrabold tracking-[0.04em] text-ink uppercase no-underline transition-colors hover:bg-sand-canvas"
+            className="inline-flex h-11 cursor-pointer items-center justify-center rounded-btn border border-line bg-transparent px-6 font-archivo text-[12.5px] font-extrabold tracking-[0.04em] text-ink no-underline transition-colors hover:bg-sand-canvas"
           >
-            CANCEL
+            {t('cancelAction')}
           </Link>
           <Button
             type="submit"
             variant="primary"
             data-testid="save-vehicle-btn"
             isLoading={registration.isPending || isSubmitting}
+            aria-describedby={!canRegister ? 'vehicle-save-blocker' : undefined}
             disabled={!canRegister || registration.isPending || isSubmitting}
-            className="h-11 px-7 text-[12.5px] uppercase"
+            className="h-11 px-7 text-[12.5px]"
           >
-            REGISTER VEHICLE
+            {t('registerAction')}
           </Button>
         </div>
       </form>

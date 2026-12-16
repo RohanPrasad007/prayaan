@@ -1,5 +1,6 @@
 import { freshDevicePosition } from './freshDevicePosition';
 import { validCoordinates } from './tripNavigation';
+import { gpsObservation } from './gpsPresentation';
 /**
  * Hardware Location & Telematics Service
  * Handles foreground GPS permissions, device position fixes, freshness indicators,
@@ -162,6 +163,13 @@ export class LocationService {
       return {
         category: 'UNAVAILABLE',
         label: 'INVALID TIMESTAMP',
+        ageSeconds: null,
+      };
+    }
+    if (!gpsObservation(lastLocation)) {
+      return {
+        category: 'UNAVAILABLE',
+        label: 'GPS UNAVAILABLE',
         ageSeconds: null,
       };
     }

@@ -1,3 +1,4 @@
+import { FleetLanguageProvider } from '@/app/language-provider';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, it, expect, vi } from 'vitest';
@@ -35,7 +36,9 @@ function mount() {
     defaultOptions: { queries: { retry: false } },
   });
   const wrap = (node: React.ReactNode) => (
-    <QueryClientProvider client={client}>{node}</QueryClientProvider>
+    <FleetLanguageProvider>
+      <QueryClientProvider client={client}>{node}</QueryClientProvider>
+    </FleetLanguageProvider>
   );
   return { ...render(wrap(<ProfilePage />)), wrap, client };
 }

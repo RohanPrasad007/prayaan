@@ -31,6 +31,7 @@ const ensureRuntimeReady = runtimeReadiness(async () => {
 import { authRequestHeaders, errorHandler, requireActor } from './http.js';
 import businesses from './routes/businesses.js';
 import appContext from './routes/app-context.js';
+import { presentationLanguageMiddleware } from './presentation-language.js';
 import catalogue from './routes/catalogue.js';
 import orders from './routes/orders.js';
 import fleet, { activationChallenge } from './routes/fleet.js';
@@ -64,6 +65,7 @@ import documents from './routes/documents.js';
 import verificationFeedback from './routes/verification-feedback.js';
 import driverPush from './routes/driver-push.js';
 import driverSupport from './routes/driver-support.js';
+import { feedbackRouter } from './routes/feedback.js';
 import platform from './routes/platform.js';
 import directBank from './routes/direct-bank.js';
 import partyEway from './routes/party-eway.js';
@@ -117,6 +119,7 @@ export function createApp(): Express {
       exposedHeaders: ['Retry-After', 'X-Retry-After', 'X-Request-ID'],
     }),
   );
+  app.use(presentationLanguageMiddleware);
   app.use('/api/v1', (_request, response, next) => {
     // Every business response is actor-dependent; several contain short-lived
     // Storage URLs or private delivery and financial data.
@@ -392,6 +395,7 @@ export function createApp(): Express {
     driverKyc,
     driverPush,
     driverSupport,
+    feedbackRouter,
     platform,
     directBank,
     partyEway,

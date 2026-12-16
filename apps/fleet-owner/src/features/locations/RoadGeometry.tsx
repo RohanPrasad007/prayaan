@@ -4,6 +4,8 @@ import { addressLabel } from '@vt/ui/components/address-change-review';
 import { authoritativeRoad, type RoadSegment } from './road-provenance';
 import { routeMapModel, mapPoint, type RoadStop } from './road-map-model';
 import { InteractiveRoadMap } from './InteractiveRoadMap';
+import { useWorkflowMessages } from '@/i18n/workflow-messages';
+
 const noStops: RoadStop[] = [];
 export function RoadGeometry({
   segments,
@@ -14,6 +16,8 @@ export function RoadGeometry({
   version?: number;
   stops?: RoadStop[];
 }) {
+  const vt = useWorkflowMessages();
+
   const model = useMemo(
     () => routeMapModel(segments, stops),
     [segments, stops],
@@ -23,72 +27,74 @@ export function RoadGeometry({
   return (
     <section
       className="space-y-3 rounded-lg border p-4"
-      aria-label="Road source and geometry"
+      aria-label={vt('m896ab34636ba')}
     >
-      <h3 className="font-semibold">Route</h3>
+      <h3 className="font-semibold">{vt('madc74704d65d')}</h3>
       {complete ? (
         <p>
-          {(road.reduce((n, s) => n + s.distanceM!, 0) / 1000).toFixed(2)} km
-          directed road distance ·{' '}
+          {(road.reduce((n, s) => n + s.distanceM!, 0) / 1000).toFixed(2)}{' '}
+          {vt('m6faf1c9c73d3')}{' '}
           {Math.ceil(road.reduce((n, s) => n + s.durationSeconds!, 0) / 60)}{' '}
-          minutes provider travel time.
+          {vt('mfa380d045fac')}
         </p>
       ) : (
         <p role="status">
-          {segments.length
-            ? 'Legacy or incomplete road data. No authoritative journey total is available.'
-            : 'No saved road route. No distance or geometry is invented.'}
+          {segments.length ? vt('mbc2bd55c5238') : vt('m5c9ea687a827')}
         </p>
       )}
       {model.bounds.length > 0 && <InteractiveRoadMap model={model} />}
       {model.lines.length < segments.length && (
         <p role="status">
-          {model.lines.length
-            ? 'Some saved legs have no usable geometry and are not connected on the map.'
-            : 'Geometry unavailable. A straight line between gates is not substituted.'}{' '}
+          {model.lines.length ? vt('mf295aae99674') : vt('mf838c8ad6b1c')}{' '}
           {model.segments.some((s) => s.geometryStatus === 'OVER_BUDGET')
-            ? 'The shared route geometry display budget was exceeded.'
+            ? vt('m65ae660a1477')
             : ''}
         </p>
       )}
       {model.orderedStops.length > 0 && (
-        <ol className="space-y-1 text-sm" aria-label="Ordered route stops">
+        <ol className="space-y-1 text-sm" aria-label={vt('m16f11e134c6c')}>
           {model.orderedStops.map((s, i) => (
             <li key={s.id}>
               {i + 1}.{' '}
               {s.kind === 'PICKUP'
-                ? 'Pickup'
+                ? vt('mb685076a6057')
                 : s.kind === 'DROP'
-                  ? 'Delivery'
-                  : 'Stop'}
+                  ? vt('m52bfe584a5fc')
+                  : vt('mcae7d57bc067')}
               : {addressLabel(s.address)}
-              {!mapPoint(s.address)
-                ? ' · Pin unavailable; not placed on the map'
-                : ''}
+              {!mapPoint(s.address) ? vt('m98b403418acd') : ''}
             </li>
           ))}
         </ol>
       )}
       <details className="text-sm">
         <summary className="cursor-pointer">
-          Road source and version
-          {version != null ? ` · version ${version}` : ''}
+          {vt('m6e2161332e3c')}
+          {version != null ? vt('m088328238ed2', { v0: version }) : ''}
         </summary>
         <ul>
           {model.segments.map((s) => (
             <li key={s.id}>
-              Leg {s.sequence + 1}:{' '}
+              {vt('m7c94ee113e1b')} {s.sequence + 1}:{' '}
               {authoritativeRoad(s)
-                ? `${(s.distanceM! / 1000).toFixed(2)} km · ${s.provider}/${s.profile} · observed ${s.observedAt} · route version ${s.routeVersion ?? 'not supplied'}${s.geometry ? '' : ' · geometry unavailable'}`
-                : `${s.source}: not authoritative road distance`}
+                ? vt('m2f99fe591f1f', {
+                    v0: (s.distanceM! / 1000).toFixed(2),
+                    v1: s.provider ?? '—',
+                    v2: s.profile ?? '—',
+                    v3: s.observedAt ?? '—',
+                    v4: s.routeVersion ?? vt('m83da3d029b50'),
+                    v5: s.geometry ? '' : vt('m1d981060e574'),
+                  })
+                : vt('mcdc061de7957', { v0: s.source })}
             </li>
           ))}
         </ul>
         {model.orderedStops.length > 0 && (
-          <ul aria-label="Booked gate provenance">
+          <ul aria-label={vt('m741d4201f472')}>
             {model.orderedStops.map((stop, i) => (
               <li key={stop.id}>
-                Stop {i + 1}: gate version{' '}
+                {vt('mcae7d57bc067')} {i + 1}
+                {vt('m5297aa4b1dc8')}{' '}
                 {String(
                   stop.address.sourceLocationVersion ??
                     stop.address.version ??
@@ -104,12 +110,7 @@ export function RoadGeometry({
             ))}
           </ul>
         )}
-        <p className="text-xs">
-          Car-profile estimate, not truck access certification. Coverage radius
-          is a separate straight-line endpoint-matching rule. Road data ©
-          Geoapify / Openrouteservice, © OpenStreetMap contributors. Each saved
-          provider leg is drawn separately; missing legs are never joined.
-        </p>
+        <p className="text-xs">{vt('m6b8721291ecd')}</p>
       </details>
     </section>
   );

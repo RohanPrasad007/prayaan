@@ -4,7 +4,13 @@ import { driverError, driverCopy, useAppLanguage } from '@/src/i18n/copy';
 import { recordPickupArrival } from '@/src/services/api/pickupReadiness';
 import { mapStopAddress } from '@/src/services/api/stopAddress';
 import React, { useCallback, useRef, useState } from 'react';
-import { View, ScrollView, Alert, AppState } from 'react-native';
+import {
+  View,
+  ScrollView,
+  Alert,
+  AppState,
+  TouchableOpacity,
+} from 'react-native';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import {
   ScreenWrapper,
@@ -68,6 +74,7 @@ function PooledTrip({ tripId }: { tripId: string }) {
       consignmentId: '',
       message: '',
     });
+  const [showCompleted, setShowCompleted] = useState(false);
   const lock = useRef(false),
     attempt = useRef<{ body: string; key: string } | null>(null);
   const loadGeneration = useRef(0);
@@ -342,14 +349,20 @@ function PooledTrip({ tripId }: { tripId: string }) {
       header={
         <Header
           title={driverCopy('Pooled route')}
-          subtitle={tripId}
           showBack
           onBack={() => router.back()}
         />
       }
     >
       <ScrollView
-        contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 48 }}
+        contentContainerStyle={{
+          padding: 16,
+          gap: 16,
+          paddingBottom: 48,
+          width: '100%',
+          maxWidth: 720,
+          alignSelf: 'center',
+        }}
       >
         <Text className="text-xs font-mono text-primary">
           {driverCopy('Fleet-approved route · {value0} · revision  {value1}', {
@@ -357,6 +370,238 @@ function PooledTrip({ tripId }: { tripId: string }) {
             value1: execution?.tripVersion || '—',
           })}
         </Text>
+        <Button
+          title={driverCopy('REFRESH CURRENT ROUTE')}
+          variant="outline"
+          onPress={() => void load()}
+          disabled={busy}
+        />
+        {error ? (
+          <Text
+            accessibilityRole="alert"
+            className="text-sm font-work text-error"
+          >
+            {driverError(error)}
+          </Text>
+        ) : null}
+        {stop && !stop.splitDropId && consignmentId && (
+          <Card
+            level={2}
+            subtitle={driverCopy('NEXT STOP')}
+            title={
+              stop.kind === 'PICKUP'
+                ? driverCopy('Seller pickup')
+                : driverCopy('Buyer delivery')
+            }
+            headerRight={
+              <Badge label={driverCopy('NEXT')} variant="assigned" size="sm" />
+            }
+          >
+            <View className="gap-3">
+              <Text className="text-lg font-space-bold text-on-surface">
+                {stop.address.city || driverCopy('Booked gate')}
+              </Text>
+              <Text className="text-sm font-work text-on-surface">
+                {stop.address.address || driverCopy('Booked gate')}
+              </Text>
+              <Text className="text-sm font-work-bold text-primary">
+                {pickupCargo?.public_ref || consignmentId}
+              </Text>
+              <Button
+                title={driverCopy('NAVIGATE TO THIS GATE')}
+                variant="outline"
+                disabled={busy}
+                onPress={() =>
+                  void run(async () => {
+                    const result = await LocationService.openExternalNavigation(
+                      mapStopAddress(stop.address),
+                    );
+                    assertCurrent();
+                    if (!result.success) throw new Error(result.error.message);
+                  })
+                }
+              />
+              {stop.kind === 'PICKUP' ? (
+                <>
+                  <View className="rounded-xl bg-surface-container p-3 gap-1">
+                    <Text className="text-sm font-work">
+                      {driverCopy(
+                        pickupVerified
+                          ? 'Seller pickup PIN verified'
+                          : 'Seller PIN pending',
+                      )}
+                    </Text>
+                    <Text className="text-sm font-work">
+                      {driverCopy(
+                        loadSaved
+                          ? 'Load quantities and photos saved'
+                          : 'Load evidence pending',
+                      )}
+                    </Text>
+                  </View>
+                  {pickupCargo?.pickupState &&
+                    [
+                      'SCHEDULED_AWAITING_READINESS',
+                      'DELAYED_AWAITING_READINESS',
+                    ].includes(pickupCargo.pickupState) &&
+                    !pickupCargo.is_cargo_ready && (
+                      <Text className="text-sm font-work text-on-surface-variant">
+                        {driverCopy('Cargo status: {value0}', {
+                          value0: driverError(
+                            pickupCargo.pickupState ===
+                              'SCHEDULED_AWAITING_READINESS'
+                              ? 'SCHEDULED · SELLER READINESS PENDING'
+                              : 'DELAYED · SELLER READINESS PENDING',
+                          ),
+                        })}
+                      </Text>
+                    )}
+                  {pickupCargo?.target_pickup_at && !pickupVerified && (
+                    <Text className="text-xs font-work text-on-surface-variant">
+                      {driverCopy(
+                        'Planned pickup target: {value0} · Seller readiness still required',
+                        {
+                          value0: new Date(
+                            pickupCargo.target_pickup_at,
+                          ).toLocaleString(),
+                        },
+                      )}
+                    </Text>
+                  )}
+                  {pickupBlocked && (
+                    <Text accessibilityRole="alert">
+                      {driverCopy(
+                        'The seller has not confirmed this consignment is ready. You can record physical arrival and inspect while waiting; seller handover and loading remain blocked.',
+                      )}
+                    </Text>
+                  )}
+                  {pickupCargo?.arrivedAt ? (
+                    <Text>
+                      {driverCopy('Physical pickup arrival recorded')}
+                    </Text>
+                  ) : !pickupVerified ? (
+                    <Button
+                      title={driverCopy('RECORD PICKUP ARRIVAL')}
+                      disabled={busy}
+                      onPress={() =>
+                        void run(async () => {
+                          await recordPickupArrival(tripId, consignmentId);
+                          assertCurrent();
+                          await load();
+                        })
+                      }
+                    />
+                  ) : null}
+
+                  <Button
+                    title={driverCopy(
+                      loadRecorded
+                        ? 'VIEW SAVED LOAD'
+                        : 'INSPECT & RECORD THIS LOAD',
+                    )}
+                    variant="outline"
+                    disabled={busy}
+                    onPress={() =>
+                      router.push({
+                        pathname: loadRecorded
+                          ? '/(app)/trip/quantity'
+                          : '/(app)/trip/checklist',
+                        params: {
+                          tripId,
+                          consignmentId,
+                          ...(loadRecorded ? { poolMode: '1' } : {}),
+                        },
+                      })
+                    }
+                  />
+                  {!pickupVerified && (
+                    <>
+                      <Text className="text-sm font-work text-on-surface-variant leading-relaxed">
+                        {driverCopy(
+                          'Ask this seller for their pickup code. Loading still requires ready cargo, accepted freight, payment and verified evidence.',
+                        )}
+                      </Text>
+                      <OTPInput
+                        label={driverCopy('Seller pickup code (6 digits)')}
+                        accessibilityLabel={driverCopy('Seller pickup code')}
+                        disabled={busy || pickupBlocked}
+                        value={otp}
+                        onChange={setOtp}
+                      />
+                      <Button
+                        title={driverCopy('VERIFY THIS SELLER CODE')}
+                        onPress={() => void verifyPickup()}
+                        disabled={busy || pickupBlocked}
+                      />
+                    </>
+                  )}
+                  {loadRecorded && !loadSaved && (
+                    <Text>
+                      {driverCopy(
+                        'Load quantities saved; photo evidence is pending',
+                      )}
+                    </Text>
+                  )}
+                  {pickupReview && pickupCargo?.pickupItemVariance && (
+                    <Text accessibilityRole="alert">
+                      {driverCopy(
+                        'Saved item quantity differs from the order. Ask Fleet to review or correct the saved measurement.',
+                      )}
+                    </Text>
+                  )}
+                  {pickupReview && (
+                    <Text accessibilityRole="alert">
+                      {driverCopy(
+                        pickupVerified
+                          ? 'Fleet measurement review required. Your PIN is already verified; do not request another code. Open the saved load for details.'
+                          : 'Fleet measurement review required. Open the saved load for details.',
+                      )}
+                    </Text>
+                  )}
+                  <Button
+                    title={driverCopy('COMPLETE PICKUP & CONTINUE')}
+                    disabled={busy || pickupBlocked || !pickupCanComplete}
+                    onPress={() => void depart()}
+                  />
+                  <Text className="text-xs font-work text-on-surface-variant leading-relaxed">
+                    {driverCopy(
+                      'Complete only after measured quantities are confirmed and any Fleet review is resolved.',
+                    )}
+                  </Text>
+                </>
+              ) : (
+                <>
+                  <Text className="text-sm font-work text-on-surface-variant leading-relaxed">
+                    {driverCopy(
+                      'Unload only this order. Other cargo stays onboard. Record quantities and a separate signed delivery proof. After submission, verify this receiver’s code above before continuing.',
+                    )}
+                  </Text>
+                  <Button
+                    title={driverCopy('RECORD THIS DELIVERY & PROOF')}
+                    disabled={
+                      busy ||
+                      execution?.consignments.find(
+                        (c) => c.id === consignmentId,
+                      )?.status === 'DELIVERY_PENDING_CONFIRMATION'
+                    }
+                    onPress={() =>
+                      router.push({
+                        pathname: '/(app)/trip/evidence',
+                        params: { tripId, consignmentId, poolMode: '1' },
+                      })
+                    }
+                  />
+                </>
+              )}
+            </View>
+          </Card>
+        )}
+        <Button
+          title={driverCopy('UPDATE DRIVER GPS')}
+          variant="outline"
+          onPress={() => void gps()}
+          disabled={busy}
+        />
         {pendingReceivers.length > 0 && (
           <Card
             level={2}
@@ -465,9 +710,12 @@ function PooledTrip({ tripId }: { tripId: string }) {
         {execution?.consignments
           .filter(
             (c) =>
-              c.receiptVerifiedAt ||
               confirmedReceipts.has(c.id) ||
-              c.status === 'DELIVERED',
+              (c.status !== 'DELIVERED' &&
+                !confirmedReceipts.has(c.id) &&
+                Boolean(c.receiptVerifiedAt)) ||
+              (showCompleted &&
+                (confirmedReceipts.has(c.id) || c.status === 'DELIVERED')),
           )
           .map((c) => (
             <Card
@@ -520,342 +768,158 @@ function PooledTrip({ tripId }: { tripId: string }) {
               />
             </Card>
           ))}
-        <Button
-          title={driverCopy('REFRESH CURRENT ROUTE')}
-          variant="outline"
-          onPress={() => void load()}
-          disabled={busy}
-        />
-        <Button
-          title={driverCopy('UPDATE DRIVER GPS')}
-          variant="outline"
-          onPress={() => void gps()}
-          disabled={busy}
-        />
-        {error ? (
-          <Text
-            accessibilityRole="alert"
-            className="text-sm font-work text-error"
-          >
-            {driverError(error)}
-          </Text>
-        ) : null}
-        {execution?.stops.map((s) => (
-          <Card
-            key={s.id}
-            level={2}
-            subtitle={driverCopy('STOP TIMELINE')}
-            title={driverCopy('Stop {value0} · {value1}', {
-              value0: s.sequence + 1,
-              value1: s.kind,
-            })}
-            headerRight={
-              <Badge
-                label={
-                  s.completed
-                    ? driverCopy('COMPLETED')
-                    : s.id === stop?.id
-                      ? driverCopy('NEXT')
-                      : driverCopy('LATER')
-                }
-                variant={
-                  s.completed
-                    ? 'confirmed'
-                    : s.id === stop?.id
-                      ? 'assigned'
-                      : 'neutral'
-                }
-                size="sm"
-              />
-            }
-          >
-            <Text className="text-sm font-work text-on-surface">
-              {s.address.address || s.address.city || driverCopy('Booked gate')}
-            </Text>
-            {s.splitDropId && s.id === stop?.id && (
-              <Button
-                title={driverCopy('OPEN THIS SPLIT DROP')}
-                onPress={() =>
-                  router.push({
-                    pathname: '/(app)/trip/split-drop',
-                    params: {
-                      tripId,
-                      dropId: s.splitDropId!,
-                      consignmentId: s.splitDrop!.consignmentId,
-                    },
-                  })
-                }
-              />
-            )}
-            {[
-              ...new Set([
-                ...s.pickupConsignmentIds,
-                ...s.dropConsignmentIds,
-                ...(s.partialDropConsignmentIds ?? []),
-              ]),
-            ].map((id) => {
-              const cargo = execution.consignments.find((c) => c.id === id);
-              if (!cargo) return null;
-              const label =
-                cargo.status === 'ASSIGNED'
-                  ? cargo.is_cargo_ready
-                    ? 'READY FOR PICKUP'
-                    : cargo.arrivedAt
-                      ? 'ARRIVED · WAITING FOR SELLER'
-                      : cargo.pickupState === 'DELAYED_AWAITING_READINESS'
-                        ? 'DELAYED · SELLER READINESS PENDING'
-                        : cargo.pickupState === 'SCHEDULED_AWAITING_READINESS'
-                          ? 'SCHEDULED · SELLER READINESS PENDING'
-                          : 'PLANNED · SELLER READINESS PENDING'
-                  : cargo.status === 'IN_TRANSIT'
-                    ? 'LOADED · IN TRANSIT'
-                    : cargo.status === 'DELIVERED'
-                      ? 'DELIVERY COMPLETE'
-                      : cargo.status === 'DELIVERY_PENDING_CONFIRMATION'
-                        ? 'RECEIPT PENDING'
-                        : cargo.status;
-              return (
-                <Text key={id}>
-                  {cargo.status === 'IN_TRANSIT'
-                    ? driverCopy('Cargo already onboard') + ' · '
-                    : ''}
-                  {driverCopy('Cargo status: {value0}', {
-                    value0: driverError(label),
-                  })}
-                </Text>
-              );
-            })}
-            {s.pickupConsignmentIds.map((id) => {
-              const target = execution.consignments.find(
-                (c) => c.id === id,
-              )?.target_pickup_at;
-              return target ? (
-                <Text key={`target-${id}`}>
-                  {driverCopy(
-                    'Planned pickup target: {value0} · Seller readiness still required',
-                    { value0: new Date(target).toLocaleString() },
-                  )}
-                </Text>
-              ) : null;
-            })}
-            {s.dropConsignmentIds.map((id) => {
-              const cargo = execution.consignments.find((c) => c.id === id);
-              const eta = cargo?.estimated_delivery_at;
-              return eta ? (
-                <Text
-                  key={id}
-                  className="text-xs font-work text-on-surface-variant"
-                >
-                  {driverCopy(
-                    cargo?.estimatedDeliveryConditional
-                      ? 'Estimated delivery: {value0} · conditional on Seller readiness; waiting time unknown'
-                      : 'Estimated delivery: {value0} · current route estimate',
-                    { value0: new Date(eta).toLocaleString() },
-                  )}
-                </Text>
-              ) : null;
-            })}
-            <Text className="text-xs font-mono text-on-surface-variant">
-              {[...s.pickupConsignmentIds, ...s.dropConsignmentIds]
-                .map(
-                  (id) =>
-                    execution.consignments.find((c) => c.id === id)
-                      ?.public_ref || id,
-                )
-                .join(', ')}
-            </Text>
-          </Card>
-        ))}
-        {stop && !stop.splitDropId && consignmentId && (
-          <Card
-            level={2}
-            subtitle={driverCopy('NEXT STOP')}
-            title={
-              stop.kind === 'PICKUP'
-                ? driverCopy('Seller pickup')
-                : driverCopy('Buyer delivery')
-            }
-            headerRight={
-              <Badge label={driverCopy('NEXT')} variant="assigned" size="sm" />
-            }
-          >
-            <View className="gap-3">
-              <Button
-                title={driverCopy('NAVIGATE TO THIS GATE')}
-                variant="outline"
-                disabled={busy}
-                onPress={() =>
-                  void run(async () => {
-                    const result = await LocationService.openExternalNavigation(
-                      mapStopAddress(stop.address),
-                    );
-                    assertCurrent();
-                    if (!result.success) throw new Error(result.error.message);
-                  })
-                }
-              />
-              <Text className="text-xs font-mono text-primary">
-                {pickupCargo?.public_ref}
+        {execution &&
+          (execution.stops.some((s) => s.completed) ||
+            execution.consignments.some(
+              (c) => c.status === 'DELIVERED' || confirmedReceipts.has(c.id),
+            )) && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityState={{ expanded: showCompleted }}
+              onPress={() => setShowCompleted((v) => !v)}
+              className="min-h-[48px] rounded-xl border border-outline-variant px-4 justify-center"
+            >
+              <Text className="font-work-bold text-primary">
+                {driverCopy('Completed stops')} ·{' '}
+                {execution.stops.filter((s) => s.completed).length}{' '}
+                {showCompleted ? '−' : '+'}
               </Text>
-              {stop.kind === 'DROP' && (
-                <Text>
-                  {driverCopy('Next Buyer delivery · {value0}', {
-                    value0:
-                      stop.address.address ||
-                      stop.address.city ||
-                      pickupCargo?.public_ref,
-                  })}
-                </Text>
+            </TouchableOpacity>
+          )}
+        {execution?.stops
+          .filter(
+            (s) =>
+              (s.id !== stop?.id || Boolean(s.splitDropId)) &&
+              (!s.completed || showCompleted),
+          )
+          .map((s) => (
+            <Card
+              key={s.id}
+              level={2}
+              subtitle={driverCopy('STOP TIMELINE')}
+              title={driverCopy('Stop {value0} · {value1}', {
+                value0: s.sequence + 1,
+                value1: s.kind,
+              })}
+              headerRight={
+                <Badge
+                  label={
+                    s.completed
+                      ? driverCopy('COMPLETED')
+                      : s.id === stop?.id
+                        ? driverCopy('NEXT')
+                        : driverCopy('LATER')
+                  }
+                  variant={
+                    s.completed
+                      ? 'confirmed'
+                      : s.id === stop?.id
+                        ? 'assigned'
+                        : 'neutral'
+                  }
+                  size="sm"
+                />
+              }
+            >
+              <Text className="text-sm font-work text-on-surface">
+                {s.address.address ||
+                  s.address.city ||
+                  driverCopy('Booked gate')}
+              </Text>
+              {s.splitDropId && s.id === stop?.id && (
+                <Button
+                  title={driverCopy('OPEN THIS SPLIT DROP')}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/(app)/trip/split-drop',
+                      params: {
+                        tripId,
+                        dropId: s.splitDropId!,
+                        consignmentId: s.splitDrop!.consignmentId,
+                      },
+                    })
+                  }
+                />
               )}
-              <Text>
-                {driverCopy(
-                  stop.kind === 'PICKUP'
-                    ? 'CURRENT PICKUP'
-                    : 'CURRENT DELIVERY',
-                )}
-              </Text>
-              <Text className="text-base font-space-bold text-on-surface">
-                {driverCopy('Current stop · {value0}', {
-                  value0: stop.address.city,
-                })}
-              </Text>
-              {stop.kind === 'PICKUP' ? (
-                <>
-                  {pickupBlocked && (
-                    <Text accessibilityRole="alert">
-                      {driverCopy(
-                        'The seller has not confirmed this consignment is ready. You can record physical arrival and inspect while waiting; seller handover and loading remain blocked.',
-                      )}
-                    </Text>
-                  )}
-                  {pickupCargo?.arrivedAt ? (
-                    <Text>
-                      {driverCopy('Physical pickup arrival recorded')}
-                    </Text>
-                  ) : !pickupVerified ? (
-                    <Button
-                      title={driverCopy('RECORD PICKUP ARRIVAL')}
-                      disabled={busy}
-                      onPress={() =>
-                        void run(async () => {
-                          await recordPickupArrival(tripId, consignmentId);
-                          assertCurrent();
-                          await load();
-                        })
-                      }
-                    />
-                  ) : null}
-
-                  {pickupVerified ? (
-                    <Text>{driverCopy('Seller pickup PIN verified')}</Text>
-                  ) : (
-                    <>
-                      <Text className="text-sm font-work text-on-surface-variant leading-relaxed">
-                        {driverCopy(
-                          'Ask this seller for their pickup code. Loading still requires ready cargo, accepted freight, payment and verified evidence.',
-                        )}
-                      </Text>
-                      <OTPInput
-                        label={driverCopy('Seller pickup code (6 digits)')}
-                        accessibilityLabel={driverCopy('Seller pickup code')}
-                        disabled={busy || pickupBlocked}
-                        value={otp}
-                        onChange={setOtp}
-                      />
-                      <Button
-                        title={driverCopy('VERIFY THIS SELLER CODE')}
-                        onPress={() => void verifyPickup()}
-                        disabled={busy || pickupBlocked}
-                      />
-                    </>
-                  )}
-                  {loadSaved && (
-                    <Text>
-                      {driverCopy('Load quantities and photos saved')}
-                    </Text>
-                  )}
-                  {loadRecorded && !loadSaved && (
-                    <Text>
-                      {driverCopy(
-                        'Load quantities saved; photo evidence is pending',
-                      )}
-                    </Text>
-                  )}
-                  {pickupReview && pickupCargo?.pickupItemVariance && (
-                    <Text accessibilityRole="alert">
-                      {driverCopy(
-                        'Saved item quantity differs from the order. Ask Fleet to review or correct the saved measurement.',
-                      )}
-                    </Text>
-                  )}
-                  {pickupReview && (
-                    <Text accessibilityRole="alert">
-                      {driverCopy(
-                        pickupVerified
-                          ? 'Fleet measurement review required. Your PIN is already verified; do not request another code. Open the saved load for details.'
-                          : 'Fleet measurement review required. Open the saved load for details.',
-                      )}
-                    </Text>
-                  )}
-                  <Button
-                    title={driverCopy(
-                      loadRecorded
-                        ? 'VIEW SAVED LOAD'
-                        : 'INSPECT & RECORD THIS LOAD',
-                    )}
-                    variant="outline"
-                    disabled={busy}
-                    onPress={() =>
-                      router.push({
-                        pathname: loadRecorded
-                          ? '/(app)/trip/quantity'
-                          : '/(app)/trip/checklist',
-                        params: {
-                          tripId,
-                          consignmentId,
-                          ...(loadRecorded ? { poolMode: '1' } : {}),
-                        },
-                      })
-                    }
-                  />
-                  <Button
-                    title={driverCopy('COMPLETE PICKUP & CONTINUE')}
-                    disabled={busy || pickupBlocked || !pickupCanComplete}
-                    onPress={() => void depart()}
-                  />
-                  <Text className="text-xs font-work text-on-surface-variant leading-relaxed">
+              {[
+                ...new Set([
+                  ...s.pickupConsignmentIds,
+                  ...s.dropConsignmentIds,
+                  ...(s.partialDropConsignmentIds ?? []),
+                ]),
+              ].map((id) => {
+                const cargo = execution.consignments.find((c) => c.id === id);
+                if (!cargo) return null;
+                const label =
+                  cargo.status === 'ASSIGNED'
+                    ? cargo.is_cargo_ready
+                      ? 'READY FOR PICKUP'
+                      : cargo.arrivedAt
+                        ? 'ARRIVED · WAITING FOR SELLER'
+                        : cargo.pickupState === 'DELAYED_AWAITING_READINESS'
+                          ? 'DELAYED · SELLER READINESS PENDING'
+                          : cargo.pickupState === 'SCHEDULED_AWAITING_READINESS'
+                            ? 'SCHEDULED · SELLER READINESS PENDING'
+                            : 'PLANNED · SELLER READINESS PENDING'
+                    : cargo.status === 'IN_TRANSIT'
+                      ? 'LOADED · IN TRANSIT'
+                      : cargo.status === 'DELIVERED'
+                        ? 'DELIVERY COMPLETE'
+                        : cargo.status === 'DELIVERY_PENDING_CONFIRMATION'
+                          ? 'RECEIPT PENDING'
+                          : cargo.status;
+                return (
+                  <Text key={id}>
+                    {cargo.status === 'IN_TRANSIT'
+                      ? driverCopy('Cargo already onboard') + ' · '
+                      : ''}
+                    {driverCopy('Cargo status: {value0}', {
+                      value0: driverError(label),
+                    })}
+                  </Text>
+                );
+              })}
+              {s.pickupConsignmentIds.map((id) => {
+                const target = execution.consignments.find(
+                  (c) => c.id === id,
+                )?.target_pickup_at;
+                return target ? (
+                  <Text key={`target-${id}`}>
                     {driverCopy(
-                      'Complete only after measured quantities are confirmed and any Fleet review is resolved.',
+                      'Planned pickup target: {value0} · Seller readiness still required',
+                      { value0: new Date(target).toLocaleString() },
                     )}
                   </Text>
-                </>
-              ) : (
-                <>
-                  <Text className="text-sm font-work text-on-surface-variant leading-relaxed">
+                ) : null;
+              })}
+              {s.dropConsignmentIds.map((id) => {
+                const cargo = execution.consignments.find((c) => c.id === id);
+                const eta = cargo?.estimated_delivery_at;
+                return eta ? (
+                  <Text
+                    key={id}
+                    className="text-xs font-work text-on-surface-variant"
+                  >
                     {driverCopy(
-                      'Unload only this order. Other cargo stays onboard. Record quantities and a separate signed delivery proof. After submission, verify this receiver’s code above before continuing.',
+                      cargo?.estimatedDeliveryConditional
+                        ? 'Estimated delivery: {value0} · conditional on Seller readiness; waiting time unknown'
+                        : 'Estimated delivery: {value0} · current route estimate',
+                      { value0: new Date(eta).toLocaleString() },
                     )}
                   </Text>
-                  <Button
-                    title={driverCopy('RECORD THIS DELIVERY & PROOF')}
-                    disabled={
-                      busy ||
-                      execution?.consignments.find(
-                        (c) => c.id === consignmentId,
-                      )?.status === 'DELIVERY_PENDING_CONFIRMATION'
-                    }
-                    onPress={() =>
-                      router.push({
-                        pathname: '/(app)/trip/evidence',
-                        params: { tripId, consignmentId, poolMode: '1' },
-                      })
-                    }
-                  />
-                </>
-              )}
-            </View>
-          </Card>
-        )}
+                ) : null;
+              })}
+              <Text className="text-xs font-mono text-on-surface-variant">
+                {[...s.pickupConsignmentIds, ...s.dropConsignmentIds]
+                  .map(
+                    (id) =>
+                      execution.consignments.find((c) => c.id === id)
+                        ?.public_ref || id,
+                  )
+                  .join(', ')}
+              </Text>
+            </Card>
+          ))}
         {!stop && execution && (
           <Text className="text-sm font-work text-on-surface-variant leading-relaxed">
             {execution.tripStatus === 'DELIVERED'

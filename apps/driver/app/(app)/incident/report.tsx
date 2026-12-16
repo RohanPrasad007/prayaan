@@ -1,3 +1,4 @@
+import { useMeasurementSession } from '@/src/hooks/useMeasurementSession';
 import {
   driverLabel,
   driverError,
@@ -7,7 +8,7 @@ import {
 import { Text, TextInput } from '@/src/i18n/NativeText';
 
 import { TripLocationContext } from '@/src/components/trip/TripLocationContext';
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import { useInitialLoad } from '@/src/hooks/useInitialLoad';
 import { View, ScrollView, TouchableOpacity, Image, Alert } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -17,16 +18,11 @@ import {
   ScreenWrapper,
   Header,
   Card,
-  Badge,
   Button,
   LoadingIndicator,
   ErrorState,
 } from '@/src/components';
-import {
-  tripRepository,
-  incidentRepository,
-  evidenceRepository,
-} from '@/src/repositories';
+import { tripRepository, incidentRepository } from '@/src/repositories';
 import { useAuthStore } from '@/src/stores/useAuthStore';
 import type { Trip, IncidentCategory } from '@/src/models';
 
@@ -75,11 +71,29 @@ const CATEGORY_OPTIONS: CategoryOption[] = [
 ];
 
 export default function ReportIncidentScreen() {
+  const driverId = useAuthStore((state) => state.driver?.driverId);
+  const { tripId } = useLocalSearchParams<{ tripId?: string }>();
+  return (
+    <ReportIncidentContent
+      key={`${driverId || 'signed-out'}:${tripId || 'active'}`}
+    />
+  );
+}
+function ReportIncidentContent() {
   useAppLanguage();
 
   const { tripId } = useLocalSearchParams<{ tripId?: string }>();
   const router = useRouter();
 
+  const { assertCurrent, isCurrent, savePhoto } = useMeasurementSession();
+  const submitLock = useRef(false);
+  const [submitError, setSubmitError] = useState('');
+  const [showLocation, setShowLocation] = useState(false);
+  const [uploadedUris, setUploadedUris] = useState<string[]>([]);
+  const [savedReport, setSavedReport] = useState<{
+    incidentId: string;
+    confirmed: boolean;
+  } | null>(null);
   const resolutionStatus = useAuthStore((s) => s.resolutionStatus);
 
   const [trip, setTrip] = useState<Trip | null>(null);
@@ -97,6 +111,7 @@ export default function ReportIncidentScreen() {
     setIsLoading(true);
     setError(null);
     try {
+      assertCurrent();
       if (resolutionStatus === 'idle') {
         await useAuthStore.getState().resolveSession();
       }
@@ -106,6 +121,10 @@ export default function ReportIncidentScreen() {
         const tripRes = await tripRepository.getTripById(tripId);
         if (tripRes.success && tripRes.data) {
           targetTrip = tripRes.data;
+        } else {
+          throw new Error(
+            'Selected trip is unavailable. Refresh its details before reporting an incident.',
+          );
         }
       }
 
@@ -113,11 +132,6 @@ export default function ReportIncidentScreen() {
         const activeRes = await tripRepository.getActiveTrip();
         if (activeRes.success && activeRes.data) {
           targetTrip = activeRes.data;
-        } else {
-          const historyRes = await tripRepository.getTripHistory();
-          if (historyRes.success && historyRes.data.length > 0) {
-            targetTrip = historyRes.data[0];
-          }
         }
       }
 
@@ -126,15 +140,17 @@ export default function ReportIncidentScreen() {
         return;
       }
 
+      assertCurrent();
       setTrip(targetTrip);
     } catch (err: any) {
+      if (!isCurrent()) return;
       setError(
         err?.message || 'Failed to load trip context for incident reporting.',
       );
     } finally {
-      setIsLoading(false);
+      if (isCurrent()) setIsLoading(false);
     }
-  }, [tripId, resolutionStatus]);
+  }, [tripId, resolutionStatus, assertCurrent, isCurrent]);
 
   useInitialLoad(loadData);
 
@@ -207,7 +223,7 @@ export default function ReportIncidentScreen() {
   };
 
   const handleSubmit = async () => {
-    if (!trip || isSubmitting) return;
+    if (!trip || isSubmitting || submitLock.current) return;
 
     if (description.trim().length < 10) {
       Alert.alert(
@@ -219,29 +235,39 @@ export default function ReportIncidentScreen() {
       return;
     }
 
+    submitLock.current = true;
     setIsSubmitting(true);
+    setSubmitError('');
     try {
+      assertCurrent();
       const now = new Date().toISOString();
       const evidenceIds: string[] = [];
 
       // Upload photos before submitting; a failed upload must not become a text-only success.
       for (const uri of attachedUris) {
-        const evdRes = await evidenceRepository.saveEvidencePhoto({
+        const evdRes = await savePhoto({
           tripId: trip.tripId,
           stage: 'pickup', // default stage
           type: 'incident_photo',
           localUri: uri,
           capturedAt: now,
         });
-        if (!evdRes.success) {
+        assertCurrent();
+        if (!evdRes.success || evdRes.data.syncStatus !== 'confirmed') {
+          setSubmitError(
+            driverCopy(
+              'Attached photos must finish uploading before this report can be sent.',
+            ),
+          );
           Alert.alert(
             driverCopy('Photo upload failed'),
             driverError(
-              `${evdRes.error.message} Remove the photo to queue a text-only report, or retry when online.`,
+              `${!evdRes.success ? evdRes.error.message : driverCopy('Photo upload is not confirmed.')} Remove the photo to queue a text-only report, or retry when online.`,
             ),
           );
           return;
         }
+        setUploadedUris((prior) => [...new Set([...prior, uri])]);
         evidenceIds.push(evdRes.data.evidenceId);
       }
 
@@ -253,7 +279,9 @@ export default function ReportIncidentScreen() {
         evidenceIds,
       });
 
+      assertCurrent();
       if (!incidentRes.success) {
+        setSubmitError(driverError(incidentRes.error));
         Alert.alert(
           driverCopy('Reporting Error'),
           driverError(incidentRes.error),
@@ -263,14 +291,22 @@ export default function ReportIncidentScreen() {
       }
 
       const isLocal = incidentRes.data.syncStatus !== 'confirmed';
+      setSavedReport({
+        incidentId: incidentRes.data.incidentId,
+        confirmed: !isLocal,
+      });
       Alert.alert(
-        isLocal ? 'Saved on this device' : 'Incident sent',
-        isLocal
-          ? 'The operations desk has not received this report yet. Open Sync Queue to track delivery.'
-          : 'The server confirmed this incident report.',
+        driverCopy(isLocal ? 'Saved on this device' : 'Incident sent'),
+        driverCopy(
+          isLocal
+            ? 'This device has not confirmed receipt. Check Sync Queue before retrying.'
+            : 'The server confirmed this incident report.',
+        ),
         [
           {
-            text: isLocal ? 'View Sync Queue' : 'View Incident Status',
+            text: driverCopy(
+              isLocal ? 'View Sync Queue' : 'View Incident Status',
+            ),
             onPress: () =>
               isLocal
                 ? router.replace('/(app)/sync')
@@ -282,14 +318,65 @@ export default function ReportIncidentScreen() {
         ],
       );
     } catch (err: any) {
+      if (!isCurrent()) return;
+      setSubmitError(
+        driverError(err?.message || 'Failed to submit incident report.'),
+      );
       Alert.alert(
         driverCopy('Error'),
         driverError(err?.message || 'Failed to submit incident report.'),
       );
     } finally {
-      setIsSubmitting(false);
+      submitLock.current = false;
+      if (isCurrent()) setIsSubmitting(false);
     }
   };
+
+  if (savedReport)
+    return (
+      <ScreenWrapper
+        header={
+          <Header
+            title={driverCopy(
+              savedReport.confirmed ? 'Incident sent' : 'Saved on this device',
+            )}
+            showBack
+            onBack={() => router.back()}
+          />
+        }
+      >
+        <Card
+          title={driverCopy(
+            savedReport.confirmed
+              ? 'RECEIVED BY THE SERVER'
+              : 'Server confirmation pending',
+          )}
+        >
+          <Text>
+            {driverCopy(
+              savedReport.confirmed
+                ? 'The server confirmed this incident report.'
+                : 'This device has not confirmed receipt. Check Sync Queue before retrying.',
+            )}
+          </Text>
+          <Button
+            title={driverCopy(
+              savedReport.confirmed
+                ? 'View Incident Status'
+                : 'View Sync Queue',
+            )}
+            onPress={() =>
+              savedReport.confirmed
+                ? router.replace({
+                    pathname: '/(app)/incident/[id]',
+                    params: { id: savedReport.incidentId },
+                  })
+                : router.replace('/(app)/sync')
+            }
+          />
+        </Card>
+      </ScreenWrapper>
+    );
 
   if (isLoading) {
     return (
@@ -334,7 +421,9 @@ export default function ReportIncidentScreen() {
       header={
         <Header
           title={driverCopy('Report Incident')}
-          subtitle={trip.tripId}
+          subtitle={driverCopy('Trip ID ends {value0}', {
+            value0: trip.tripId.slice(-8),
+          })}
           showBack
           onBack={() => router.back()}
         />
@@ -342,10 +431,15 @@ export default function ReportIncidentScreen() {
     >
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingBottom: 50 }}
+        contentContainerStyle={{
+          paddingBottom: 50,
+          width: '100%',
+          maxWidth: 720,
+          alignSelf: 'center',
+        }}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <TripLocationContext trip={trip} />
         {/* 1. Truth in Operations Notice */}
         <View className="bg-surface-subtle p-3 rounded-lg border border-outline mb-3">
           <View className="flex-row items-center">
@@ -395,6 +489,12 @@ export default function ReportIncidentScreen() {
               <TouchableOpacity
                 key={cat.code}
                 activeOpacity={0.8}
+                accessibilityRole="radio"
+                accessibilityState={{
+                  checked: isSelected,
+                  disabled: isSubmitting,
+                }}
+                disabled={isSubmitting}
                 onPress={() => setSelectedCategory(cat.code)}
                 className={`p-3 rounded border ${
                   isSelected
@@ -421,15 +521,12 @@ export default function ReportIncidentScreen() {
                       {driverLabel(cat.label)}
                     </Text>
                   </View>
-                  <Badge
-                    label={cat.code.toUpperCase()}
-                    variant={isSelected ? 'assigned' : 'neutral'}
-                    size="sm"
-                  />
                 </View>
-                <Text className="text-[11px] font-work text-on-surface-variant mt-1.5 ml-6 leading-relaxed">
-                  {driverLabel(cat.description)}
-                </Text>
+                {isSelected && (
+                  <Text className="text-[11px] font-work text-on-surface-variant mt-1.5 ml-6 leading-relaxed">
+                    {driverLabel(cat.description)}
+                  </Text>
+                )}
               </TouchableOpacity>
             );
           })}
@@ -449,6 +546,8 @@ export default function ReportIncidentScreen() {
           </Text>
 
           <TextInput
+            accessibilityLabel={driverCopy('Incident description')}
+            editable={!isSubmitting}
             value={description}
             onChangeText={setDescription}
             multiline
@@ -505,6 +604,11 @@ export default function ReportIncidentScreen() {
                     />
                     <TouchableOpacity
                       activeOpacity={0.8}
+                      accessibilityRole="button"
+                      accessibilityLabel={driverCopy('Remove photo {value0}', {
+                        value0: idx + 1,
+                      })}
+                      disabled={isSubmitting}
                       onPress={() => handleRemovePhoto(idx)}
                       className="absolute top-1 right-1 bg-black/70 p-1 rounded-full"
                     >
@@ -513,12 +617,21 @@ export default function ReportIncidentScreen() {
                   </View>
                 ))}
               </View>
+              <Button
+                title={driverCopy('Trip location details')}
+                variant="outline"
+                accessibilityState={{ expanded: showLocation }}
+                onPress={() => setShowLocation(!showLocation)}
+              />
+              {showLocation && <TripLocationContext trip={trip} />}
             </ScrollView>
           )}
 
           <View className="flex-row gap-2">
             <TouchableOpacity
               activeOpacity={0.8}
+              disabled={isSubmitting}
+              accessibilityRole="button"
               onPress={() => handleCapturePhoto('camera')}
               className="flex-1 bg-surface border border-outline p-2.5 rounded items-center justify-center flex-row"
             >
@@ -530,6 +643,8 @@ export default function ReportIncidentScreen() {
 
             <TouchableOpacity
               activeOpacity={0.8}
+              disabled={isSubmitting}
+              accessibilityRole="button"
               onPress={() => handleCapturePhoto('gallery')}
               className="flex-1 bg-surface border border-outline p-2.5 rounded items-center justify-center flex-row"
             >
@@ -541,6 +656,24 @@ export default function ReportIncidentScreen() {
           </View>
         </Card>
 
+        <Text
+          accessibilityLiveRegion="polite"
+          className="text-sm font-work mb-3"
+        >
+          {driverCopy('Photos attached: {value0}/5 · Uploaded: {value1}', {
+            value0: attachedUris.length,
+            value1: attachedUris.filter((uri) => uploadedUris.includes(uri))
+              .length,
+          })}
+        </Text>
+        {!!submitError && (
+          <Text
+            accessibilityRole="alert"
+            className="text-sm font-work text-status-blocked mb-3"
+          >
+            {submitError}
+          </Text>
+        )}
         {/* 6. Submission Button */}
         <Button
           title={driverCopy('SUBMIT INCIDENT REPORT →')}
@@ -550,6 +683,13 @@ export default function ReportIncidentScreen() {
           disabled={isSubmitting || description.trim().length < 10}
           onPress={handleSubmit}
         />
+        <Button
+          title={driverCopy('Trip location details')}
+          variant="outline"
+          accessibilityState={{ expanded: showLocation }}
+          onPress={() => setShowLocation(!showLocation)}
+        />
+        {showLocation && <TripLocationContext trip={trip} />}
       </ScrollView>
     </ScreenWrapper>
   );

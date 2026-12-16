@@ -25,7 +25,7 @@ export function mapTransportRequestFromDb(row: any): TransportRequest {
     : 0;
   const weightTonnes =
     weightKg > 0
-      ? Number((weightKg / 1000).toFixed(1))
+      ? weightKg / 1000
       : row.cargo?.weightTonnes != null
         ? Number(row.cargo.weightTonnes)
         : 0;
@@ -109,6 +109,15 @@ export function mapTransportRequestFromDb(row: any): TransportRequest {
     consignmentId: row.consignment_id || row.consignmentId,
     splitPlan: row.split_plan ?? null,
     status: StatusReconciler.reconcileRequestStatus(row.status),
+    sourceStatus: row.status ?? null,
+    ownershipKnown:
+      row.owner_business_id === null ||
+      row.ownerBusinessId === null ||
+      Boolean(row.owner_business_id || row.ownerBusinessId),
+    cargoReady:
+      typeof (row.is_cargo_ready ?? row.cargoReady) === 'boolean'
+        ? (row.is_cargo_ready ?? row.cargoReady)
+        : undefined,
     origin,
     destination,
     distanceKm:

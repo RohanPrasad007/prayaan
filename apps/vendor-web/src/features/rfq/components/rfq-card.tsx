@@ -1,10 +1,15 @@
 'use client';
+import { useWorkflowCounts } from '@vt/i18n/react';
 
 import React from 'react';
 import { FileText, Calendar, MapPin, Users, Award } from 'lucide-react';
 import { RequestForQuote } from '@/types/negotiation';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
+import {
+  useWorkflowLocale,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
 
 interface RFQCardProps {
   rfq: RequestForQuote;
@@ -13,6 +18,12 @@ interface RFQCardProps {
 }
 
 export function RFQCard({ rfq, isSelected, onSelect }: RFQCardProps) {
+  const workflowCount = useWorkflowCounts();
+
+  const workflowLocale = useWorkflowLocale();
+
+  const vt = useWorkflowMessages();
+
   const isAwarded = rfq.status === 'awarded';
   const isOpen = rfq.status === 'open';
   const isReviewing =
@@ -42,7 +53,7 @@ export function RFQCard({ rfq, isSelected, onSelect }: RFQCardProps) {
         <div className="flex items-start justify-between gap-2">
           <div className="space-y-0.5">
             <span className="block font-mono text-[10px] font-bold text-[#165B33] uppercase">
-              RFQ: {rfq.id}
+              {vt('m9643c06d9467')} {rfq.id}
             </span>
             <h4 className="font-space line-clamp-1 text-sm font-bold text-[#112218]">
               {rfq.commodity} {rfq.variety ? `(${rfq.variety})` : ''}
@@ -54,9 +65,9 @@ export function RFQCard({ rfq, isSelected, onSelect }: RFQCardProps) {
             className="shrink-0 font-mono text-[10px] font-bold uppercase"
           >
             {isAwarded
-              ? 'Awarded'
+              ? vt('m2a70b0b82afb')
               : isOpen
-                ? 'Open for Quotes'
+                ? vt('mdfca34c8b56a')
                 : rfq.status.replaceAll('_', ' ')}
           </Badge>
         </div>
@@ -72,43 +83,46 @@ export function RFQCard({ rfq, isSelected, onSelect }: RFQCardProps) {
           <div>
             <span className="block text-[10px] text-[#526A5B] uppercase">
               {(rfq.items?.length ?? 0) > 1
-                ? 'Requested Items:'
-                : 'Target Volume:'}
+                ? vt('m2e691f8e1ac4')
+                : vt('mb2db6ea97ad5')}
             </span>
             <strong className="font-space num-tabular text-sm text-[#112218]">
               {(rfq.items?.length ?? 0) > 1
-                ? `${rfq.items!.length} item lines`
+                ? vt('meddea284d0d0', { v0: rfq.items!.length })
                 : `${rfq.targetQuantity} ${rfq.unit}`}
             </strong>
           </div>
 
           <div>
             <span className="block text-[10px] text-[#526A5B] uppercase">
-              Quotes Received:
+              {vt('m00e74e2dbd4e')}
             </span>
             <strong className="font-space num-tabular flex items-center gap-1 text-sm text-[#104426]">
               <Users className="h-3.5 w-3.5" />
-              {rfq.bids.length} Quote{rfq.bids.length === 1 ? '' : 's'}
+              {workflowCount('quotes', rfq.bids.length)}
             </strong>
           </div>
         </div>
 
         <div className="flex items-center justify-between border-t border-[#D7E4DC] pt-1 font-mono text-[11px] text-[#526A5B]">
           <span>
-            Deadline:{' '}
-            {new Date(rfq.submissionDeadline).toLocaleDateString('en-IN', {
-              dateStyle: 'short',
-            })}
+            {vt('m8f3294601c0f')}{' '}
+            {new Date(rfq.submissionDeadline).toLocaleDateString(
+              workflowLocale,
+              {
+                dateStyle: 'short',
+              },
+            )}
           </span>
           <span className="flex items-center gap-1">
             <Calendar className="h-3 w-3" />
-            Fulfill:{' '}
+            {vt('mc598c73b3590')}{' '}
             {rfq.targetFulfillmentDate
               ? new Date(rfq.targetFulfillmentDate).toLocaleDateString(
-                  'en-IN',
+                  workflowLocale,
                   { dateStyle: 'short' },
                 )
-              : 'Not specified'}
+              : vt('mdc12bec5d71f')}
           </span>
         </div>
       </CardContent>

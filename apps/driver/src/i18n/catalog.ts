@@ -1,4 +1,328 @@
 export const hindiCopy = {
+  'GPS update not confirmed. Refresh the stored position before retrying.':
+    'GPS अपडेट की पुष्टि नहीं हुई है। फिर कोशिश करने से पहले सुरक्षित लोकेशन रीफ़्रेश करें।',
+  'GPS update is stored locally. Connectivity or server acceptance is still pending.':
+    'GPS अपडेट डिवाइस पर सुरक्षित है। कनेक्शन या सर्वर की स्वीकृति की पुष्टि बाकी है।',
+  'Stored locally. Fleet cannot use this fix until the server accepts it.':
+    'डिवाइस पर सुरक्षित है। सर्वर की स्वीकृति तक फ़्लीट इस लोकेशन का उपयोग नहीं कर सकता।',
+  'Fleet GPS readback is unavailable. Refresh to check the stored position; the trip remains available.':
+    'फ़्लीट की सुरक्षित GPS लोकेशन नहीं मिल रही है। उसे जाँचने के लिए रीफ़्रेश करें; यात्रा अभी भी उपलब्ध है।',
+  'GPS and connectivity status': 'GPS और कनेक्शन की स्थिति',
+  'Upload status not checked': 'अपलोड की स्थिति जाँची नहीं गई है',
+  'Checking location permission': 'लोकेशन की अनुमति जाँची जा रही है',
+  'Waiting for a fresh device fix': 'डिवाइस की नई GPS लोकेशन का इंतज़ार है',
+  'GPS fix captured · uploading': 'GPS लोकेशन मिली · अपलोड हो रही है',
+  'Saved on device · upload pending': 'डिवाइस पर सुरक्षित · अपलोड बाकी है',
+  'GPS update not confirmed': 'GPS अपडेट की पुष्टि नहीं हुई है',
+  'Location permission granted · a fresh fix is still required':
+    'लोकेशन की अनुमति है · नई GPS लोकेशन अभी भी ज़रूरी है',
+  'Location permission not checked': 'लोकेशन की अनुमति जाँची नहीं गई है',
+  'Location permission not granted': 'लोकेशन की अनुमति नहीं मिली है',
+  'Fix captured: {value0}': 'लोकेशन मिलने का समय: {value0}',
+  'Fix age: {value0} seconds': 'लोकेशन {value0} सेकंड पुरानी है',
+  'Reported accuracy: ±{value0} m': 'डिवाइस की बताई सटीकता: ±{value0} मीटर',
+  'Accuracy unavailable': 'सटीकता उपलब्ध नहीं है',
+  'This observation is stale. Capture a new GPS fix before sharing your current position.':
+    'यह लोकेशन पुरानी है। अपनी वर्तमान स्थिति साझा करने से पहले नई GPS लोकेशन लें।',
+  'Device reports a simulated location. This is not a verified physical position.':
+    'डिवाइस ने सिम्युलेट की हुई लोकेशन बताई है। यह सत्यापित वास्तविक स्थिति नहीं है।',
+  'No valid GPS observation is available. Booked gates are not device GPS.':
+    'कोई मान्य GPS लोकेशन उपलब्ध नहीं है। बुक किए गए गेट डिवाइस की GPS लोकेशन नहीं हैं।',
+  'Permission, GPS capture and map tiles do not confirm upload. Only a successful server response confirms this update.':
+    'अनुमति, GPS लोकेशन और मैप दिखना अपलोड की पुष्टि नहीं करते। केवल सर्वर का सफल जवाब इस अपडेट की पुष्टि करता है।',
+  'Keep this screen open for up to 20 seconds. If no new fix arrives, enable device location and try again.':
+    'यह स्क्रीन 20 सेकंड तक खुली रखें। नई लोकेशन न मिले तो डिवाइस की लोकेशन चालू करके फिर कोशिश करें।',
+  'Open device settings': 'डिवाइस की सेटिंग खोलें',
+  'Device settings could not be opened. Open location settings manually.':
+    'डिवाइस की सेटिंग नहीं खुलीं। लोकेशन की सेटिंग खुद खोलें।',
+  'Review GPS in Sync Queue': 'सिंक कतार में GPS देखें',
+  'GPS and Fleet upload': 'GPS और फ़्लीट को अपलोड',
+  'Open trip GPS controls': 'यात्रा के GPS नियंत्रण खोलें',
+  'Map loading and GPS upload are separate. A tile error does not change the GPS record above.':
+    'मैप लोड होना और GPS अपलोड अलग हैं। मैप की त्रुटि ऊपर दिए GPS रिकॉर्ड को नहीं बदलती।',
+  'Sign in to review this device’s sync queue.':
+    'इस डिवाइस की सिंक कतार देखने के लिए साइन इन करें।',
+  'Fresh GPS will be included in the alert.': 'अलर्ट में नई GPS लोकेशन शामिल होगी।',
+  'No fresh GPS. The alert can still be sent without a current position.':
+    'नई GPS लोकेशन नहीं है। मौजूदा लोकेशन के बिना भी अलर्ट भेज सकते हैं।',
+  'GPS age: {value0} seconds': 'GPS लोकेशन {value0} सेकंड पुरानी है',
+  'Trip location details': 'यात्रा की लोकेशन का विवरण',
+  'Incident description': 'घटना का विवरण',
+  'Remove photo {value0}': 'फ़ोटो {value0} हटाएँ',
+  'Photos attached: {value0}/5 · Uploaded: {value1}':
+    'संलग्न फ़ोटो: {value0}/5 · अपलोड हुए: {value1}',
+  'Attached photos must finish uploading before this report can be sent.':
+    'यह रिपोर्ट भेजने से पहले संलग्न फ़ोटो अपलोड होना ज़रूरी है।',
+  'Photo upload is not confirmed.': 'फ़ोटो अपलोड की पुष्टि बाकी है।',
+  'Incident reference ends {value0}': 'घटना का संदर्भ अंत: {value0}',
+  'Server confirmation pending': 'सर्वर की पुष्टि बाकी है',
+  'This device has not confirmed receipt. Check Sync Queue before retrying.':
+    'इस डिवाइस पर प्राप्ति की पुष्टि नहीं हुई है। फिर कोशिश करने से पहले सिंक कतार जाँचें।',
+
+  'Trip records. Refresh for the latest status; pending local milestones are labelled separately.':
+    'यात्रा रिकॉर्ड। नवीनतम स्थिति के लिए रीफ़्रेश करें; पुष्टि के लिए बाकी स्थानीय चरण अलग दिखाए गए हैं।',
+  'Loading trip records…': 'यात्रा रिकॉर्ड लोड हो रहे हैं…',
+  'Loading alerts…': 'सूचनाएँ लोड हो रही हैं…',
+  Unread: 'नहीं पढ़ा गया',
+  'No documents for this trip.': 'इस यात्रा के लिए कोई दस्तावेज़ नहीं है।',
+  'No documents for this consignment.': 'इस खेप के लिए कोई दस्तावेज़ नहीं है।',
+  'Document details': 'दस्तावेज़ का विवरण',
+  'This document has expired. Refresh documents to check for an updated file.':
+    'यह दस्तावेज़ समाप्त हो चुका है। नई फ़ाइल देखने के लिए दस्तावेज़ रीफ़्रेश करें।',
+  'No downloadable file is available. Refresh documents or contact Fleet.':
+    'डाउनलोड करने योग्य फ़ाइल उपलब्ध नहीं है। दस्तावेज़ रीफ़्रेश करें या फ़्लीट से संपर्क करें।',
+
+  'Buyer delivery PIN': 'खरीदार का डिलीवरी PIN',
+  'Enter this Buyer’s delivery PIN': 'इस खरीदार का डिलीवरी PIN भरें',
+  'Check delivery status': 'डिलीवरी की स्थिति जाँचें',
+  'Check this delivery’s saved proof before retrying the PIN.':
+    'PIN फिर भरने से पहले इस डिलीवरी का सहेजा सबूत जाँचें।',
+  'Ask this Buyer for the current PIN for this exact delivery. Check all six digits.':
+    'इस खरीदार से इसी डिलीवरी का मौजूदा PIN लें। सभी छह अंक जाँचें।',
+  'The outcome may be unconfirmed. Refresh this delivery’s status before retrying.':
+    'नतीजे की पुष्टि बाकी हो सकती है। फिर कोशिश करने से पहले इस डिलीवरी की स्थिति रीफ़्रेश करें।',
+
+  'Prepare this Buyer delivery': 'इस खरीदार की डिलीवरी तैयार करें',
+  'Quantities → Photos and signed proof → This Buyer’s PIN':
+    'मात्रा → फ़ोटो और हस्ताक्षरित सबूत → इस खरीदार का PIN',
+  'Required checks: {value0}/{value1}': 'आवश्यक जाँच: {value0}/{value1}',
+  'Required photos attached: {value0}/2 · Server confirmed: {value1}/2':
+    'आवश्यक फ़ोटो संलग्न: {value0}/2 · सर्वर से पुष्टि: {value1}/2',
+  'Quantities saved. Continue with the remaining delivery checks; do not record them again.':
+    'मात्राएँ सहेजी गई हैं। बाकी डिलीवरी जाँच पूरी करें; इन्हें दोबारा रिकॉर्ड न करें।',
+  '1. Delivery quantities': '1. डिलीवरी की मात्रा',
+  '2. Photos and signed proof': '2. फ़ोटो और हस्ताक्षरित सबूत',
+
+  'Edit saved measurement': 'सहेजा गया माप सुधारें',
+  'Previously saved → Your correction': 'पहले सहेजा गया → आपका सुधार',
+  'Not entered': 'नहीं भरा गया',
+  '{value0}: {value1} → {value2}': '{value0}: {value1} → {value2}',
+  'Cargo weight (kg)': 'माल का वज़न (किग्रा)',
+  'Outer packages': 'बाहरी पैकेज',
+  'The previous measurement remains in history. Save this correction before continuing.':
+    'पिछला माप इतिहास में रहेगा। आगे बढ़ने से पहले यह सुधार सहेजें।',
+
+  'Optional scale details': 'वैकल्पिक तराजू विवरण',
+  '1. Actual scale weight': '1. वास्तविक तराजू का वज़न',
+  '2. Purchased item quantities': '2. खरीदी गई वस्तुओं की मात्रा',
+  '3. Outer packages': '3. बाहरी पैकेज',
+  'Use the purchased unit shown for each item. This is separate from outer packages and scale weight.':
+    'हर वस्तु के लिए दिखाई गई खरीद की इकाई में मात्रा भरें। यह बाहरी पैकेज और तराजू के वज़न से अलग है।',
+  'Count the bags, cartons or other outer packs loaded. Do not enter kilograms here.':
+    'लोड किए गए बैग, कार्टन या अन्य बाहरी पैकेज गिनें। यहाँ किलोग्राम न भरें।',
+  'Actual outer package count': 'वास्तविक बाहरी पैकेज की संख्या',
+  'Expected: {value0} outer packages': 'अपेक्षित: {value0} बाहरी पैकेज',
+  '{value0} outer packages': '{value0} बाहरी पैकेज',
+  'Your inputs are retained. Retry recording when connected.':
+    'आपकी भरी हुई जानकारी सुरक्षित है। कनेक्शन मिलने पर फिर रिकॉर्ड करें।',
+  'Attached on this device. Recording uploads photos; server confirmation is still required.':
+    'इस डिवाइस पर संलग्न है। रिकॉर्ड करने पर फ़ोटो अपलोड होंगे; सर्वर की पुष्टि अभी बाकी है।',
+  'Check before saving': 'सहेजने से पहले जाँचें',
+  'Differences shown above may require review. Check typing and units.':
+    'ऊपर दिखाए अंतर की समीक्षा ज़रूरी हो सकती है। भरी मात्रा और इकाइयाँ जाँचें।',
+  'Item and package counts match their references. The server checks the remaining requirements.':
+    'वस्तु और पैकेज की संख्या संदर्भ से मेल खाती है। सर्वर बाकी आवश्यकताएँ जाँचता है।',
+
+  'Inspection saved':
+    '\u0928\u093f\u0930\u0940\u0915\u094d\u0937\u0923 \u0938\u0939\u0947\u091c\u093e \u0917\u092f\u093e',
+  'Inspection saved. Seller PIN and loading authorization remain separate.':
+    '\u0928\u093f\u0930\u0940\u0915\u094d\u0937\u0923 \u0938\u0939\u0947\u091c\u093e \u0917\u092f\u093e\u0964 \u0935\u093f\u0915\u094d\u0930\u0947\u0924\u093e \u0915\u093e PIN \u0914\u0930 \u0932\u094b\u0921\u093f\u0902\u0917 \u0915\u0940 \u0905\u0928\u0941\u092e\u0924\u093f \u0905\u0932\u0917 \u0939\u0948\u0902\u0964',
+  'Inspection saved; loading pending':
+    '\u0928\u093f\u0930\u0940\u0915\u094d\u0937\u0923 \u0938\u0939\u0947\u091c\u093e \u0917\u092f\u093e; \u0932\u094b\u0921\u093f\u0902\u0917 \u092c\u093e\u0915\u0940 \u0939\u0948',
+  'You have {value0} advisory check(s) unchecked. Save this inspection anyway?':
+    '\u0906\u092a\u0915\u0940 {value0} \u0935\u0948\u0915\u0932\u094d\u092a\u093f\u0915 \u091c\u093e\u0901\u091a \u092c\u093e\u0915\u0940 \u0939\u0948\u0902\u0964 \u092b\u093f\u0930 \u092d\u0940 \u0928\u093f\u0930\u0940\u0915\u094d\u0937\u0923 \u0938\u0939\u0947\u091c\u0947\u0902?',
+  'Save inspection \u2192':
+    '\u0928\u093f\u0930\u0940\u0915\u094d\u0937\u0923 \u0938\u0939\u0947\u091c\u0947\u0902 \u2192',
+  'Check loading authorization \u2192':
+    '\u0932\u094b\u0921\u093f\u0902\u0917 \u0915\u0940 \u0905\u0928\u0941\u092e\u0924\u093f \u091c\u093e\u0901\u091a\u0947\u0902 \u2192',
+  '\u2713 All mandatory safety items verified. Loading needs separate authorization.':
+    '\u2713 \u0938\u092d\u0940 \u0906\u0935\u0936\u094d\u092f\u0915 \u091c\u093e\u0901\u091a \u092a\u0942\u0930\u0940 \u0939\u0941\u0908\u0902\u0964 \u0932\u094b\u0921\u093f\u0902\u0917 \u0915\u0947 \u0932\u093f\u090f \u0905\u0932\u0917 \u0905\u0928\u0941\u092e\u0924\u093f \u091a\u093e\u0939\u093f\u090f\u0964',
+  'Arrival and inspection are available before the Seller PIN. Loading requires verified handover and current pickup checks.':
+    'आगमन और निरीक्षण विक्रेता के PIN से पहले उपलब्ध हैं। लोडिंग के लिए सत्यापित हैंडओवर और मौजूदा पिकअप जाँच आवश्यक हैं।',
+  'Completed stops': 'पूरे हुए पड़ाव',
+  'Seller PIN pending': 'विक्रेता का PIN बाकी है',
+  'Load evidence pending': 'लोड का सबूत बाकी है',
+  'Route version': 'मार्ग का संस्करण',
+  'Trip overview': 'यात्रा का विवरण',
+  'Your next step': 'आपका अगला कदम',
+  'Continue pooled stop': 'साझा यात्रा का पड़ाव जारी रखें',
+  'Prepare this delivery': 'इस डिलीवरी की तैयारी करें',
+  'Choose this trip’s consignment from your work list.':
+    'काम की सूची से इस यात्रा की खेप चुनें।',
+  'Trip stage from server': 'सर्वर पर यात्रा की स्थिति',
+  'Saved on device · server confirmation pending':
+    'डिवाइस पर सहेजा गया · सर्वर की पुष्टि बाकी है',
+  'Trip stage is saved locally. Refresh to check server confirmation before continuing.':
+    'यात्रा का चरण इस डिवाइस पर सहेजा गया है। आगे बढ़ने से पहले सर्वर की पुष्टि जाँचने के लिए रीफ़्रेश करें।',
+  'Loading the selected trip…': 'चुनी गई यात्रा लोड हो रही है…',
+  'Selected trip is unavailable.': 'चुनी गई यात्रा उपलब्ध नहीं है।',
+  'Trip does not match the selected record.':
+    'यात्रा चुने गए रिकॉर्ड से मेल नहीं खाती।',
+  'Current pooled route is unavailable or changed. Refresh the trip.':
+    'साझा यात्रा का मौजूदा मार्ग उपलब्ध नहीं है या बदल गया है। यात्रा रीफ़्रेश करें।',
+  'Trip location': 'यात्रा की लोकेशन',
+  'Capture & share GPS': 'GPS लें और साझा करें',
+  'Position freshness is not upload confirmation.':
+    'लोकेशन नई होना उसके अपलोड होने की पुष्टि नहीं है।',
+  'No position is available in this view. Capture and share your current GPS with Fleet.':
+    'इस स्क्रीन पर लोकेशन उपलब्ध नहीं है। अपनी मौजूदा GPS लोकेशन लेकर फ़्लीट से साझा करें।',
+  'GPS permission status is unavailable. Capture GPS to check permission and retry.':
+    'GPS अनुमति की स्थिति उपलब्ध नहीं है। अनुमति जाँचने और फिर प्रयास करने के लिए GPS लें।',
+  'GPS saved offline · waiting to upload': 'GPS ऑफ़लाइन सहेजा गया · अपलोड बाकी है',
+  'GPS uploaded to Fleet': 'GPS फ़्लीट पर अपलोड हुआ',
+  'Documents & trip details': 'दस्तावेज़ और यात्रा विवरण',
+  'Trip history & incidents': 'यात्रा इतिहास और घटनाएँ',
+  'Trip history is unavailable. Refresh to try again.':
+    'यात्रा का इतिहास उपलब्ध नहीं है। फिर प्रयास करने के लिए रीफ़्रेश करें।',
+  'Other available steps': 'अन्य उपलब्ध चरण',
+  'No further pickup or delivery steps are needed.':
+    'पिकअप या डिलीवरी का कोई चरण बाकी नहीं है।',
+  'Navigate to current stop': 'मौजूदा पड़ाव तक रास्ता देखें',
+  'Open delivery summary': 'डिलीवरी का सारांश खोलें',
+  'Verify Buyer delivery PIN': 'खरीदार का डिलीवरी PIN जाँचें',
+  'Location captured': 'लोकेशन दर्ज हुई',
+  'This trip belongs to a different Driver. Work actions are unavailable.':
+    'यह यात्रा दूसरे ड्राइवर की है। काम की कार्रवाइयाँ उपलब्ध नहीं हैं।',
+  'Trip action failed. Refresh the trip before trying again.':
+    'यात्रा की कार्रवाई पूरी नहीं हुई। फिर प्रयास करने से पहले यात्रा रीफ़्रेश करें।',
+  'Assignment ended': 'काम का आवंटन समाप्त',
+  'Packages: {value0}': 'पैकेज: {value0}',
+  'Consignment ID': 'खेप ID',
+  'Assignment status': 'काम सौंपने की स्थिति',
+  Order: 'ऑर्डर',
+  'Assignment ended. Refresh work or contact Fleet before continuing.':
+    'काम का आवंटन समाप्त हो गया है। आगे बढ़ने से पहले काम रीफ़्रेश करें या फ़्लीट से संपर्क करें।',
+  'Packing allowance': 'पैकिंग के लिए आरक्षित मात्रा',
+  'Saved cargo totals': 'सहेजी गई माल की कुल मात्रा',
+  'Schedule & record details': 'समय और रिकॉर्ड विवरण',
+  'Assignment is not pickup confirmation.': 'काम सौंपना माल उठाने की पुष्टि नहीं है।',
+  'Assigned vehicle': 'नियुक्त वाहन',
+  'Cargo details': 'माल का विवरण',
+  'No item details were supplied.': 'सामान का विवरण उपलब्ध नहीं है।',
+  Quantity: 'मात्रा',
+  'Unit unavailable': 'इकाई उपलब्ध नहीं है',
+  'Weight reference': 'वज़न का संदर्भ',
+  'Package reference': 'पैकेज का संदर्भ',
+  'No current vehicle details match this assignment.':
+    'इस काम से मेल खाते वाहन का विवरण उपलब्ध नहीं है।',
+  'Could not load this consignment': 'यह खेप लोड नहीं हो सकी',
+  'Consignment does not match the selected record.':
+    'खेप चुने गए रिकॉर्ड से मेल नहीं खाती।',
+  'This consignment is no longer assigned to this Driver. Refresh work.':
+    'यह खेप अब इस ड्राइवर को नहीं सौंपी गई है। काम रीफ़्रेश करें।',
+  'Sign in to view your assigned work.': 'सौंपा गया काम देखने के लिए साइन इन करें।',
+  'Current work count unavailable': 'मौजूदा काम की संख्या उपलब्ध नहीं है',
+  'Checking your assignments…': 'आपके सौंपे गए काम की जाँच हो रही है…',
+  'Work list refreshed': 'काम की सूची रीफ़्रेश हुई',
+  'Refresh to check the current assignment before continuing.':
+    'आगे बढ़ने से पहले मौजूदा काम जाँचने के लिए रीफ़्रेश करें।',
+  'Seller / pickup': 'विक्रेता / पिकअप',
+  'Buyer / delivery': 'खरीदार / डिलीवरी',
+  'Open the route and follow the next stop’s pickup or delivery steps.':
+    'मार्ग खोलें और अगले पड़ाव के पिकअप या डिलीवरी चरणों का पालन करें।',
+  'Refresh work': 'काम रीफ़्रेश करें',
+  'Resume trip': 'यात्रा जारी रखें',
+  'Review pooled route': 'साझा यात्रा का मार्ग देखें',
+  'Loading your work…': 'आपका काम लोड हो रहा है…',
+  'Could not load your work': 'आपका काम लोड नहीं हो सका',
+  'Work could not be refreshed. Actions are paused until a successful refresh.':
+    'काम रीफ़्रेश नहीं हो सका। सफल रीफ़्रेश तक कार्रवाइयाँ रुकी हैं।',
+  'Showing the last successful work check.':
+    'पिछली सफल जाँच का काम दिखाया जा रहा है।',
+  'Next stop': 'अगला पड़ाव',
+  'Next stop unavailable. Open the route to check current stops.':
+    'अगला पड़ाव उपलब्ध नहीं है। मौजूदा पड़ाव देखने के लिए मार्ग खोलें।',
+  'No pending route stops': 'मार्ग में कोई पड़ाव बाकी नहीं है',
+  'Alerts unavailable': 'सूचनाएँ उपलब्ध नहीं हैं',
+  'Alerts · {value0} unread': 'सूचनाएँ · {value0} अपठित',
+  'Driver profile does not match this account. Refresh or sign in again.':
+    'ड्राइवर प्रोफ़ाइल इस खाते से मेल नहीं खाती। रीफ़्रेश करें या फिर साइन इन करें।',
+  'Assignment ownership is unavailable. Refresh your work list.':
+    'असाइनमेंट का ड्राइवर पक्का नहीं है। अपनी काम सूची रीफ़्रेश करें।',
+  'Current trip does not match this Driver.':
+    'मौजूदा यात्रा इस ड्राइवर से मेल नहीं खाती।',
+  'Work is assigned. Choose a consignment in your work queue.':
+    'काम सौंपा गया है। काम सूची में सही खेप चुनें।',
+  'Refresh work to check for new assignments.':
+    'नए असाइनमेंट देखने के लिए काम रीफ़्रेश करें।',
+  'Vehicle details unavailable': 'वाहन विवरण उपलब्ध नहीं हैं',
+  'Current assignments: {value0}': 'मौजूदा असाइनमेंट: {value0}',
+  'Trip ID ends {value0}': 'यात्रा ID के आखिरी अंक {value0}',
+  'Current server status': 'सर्वर की मौजूदा स्थिति',
+  'Go on duty': 'ड्यूटी शुरू करें',
+  'Take a break': 'विश्राम लें',
+  'Go off duty': 'ड्यूटी समाप्त करें',
+  'Close availability': 'उपलब्धता बंद करें',
+  'Off duty is blocked while a trip is active.':
+    'सक्रिय यात्रा के दौरान ड्यूटी समाप्त करना बंद है।',
+  'Status saved on server': 'सर्वर पर स्थिति सहेजी गई',
+  'Could not confirm the new status. Refresh work before changing availability again.':
+    'नई स्थिति पक्की नहीं हो सकी। उपलब्धता फिर बदलने से पहले काम रीफ़्रेश करें।',
+  'Availability changes are unavailable until work is refreshed.':
+    'काम रीफ़्रेश होने तक उपलब्धता नहीं बदल सकते।',
+  'Status changes are saved by the server; they do not confirm that Fleet has read a notification.':
+    'स्थिति बदलाव सर्वर पर सहेजे जाते हैं; इससे यह पक्का नहीं होता कि फ़्लीट ने सूचना पढ़ी है।',
+  'The submission outcome is unconfirmed. Refresh document status before retrying.':
+    'जमा करने का परिणाम पक्का नहीं है। फिर कोशिश करने से पहले दस्तावेज़ स्थिति रीफ़्रेश करें।',
+  'The upload outcome is unconfirmed. Refresh document status before retrying.':
+    'अपलोड का परिणाम पक्का नहीं है। फिर कोशिश करने से पहले दस्तावेज़ स्थिति रीफ़्रेश करें।',
+  'Fleet: {value0}': 'फ़्लीट: {value0}',
+  '1. Email': '1. ईमेल',
+  '2. Email code': '2. ईमेल कोड',
+  'Send email code': 'ईमेल कोड भेजें',
+  'Sign in': 'साइन इन करें',
+  'New Driver? Activate with Fleet code': 'नए ड्राइवर? फ़्लीट कोड से सक्रिय करें',
+  'Use email sign-in': 'ईमेल से साइन इन करें',
+  'Fleet activation uses 32 letters/numbers. Your email sign-in code has 6 digits.':
+    'फ़्लीट सक्रियण कोड में 32 अक्षर/अंक होते हैं। ईमेल साइन-इन कोड में 6 अंक होते हैं।',
+  'Paste your Fleet activation code. Do not enter the 6-digit email code here.':
+    'फ़्लीट सक्रियण कोड पेस्ट करें। यहाँ 6 अंकों वाला ईमेल कोड न डालें।',
+  'Email sign-in code': 'ईमेल साइन-इन कोड',
+  'Paste or type all 6 digits from your email.':
+    'ईमेल के सभी 6 अंक पेस्ट करें या लिखें।',
+  'Could not sign in': 'साइन इन नहीं हो सका',
+  'Review & upload documents': 'दस्तावेज़ देखें और अपलोड करें',
+  'Required uploads: {value0} of {value1}': 'ज़रूरी अपलोड: {value1} में से {value0}',
+  'Upload in progress…': 'अपलोड हो रहा है…',
+  'Retry upload': 'अपलोड फिर आज़माएँ',
+  'Replace document': 'दस्तावेज़ बदलें',
+  'Document review reason unavailable. Refresh or contact Fleet.':
+    'दस्तावेज़ समीक्षा का कारण उपलब्ध नहीं है। रीफ़्रेश करें या फ़्लीट से संपर्क करें।',
+  'Review status is unknown. Refresh before changing documents.':
+    'समीक्षा की स्थिति अज्ञात है। दस्तावेज़ बदलने से पहले रीफ़्रेश करें।',
+  'Required photos are uploaded. Submit them for review.':
+    'ज़रूरी तस्वीरें अपलोड हो गई हैं। समीक्षा के लिए जमा करें।',
+  'Upload the two required photos, then submit for review.':
+    'दो ज़रूरी तस्वीरें अपलोड करें, फिर समीक्षा के लिए जमा करें।',
+  'Refresh document status': 'दस्तावेज़ स्थिति रीफ़्रेश करें',
+  'Submit documents': 'दस्तावेज़ जमा करें',
+  'Resubmit documents': 'दस्तावेज़ फिर जमा करें',
+  'Document preview: {value0}': 'दस्तावेज़ पूर्वावलोकन: {value0}',
+  'Selected image is not saved yet': 'चुनी गई तस्वीर अभी सहेजी नहीं गई है',
+  'Review details & references': 'समीक्षा विवरण और संदर्भ',
+  'No preview on this device. The uploaded server record is retained.':
+    'इस डिवाइस पर पूर्वावलोकन नहीं है। अपलोड किया गया सर्वर रिकॉर्ड सुरक्षित है।',
+  'Upload saved. Refresh to check the latest review status.':
+    'अपलोड सहेजा गया। नवीनतम समीक्षा स्थिति देखने के लिए रीफ़्रेश करें।',
+  'Dial {value0} manually on a phone. No call was placed by this app.':
+    'अपने फ़ोन से {value0} पर स्वयं कॉल करें। इस ऐप ने कोई कॉल नहीं की है।',
+  'Open or share trip document': 'यात्रा का दस्तावेज़ खोलें या साझा करें',
+  'Open documents in the Android or iOS Driver app. Web preview supports the manifest only.':
+    'दस्तावेज़ Android या iOS Driver ऐप में खोलें। वेब पूर्वावलोकन में केवल दस्तावेज़ सूची उपलब्ध है।',
+  'Install the latest Driver development build to save offline documents.':
+    'ऑफ़लाइन दस्तावेज़ सहेजने के लिए नवीनतम Driver डेवलपमेंट बिल्ड इंस्टॉल करें।',
+  'Install the latest Driver development build to open documents.':
+    'दस्तावेज़ खोलने के लिए नवीनतम Driver डेवलपमेंट बिल्ड इंस्टॉल करें।',
+  'Document opening/sharing is unavailable on this device.':
+    'इस डिवाइस पर दस्तावेज़ खोलने या साझा करने की सुविधा उपलब्ध नहीं है।',
+  'App language stays on this device. Save it separately for future account emails and alerts.':
+    'ऐप की भाषा इस डिवाइस पर रहती है। भविष्य के खाता ईमेल और सूचनाओं के लिए इसे अलग से सहेजें।',
+  'Use this language for emails and alerts':
+    'ईमेल और सूचनाओं के लिए इस भाषा का उपयोग करें',
+  'Saving email and alert language…': 'ईमेल और सूचनाओं की भाषा सहेजी जा रही है…',
+  'Email and alert language saved.': 'ईमेल और सूचनाओं की भाषा सहेजी गई।',
+  'Could not save email and alert language. Retry explicitly.':
+    'ईमेल और सूचनाओं की भाषा सहेजी नहीं जा सकी। फिर से प्रयास करें।',
   'Location is on, but no fresh GPS fix was received. Keep this screen open, update the device location and try again.':
     'लोकेशन चालू है, लेकिन नया GPS स्थान नहीं मिला। यह स्क्रीन खुली रखें, डिवाइस का स्थान अपडेट करें और फिर से कोशिश करें।',
   'Pickup quantities saved': 'पिकअप की मात्रा सहेजी गई',

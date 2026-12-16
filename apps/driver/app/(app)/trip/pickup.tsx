@@ -1,5 +1,4 @@
 import {
-  driverStatus,
   driverLocale,
   driverError,
   driverCopy,
@@ -15,12 +14,10 @@ import {
 import { ShipmentContactCard } from '@/src/components/trip/ShipmentContactCard';
 import { tripContact } from '@/src/services/shipmentContact';
 import { loadExplicitTrip } from '@/src/services/loadExplicitTrip';
-import { TripGuidance } from '@/src/components/trip/TripGuidance';
 import React, { useState, useCallback } from 'react';
 import { View, ScrollView, TouchableOpacity, Alert } from 'react-native';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import {
-  Truck,
   Clock,
   ShieldCheck,
   AlertTriangle,
@@ -33,7 +30,6 @@ import {
   ScreenWrapper,
   Header,
   Card,
-  Badge,
   TextInput,
   Button,
   LoadingIndicator,
@@ -340,13 +336,16 @@ export default function PickupArrivalScreen() {
       (trip.consignments?.[selectedConsignmentIndex]?.id || trip.shipmentId),
   );
 
+  const selectedCargo = trip.consignments?.[selectedConsignmentIndex];
+  const gate =
+    tripContact(trip, 'origin', selectedCargo?.id) ||
+    ((trip.consignments?.length || 0) <= 1 ? trip.origin : undefined);
   return (
     <ScreenWrapper
       scrollable={false}
       header={
         <Header
           title={driverCopy('Pickup Arrival')}
-          subtitle={trip.tripId}
           showBack
           onBack={() => router.back()}
           rightAction={
@@ -365,10 +364,14 @@ export default function PickupArrivalScreen() {
     >
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingBottom: 40 }}
+        contentContainerStyle={{
+          paddingBottom: 40,
+          width: '100%',
+          maxWidth: 720,
+          alignSelf: 'center',
+        }}
         showsVerticalScrollIndicator={false}
       >
-        <TripGuidance trip={trip} />
         {/* 1. In-Cab Safety Interlock Banner */}
         <View className="bg-surface-subtle p-3 rounded-lg border border-outline mb-3">
           <View className="flex-row items-center">
@@ -384,52 +387,65 @@ export default function PickupArrivalScreen() {
           </Text>
         </View>
 
-        {/* 2. Corridor Context & Status Card */}
-        <Card level={2} className="mb-3">
-          <View className="flex-row items-center justify-between pb-3 border-b border-outline">
-            <View className="flex-1 pr-2">
-              <Text className="text-[10px] font-mono text-on-surface-variant uppercase tracking-wider">
-                {driverCopy('CORRIDOR ASSIGNMENT')}
-              </Text>
-              <Text className="text-base font-space-bold text-on-surface mt-0.5">
-                {trip.origin.city} → {trip.destination.city}
-              </Text>
-            </View>
-            <Badge
-              label={driverStatus(trip.status.toUpperCase().replace('_', ' '))}
-              variant={
-                trip.status === 'in_transit'
-                  ? 'assigned'
-                  : trip.status === 'at_pickup'
-                    ? 'pending'
-                    : trip.status === 'assigned'
-                      ? 'chassis'
-                      : 'neutral'
-              }
-            />
-          </View>
-
-          <View className="flex-row items-center justify-between pt-3">
-            <View className="flex-row items-center">
-              <Truck size={14} color="#4B6355" />
-              <Text className="text-xs font-mono text-on-surface ml-1.5">
-                {trip.vehicleId}
-              </Text>
-            </View>
-            <Text className="text-xs font-mono text-on-surface-variant">
-              {driverCopy('Stop {value0} of {value1}', {
-                value0: trip.currentStopIndex,
-                value1: trip.totalStops,
+        {/* Multi-Consignment Selector for Pooled Trips */}
+        {trip.consignments && trip.consignments.length > 1 && (
+          <View className="p-3 bg-surface rounded border border-outline mb-1">
+            <Text className="text-[10px] font-mono text-on-surface-variant uppercase mb-2">
+              {driverCopy('SELECT DOCK CONSIGNMENT ({value0} OF  {value1})', {
+                value0: selectedConsignmentIndex + 1,
+                value1: trip.consignments.length,
               })}
             </Text>
+            <View className="flex-row flex-wrap gap-2">
+              {trip.consignments.map((c, idx) => (
+                <TouchableOpacity
+                  key={c.id || idx}
+                  activeOpacity={0.8}
+                  onPress={() => {
+                    setSelectedConsignmentIndex(idx);
+                    setPickupOtp('');
+                    setOtpError(undefined);
+                    setArrivalMilestone(
+                      trip.milestones.find(
+                        (m) =>
+                          m.type === 'pickup_arrival' &&
+                          m.consignmentId === c.id,
+                      ) || null,
+                    );
+                  }}
+                  accessibilityRole="radio"
+                  accessibilityState={{
+                    checked: selectedConsignmentIndex === idx,
+                  }}
+                  className={`min-h-[48px] justify-center px-3 py-2 rounded-xl border ${
+                    selectedConsignmentIndex === idx
+                      ? 'bg-primary border-primary'
+                      : 'bg-surface-subtle border-outline'
+                  }`}
+                >
+                  <Text
+                    className={`text-[10px] font-mono-bold ${
+                      selectedConsignmentIndex === idx
+                        ? 'text-white'
+                        : 'text-on-surface'
+                    }`}
+                  >
+                    {c.publicRef ||
+                      driverCopy('CON-{value0}', {
+                        value0: (c.id || '').slice(0, 8).toUpperCase(),
+                      })}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
           </View>
-        </Card>
+        )}
 
         {/* 4. Shipper Facility & Site Contact Card */}
         <Card
           level={1}
           subtitle={driverCopy('SHIPPER FACILITY')}
-          title={driverCopy('Pickup Location')}
+          title={gate?.city || driverCopy('Pickup Location')}
           className="mb-3"
         >
           <View className="p-3 bg-surface-lowest rounded border border-outline mb-3">
@@ -437,16 +453,22 @@ export default function PickupArrivalScreen() {
               <Building2 size={16} color="#165B33" className="mt-0.5" />
               <View className="ml-2 flex-1">
                 <Text className="text-sm font-space-bold text-on-surface">
-                  {trip.origin.name}
+                  {gate?.name || driverCopy('Address unavailable')}
                 </Text>
                 <Text className="text-xs font-work text-on-surface-variant mt-1">
-                  {trip.origin.addressLine}, {trip.origin.city} -{' '}
-                  {trip.origin.pincode}
+                  {gate?.addressLine ||
+                    gate?.city ||
+                    driverCopy('Address unavailable')}
                 </Text>
               </View>
             </View>
           </View>
 
+          {selectedCargo && (
+            <Text className="text-sm font-work-bold text-primary mb-3">
+              {selectedCargo.publicRef || selectedCargo.id}
+            </Text>
+          )}
           {/* Site Contact Person */}
           <ShipmentContactCard
             kind="pickup"
@@ -512,7 +534,7 @@ export default function PickupArrivalScreen() {
                   ? driverCopy('Physical arrival confirmed by server')
                   : driverCopy('Arrival pending sync; pickup is not authorized')
                 : driverCopy(
-                    'Optional check-in: record your arrival or waiting time. Verify the seller code below to continue to inspection.',
+                    'Arrival and inspection are available before the Seller PIN. Loading requires verified handover and current pickup checks.',
                   )}
             </Text>
             {arrivalMilestone && (
@@ -645,63 +667,6 @@ export default function PickupArrivalScreen() {
               )}
 
               {/* Origin Facility Coordinator Contact */}
-
-              {/* Multi-Consignment Selector for Pooled Trips */}
-              {trip.consignments && trip.consignments.length > 1 && (
-                <View className="p-3 bg-surface rounded border border-outline mb-1">
-                  <Text className="text-[10px] font-mono text-on-surface-variant uppercase mb-2">
-                    {driverCopy(
-                      'SELECT DOCK CONSIGNMENT ({value0} OF  {value1})',
-                      {
-                        value0: selectedConsignmentIndex + 1,
-                        value1: trip.consignments.length,
-                      },
-                    )}
-                  </Text>
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    className="flex-row"
-                  >
-                    {trip.consignments.map((c, idx) => (
-                      <TouchableOpacity
-                        key={c.id || idx}
-                        activeOpacity={0.8}
-                        onPress={() => {
-                          setSelectedConsignmentIndex(idx);
-                          setPickupOtp('');
-                          setOtpError(undefined);
-                          setArrivalMilestone(
-                            trip.milestones.find(
-                              (m) =>
-                                m.type === 'pickup_arrival' &&
-                                m.consignmentId === c.id,
-                            ) || null,
-                          );
-                        }}
-                        className={`mr-2 px-3 py-1.5 rounded border ${
-                          selectedConsignmentIndex === idx
-                            ? 'bg-primary border-primary'
-                            : 'bg-surface-subtle border-outline'
-                        }`}
-                      >
-                        <Text
-                          className={`text-[10px] font-mono-bold ${
-                            selectedConsignmentIndex === idx
-                              ? 'text-white'
-                              : 'text-on-surface'
-                          }`}
-                        >
-                          {c.publicRef ||
-                            driverCopy('CON-{value0}', {
-                              value0: (c.id || '').slice(0, 8).toUpperCase(),
-                            })}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </ScrollView>
-                </View>
-              )}
 
               {selectedReadiness?.codeVerified ? (
                 <View>

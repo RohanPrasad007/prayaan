@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { driverCopy } from '@/src/i18n/copy';
 // Load native modules only when documents are used, never during app startup.
 async function nativeFiles() {
   if (Platform.OS === 'web')
@@ -65,6 +66,6 @@ export async function sharePacketFile(
         : mimeType === 'image/jpeg'
           ? 'public.jpeg'
           : 'com.adobe.pdf',
-    dialogTitle: 'Open or share trip document',
+    dialogTitle: driverCopy('Open or share trip document'),
   });
 }

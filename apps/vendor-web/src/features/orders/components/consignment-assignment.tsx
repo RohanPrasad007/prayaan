@@ -1,5 +1,10 @@
+'use client';
 import type { SupplierConsignment } from '@/types/order';
 import { assignmentLabel } from '../assignment';
+import {
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
 
 export function ConsignmentAssignment({
   cargo,
@@ -10,43 +15,47 @@ export function ConsignmentAssignment({
   refreshing: boolean;
   onRefresh: () => void;
 }) {
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const recorded = Boolean(cargo.assignmentView?.assignment);
   const missing =
     recorded && (!cargo.assignedTruck || !cargo.assignedDriverName);
   return (
     <section
-      aria-label="Transport assignment"
+      aria-label={vt('m651bbd0cb924')}
       className="space-y-2 rounded border border-[#D7E4DC] bg-[#F0F5F2] p-2.5 text-[11px]"
     >
       <p role="status">
         {refreshing
-          ? 'Refreshing assignment…'
-          : assignmentLabel(cargo.assignmentView)}
+          ? vt('m3bb1afb75293')
+          : workflowText(assignmentLabel(cargo.assignmentView))}
       </p>
-      {missing && <p>Assignment recorded; details unavailable</p>}
+      {missing && <p>{vt('m99d1f22ea8a3')}</p>}
       {(recorded || cargo.sellerDispatch) && (
         <>
           <p>
-            Carrier unit:{' '}
-            <strong>{cargo.assignedTruck || 'Details unavailable'}</strong>
+            {vt('m145beecebd66')}{' '}
+            <strong>{cargo.assignedTruck || vt('m72d19b161671')}</strong>
           </p>
           <p>
-            Driver:{' '}
-            <strong>{cargo.assignedDriverName || 'Details unavailable'}</strong>
+            {vt('m8bc4a5ebed89')}{' '}
+            <strong>{cargo.assignedDriverName || vt('m72d19b161671')}</strong>
             {cargo.assignedDriverPhone && cargo.sellerDispatch && (
               <span> ({cargo.assignedDriverPhone})</span>
             )}
           </p>
         </>
       )}
-      <p>Assignment is not confirmation of pickup or loading.</p>
+      <p>{vt('me820a13a48fe')}</p>
       <button
         type="button"
         className="underline disabled:opacity-50"
         disabled={refreshing}
         onClick={onRefresh}
       >
-        Refresh assignment
+        {vt('mba1568f17357')}
       </button>
     </section>
   );

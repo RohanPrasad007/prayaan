@@ -56,3 +56,25 @@ it('does not require a contact name to make an authorized number callable', asyn
     screen.getByRole('button', { name: 'Call pickup contact +919876543210' }),
   ).toBeTruthy();
 });
+it('localizes the contact heading and call context without translating the saved name or number', async () => {
+  const { useDriverLanguage } = require('@/src/i18n/driverLanguage');
+  const { act } = require('@testing-library/react-native');
+  await act(() =>
+    useDriverLanguage.setState({ language: 'hi', hydrated: true }),
+  );
+  await render(
+    <ShipmentContactCard
+      kind="pickup"
+      contact={mapStopAddress({
+        contactName: 'Saved Seller Name',
+        contactPhone: '9876543210',
+      })}
+    />,
+  );
+  expect(screen.getByText('पिकअप संपर्क')).toBeTruthy();
+  expect(screen.getByText('Saved Seller Name')).toBeTruthy();
+  expect(
+    screen.getByRole('button', { name: /पिकअप संपर्क.*919876543210/ }),
+  ).toBeTruthy();
+  await act(() => useDriverLanguage.setState({ language: 'en' }));
+});

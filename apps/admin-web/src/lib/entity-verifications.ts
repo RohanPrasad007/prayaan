@@ -1,5 +1,18 @@
 import { platformFetch } from './platform';
 import { isDocumentId } from './document-reviews';
+export type EntityVerificationErrorCode =
+  | 'INVALID_ENTITY_RESPONSE'
+  | 'INVALID_ENTITY_RETRY'
+  | 'EARLIER_ENTITY_PENDING'
+  | 'ENTITY_REPLY_UNCONFIRMED';
+export class EntityVerificationError extends Error {
+  constructor(
+    public readonly code: EntityVerificationErrorCode,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 
 export type EntityKind = 'DRIVER' | 'VEHICLE';
 export interface Verification {
@@ -70,7 +83,10 @@ export async function loadVerification(
         ),
     )
   ) {
-    throw new Error('Invalid verification response. Reload before deciding.');
+    throw new EntityVerificationError(
+      'INVALID_ENTITY_RESPONSE',
+      'Invalid verification response. Reload before deciding.',
+    );
   }
   return data;
 }
@@ -100,7 +116,8 @@ export async function decisionAttempt(
       !Number.isSafeInteger(saved.revision) ||
       saved.revision < 0)
   )
-    throw new Error(
+    throw new EntityVerificationError(
+      'INVALID_ENTITY_RETRY',
       'Invalid retry record. Resolve the earlier decision before continuing.',
     );
   const body = {
@@ -109,7 +126,8 @@ export async function decisionAttempt(
   };
   const hash = await digest(JSON.stringify(body));
   if (saved && saved.hash !== hash)
-    throw new Error(
+    throw new EntityVerificationError(
+      'EARLIER_ENTITY_PENDING',
       'An earlier decision has an uncertain result. Re-enter the exact decision and reason to retry it.',
     );
   const attempt = saved ?? {

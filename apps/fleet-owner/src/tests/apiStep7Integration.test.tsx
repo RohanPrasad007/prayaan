@@ -2,7 +2,13 @@ import { readyFleetFixture } from './fixtures/fleet-identity';
 import { STORAGE_KEYS } from '@/data';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { localStore } from '@/data';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import {
+  render,
+  screen,
+  waitFor,
+  fireEvent,
+  within,
+} from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router';
 import { httpClient } from '@/api/client/httpClient';
 import { apiAssignmentRepository } from '@/api/repositories/apiAssignment.repository';
@@ -726,5 +732,92 @@ describe('Step 7: Reassignment, Cancellation & Incidents Review API Integration'
         }),
       );
     });
+  });
+  it('keeps absent metrics unknown, preserves zero and shows terminal records without assignment actions', async () => {
+    vi.spyOn(assignmentService, 'getAssignmentById').mockResolvedValue({
+      id: 'closed-record',
+      publicRef: 'ASN-CLOSED',
+      tripId: 'trip-closed',
+      transportRequestId: 'request',
+      transportRequestRef: 'TRQ-CLOSED',
+      ownerBusinessId: 'biz-001',
+      vehicleId: 'vehicle',
+      vehicleRegistration: 'MH04QA2001',
+      driverId: 'driver',
+      driverName: 'Rohan',
+      status: 'REASSIGNED',
+      category: 'EXCEPTIONS',
+      assignedBy: 'user-001',
+      assignedAt: '',
+      acknowledgementDueAt: '',
+      milestoneDescription: '',
+      lastUpdateDisplay: '',
+      createdAt: '',
+      exception: {
+        id: 'exception',
+        publicRef: 'EXC-CLOSED',
+        tripId: 'trip-closed',
+        reportedBy: 'Driver',
+        category: 'WEIGHT_DISCREPANCY',
+        severity: 'LOW',
+        status: 'RESOLVED',
+        title: 'Recorded exception',
+        description: 'Historical outcome',
+        responseDueAt: '',
+        updates: [],
+        createdAt: '',
+        discrepancyMetrics: { actualWeightKg: 0, differenceWeightKg: 0 },
+      },
+    });
+    vi.spyOn(assignmentService, 'getLoadEvents').mockResolvedValue([
+      {
+        id: 'missing-reference',
+        tripId: 'trip-closed',
+        consignmentId: 'cargo',
+        driverId: 'driver',
+        kind: 'LOAD',
+        actualWeightKg: 1020,
+        status: 'MATCHED',
+        createdAt: '',
+      },
+    ]);
+    vi.spyOn(assignmentService, 'getTripIncidents').mockResolvedValue([]);
+    render(
+      <AuthProvider>
+        <MemoryRouter initialEntries={['/assignments/closed-record']}>
+          <Routes>
+            <Route path="/assignments/:id" element={<AssignmentDetailPage />} />
+          </Routes>
+        </MemoryRouter>
+      </AuthProvider>,
+    );
+    await screen.findByRole('heading', { name: 'ASN-CLOSED' });
+    expect(
+      screen.getByRole('navigation', { name: 'Assignment sections' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Route and current progress' }),
+    ).toHaveAttribute('href', '#assignment-route');
+    expect(
+      screen.queryByTestId('cancel-assignment-btn'),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId('reassign-btn')).not.toBeInTheDocument();
+    expect(screen.getByTestId('ack-timer-display')).toHaveTextContent(
+      'Not recorded',
+    );
+    const exception = within(screen.getByTestId('exception-banner'));
+    expect(exception.getByText('Not recorded')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('exception-banner').textContent?.match(/0 t/g),
+    ).toHaveLength(2);
+    expect(
+      screen.queryByRole('link', { name: 'Reassign' }),
+    ).not.toBeInTheDocument();
+    const load = within(
+      await screen.findByTestId('load-event-item-missing-reference'),
+    );
+    expect(load.getAllByText('Not recorded')).toHaveLength(2);
+    expect(load.getByText('1.02 t')).toBeInTheDocument();
+    expect(screen.queryByText('KYC Verified')).not.toBeInTheDocument();
   });
 });

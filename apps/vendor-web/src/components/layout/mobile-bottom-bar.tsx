@@ -5,6 +5,10 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { LayoutDashboard, PackageSearch, Truck, User } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import {
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
 
 const BOTTOM_TABS = [
   { href: '/dashboard', label: 'Home', icon: LayoutDashboard },
@@ -14,6 +18,10 @@ const BOTTOM_TABS = [
 ];
 
 export function MobileBottomBar() {
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const pathname = usePathname();
 
   // Hide on public home screen or authentication screens
@@ -28,7 +36,7 @@ export function MobileBottomBar() {
 
   return (
     <nav
-      aria-label="Mobile Navigation"
+      aria-label={vt('mccea17308ebf')}
       className="shadow-earth fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-border bg-card/95 px-3 py-1.5 backdrop-blur-md md:hidden"
     >
       {BOTTOM_TABS.map((tab) => {
@@ -56,7 +64,7 @@ export function MobileBottomBar() {
                   : 'stroke-[1.8] text-muted-foreground',
               )}
             />
-            <span>{tab.label}</span>
+            <span>{workflowText(tab.label)}</span>
           </Link>
         );
       })}

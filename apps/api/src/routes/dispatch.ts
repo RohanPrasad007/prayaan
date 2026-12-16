@@ -62,6 +62,8 @@ const router = Router();
 router.use(capacityHoldsRouter);
 const uuid = z.uuid();
 const assignmentDetailsSql = `select a.*,t.public_ref as trip_ref,t.status as trip_status,
+    (select s.address->>'city' from app.route_stops s where s.trip_id=t.id order by s.sequence asc limit 1) as route_origin_city,
+    (select s.address->>'city' from app.route_stops s where s.trip_id=t.id order by s.sequence desc limit 1) as route_destination_city,
     d.full_name as driver_name,v.registration_number as vehicle_registration,
     tr.id as transport_request_id,tr.public_ref as transport_request_ref
   from app.driver_assignments a

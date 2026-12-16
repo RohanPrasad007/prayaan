@@ -976,3 +976,157 @@ it('does not expose active freight or a landed total from a cancelled cargo snap
   expect(result.consignments[0].allocatedFreight).toBeNull();
   expect(result.landedTotalMinor).toBeNull();
 });
+
+it('hydrates dashboard orders from the chosen role before applying the bounded detail limit', async () => {
+  const business = '550e8400-e29b-41d4-a716-446655440001';
+  const sellerOrder = '550e8400-e29b-41d4-a716-446655440098';
+  retireVendorRequests();
+  bindValidatedVendorScope('dashboard-user', business);
+  server.use(
+    http.get('*/api/v1/orders', () =>
+      HttpResponse.json({
+        data: {
+          buyerOrders: Array.from({ length: 20 }, (_, i) => ({
+            id: `550e8400-e29b-41d4-a716-${String(i + 10).padStart(12, '0')}`,
+          })),
+          sellerOrders: [{ id: sellerOrder }],
+        },
+      }),
+    ),
+  );
+  const detail = vi.spyOn(orderApiService, 'getOrderById').mockResolvedValue({
+    orderId: sellerOrder,
+    buyerId: 'other',
+    consignments: [{ supplierId: business }],
+  } as Awaited<ReturnType<typeof orderApiService.getOrderById>>);
+  const result = await orderApiService.getDashboardOrders(business, 'SELLER');
+  expect(result.orders).toHaveLength(1);
+  expect(result.unavailableCount).toBe(0);
+  expect(detail).toHaveBeenCalledExactlyOnceWith(sellerOrder, business);
+});
+it('reports partial dashboard detail failures instead of silently projecting empty summaries', async () => {
+  const business = '550e8400-e29b-41d4-a716-446655440001';
+  retireVendorRequests();
+  bindValidatedVendorScope('dashboard-user', business);
+  const rows = Array.from({ length: 18 }, (_, i) => ({
+    id: `550e8400-e29b-41d4-a716-${String(i + 10).padStart(12, '0')}`,
+    placed_at: '2026-12-14T00:00:00Z',
+  }));
+  server.use(
+    http.get('*/api/v1/orders', () =>
+      HttpResponse.json({ data: { buyerOrders: rows, sellerOrders: [] } }),
+    ),
+  );
+  const detail = vi
+    .spyOn(orderApiService, 'getOrderById')
+    .mockImplementation(async (id) => {
+      if (id === rows[0].id) throw Error('detail unavailable');
+      return {
+        ...orderApiService.adaptBackendOrder({
+          ...placedOrder,
+          id,
+          buyer_business_id: business,
+        }),
+        orderId: id,
+        buyerId: business,
+        consignments: [],
+      } as Awaited<ReturnType<typeof orderApiService.getOrderById>>;
+    });
+  const result = await orderApiService.getDashboardOrders(business, 'BUYER');
+  expect(detail).toHaveBeenCalledTimes(15);
+  expect(result).toMatchObject({ unavailableCount: 1, hasMore: true });
+  expect(result.orders).toHaveLength(14);
+});
+
+it('does not invent a current timestamp for an undated order', () => {
+  const projected = orderApiService.adaptBackendOrder({
+    ...placedOrder,
+    placed_at: undefined,
+    created_at: undefined,
+    updated_at: undefined,
+  });
+  expect(projected.createdAt).toBe('');
+  expect(projected.updatedAt).toBe('');
+});
+
+it('hydrates the requested role page in newest order and reports unavailable references without fabricated cargo', async () => {
+  const business = '550e8400-e29b-41d4-a716-446655440001';
+  retireVendorRequests();
+  bindValidatedVendorScope('order-list-user', business);
+  const rows = Array.from({ length: 18 }, (_, i) => ({
+    id: `550e8400-e29b-41d4-a716-${String(i + 10).padStart(12, '0')}`,
+    public_ref: `ORD-PAGE-${i}`,
+    placed_at: `2026-12-${String(i + 1).padStart(2, '0')}T00:00:00Z`,
+  }));
+  server.use(
+    http.get('*/api/v1/orders', () =>
+      HttpResponse.json({ data: { buyerOrders: [], sellerOrders: rows } }),
+    ),
+  );
+  const detail = vi
+    .spyOn(orderApiService, 'getOrderById')
+    .mockImplementation(async (id) => {
+      if (id === rows[1].id) throw Error('unavailable');
+      return {
+        orderId: id,
+        buyerId: 'other',
+        consignments: [{ supplierId: business }],
+      } as Awaited<ReturnType<typeof orderApiService.getOrderById>>;
+    });
+  const result = await orderApiService.getDashboardOrders(business, 'SELLER', {
+    page: 2,
+  });
+  expect(detail.mock.calls.map((call) => call[0])).toEqual([
+    rows[2].id,
+    rows[1].id,
+    rows[0].id,
+  ]);
+  expect(result).toMatchObject({
+    page: 2,
+    totalCount: 18,
+    hasMore: false,
+    unavailableCount: 1,
+    unavailableOrders: [{ id: rows[1].id, reference: rows[1].public_ref }],
+  });
+  expect(result.orders).toHaveLength(2);
+});
+
+it('normalizes Buyer-only non-secret delivery timing and retains the real consignment reference', () => {
+  const cid = '550e8400-e29b-41d4-a716-446655440003';
+  const bid = '550e8400-e29b-41d4-a716-446655440002';
+  const raw = {
+    id: '550e8400-e29b-41d4-a716-446655440006',
+    financialScope: 'BUYER_ORDER',
+    buyer_business_id: bid,
+    items: [],
+    consignments: [
+      {
+        id: cid,
+        public_ref: 'CON-QA-RECEIPT',
+        status: 'DELIVERY_PENDING_CONFIRMATION',
+        delivery_code_state: {
+          consignmentId: cid,
+          challengeId: '550e8400-e29b-41d4-a716-446655440005',
+          tripId: '550e8400-e29b-41d4-a716-446655440004',
+          issuedAt: '2026-12-14T00:00:00Z',
+          expiresAt: '2026-12-14T00:05:00Z',
+          reissueAt: '2026-12-14T00:01:00Z',
+          serverNow: '2026-12-14T00:00:10Z',
+          codeState: 'ACTIVE',
+          code: 'PRIVATE-EXTRA',
+          code_hash: 'PRIVATE-HASH',
+        },
+      },
+    ],
+  };
+  const result = orderApiService.adaptBackendOrder(raw, bid).consignments[0];
+  expect(result.consignmentReference).toBe('CON-QA-RECEIPT');
+  expect(result.deliveryCodeState?.codeState).toBe('ACTIVE');
+  expect(result.deliveryCodeState).not.toHaveProperty('code');
+  expect(result.deliveryCodeState).not.toHaveProperty('code_hash');
+  const other = orderApiService.adaptBackendOrder(
+    raw,
+    '550e8400-e29b-41d4-a716-446655440001',
+  ).consignments[0];
+  expect(other.deliveryCodeState).toBeUndefined();
+});

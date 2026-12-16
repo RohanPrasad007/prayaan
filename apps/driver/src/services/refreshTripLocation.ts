@@ -5,6 +5,7 @@ import type { LocationPoint } from '@/src/models/trip';
 type LocationDependencies = {
   capture: (tripId: string) => Promise<Result<LocationPoint>>;
   record: (point: LocationPoint) => Promise<Result<void>>;
+  onPhase?: (phase: 'permission' | 'acquiring' | 'uploading') => void;
 };
 
 // A queued result is only returned after the repository durably saves the fix.
@@ -13,8 +14,10 @@ export async function refreshTripLocation(
   tripId: string,
   deps: LocationDependencies,
 ) {
+  deps.onPhase?.('acquiring');
   const captured = await deps.capture(tripId);
   if (!captured.success) return { title: 'GPS Notice', error: captured.error };
+  deps.onPhase?.('uploading');
   const recorded = await deps.record(captured.data);
   if (recorded.success) return { point: captured.data, queued: false };
   if (recorded.error.code === 'QUEUED_OFFLINE') {
@@ -35,6 +38,7 @@ export async function refreshTripLocationWithPermission(
     requestPermission: () => Promise<Result<boolean>>;
   },
 ) {
+  deps.onPhase?.('permission');
   if (!(await deps.checkPermission())) {
     const permission = await deps.requestPermission();
     if (!permission.success)

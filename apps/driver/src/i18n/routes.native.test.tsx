@@ -115,7 +115,7 @@ it('renders the actual dashboard greeting, KYC and standby in Hindi and switches
   await screen.findByText('अभी कोई काम नहीं सौंपा गया');
   expect(screen.getByText('Save Transport Name')).toBeTruthy();
   expect(screen.getByText('Mumbai Transport Records')).toBeTruthy();
-  expect(screen.getAllByText(/KYC बाकी/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/स्वीकृत ड्राइवर प्रोफ़ाइल/).length).toBeGreaterThan(0);
   expect(
     screen.getByText(/(?:सुप्रभात|नमस्कार|शुभ संध्या|रात्रि शिफ़्ट), Save/),
   ).toBeTruthy();
@@ -133,7 +133,7 @@ it('offers language before login and preserves the email draft without sending a
   await fireEvent.press(screen.getByRole('radio', { name: 'हिन्दी' }));
   expect(screen.getByText('पंजीकृत ईमेल पता')).toBeTruthy();
   expect(screen.getByDisplayValue('controlled@example.test')).toBeTruthy();
-  expect(screen.getByText('सत्यापन कोड माँगें →')).toBeTruthy();
+  expect(screen.getByText('ईमेल कोड भेजें')).toBeTruthy();
   expect(authRepository.requestOTP).not.toHaveBeenCalled();
   expect(mockRequest).not.toHaveBeenCalled();
   await fireEvent.press(screen.getByRole('radio', { name: 'English' }));

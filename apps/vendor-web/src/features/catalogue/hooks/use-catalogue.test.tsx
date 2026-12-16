@@ -186,3 +186,47 @@ it('cascades full reference paths and clears descendants when chips are removed'
   result.unmount();
   client.clear();
 });
+
+it('restores a requested page, clamps it after results change and resets it on sort', async () => {
+  const rows = Array.from({ length: 14 }, (_, index) => ({
+    id: String(index),
+    unit: 'KG',
+    originLocation: 'Mumbai',
+    availableQuantity: 100,
+    minimumOrderQuantity: 10,
+    sellerAskingPricePerUnit: index + 1,
+    createdAt: '2026-12-14',
+  }));
+  catalogueMocks.getProducts.mockResolvedValue(rows);
+  catalogueMocks.getFilterTaxonomy.mockResolvedValue({
+    categories: [],
+    commodities: [],
+  });
+  catalogueMocks.getUniqueOrigins.mockResolvedValue([]);
+  catalogueMocks.getUniqueUnits.mockResolvedValue([]);
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const result = renderHook(() => useCatalogue({ initialPage: 3 }), {
+    wrapper: testWrapper(client),
+  });
+  await waitFor(() => expect(result.result.current.loading).toBe(false));
+  expect(result.result.current.currentPage).toBe(3);
+  expect(result.result.current.products).toHaveLength(2);
+  act(() => result.result.current.setSortBy('price_desc'));
+  expect(result.result.current.currentPage).toBe(1);
+  await waitFor(() =>
+    expect(result.result.current.products[0].sellerAskingPricePerUnit).toBe(14),
+  );
+  act(() =>
+    result.result.current.restoreView(
+      { originLocation: 'Surat', sortBy: 'newest' },
+      99,
+    ),
+  );
+  await waitFor(() => expect(result.result.current.loading).toBe(false));
+  expect(result.result.current.currentPage).toBe(1);
+  expect(result.result.current.products).toEqual([]);
+  result.unmount();
+  client.clear();
+});

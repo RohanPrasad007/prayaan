@@ -1,7 +1,13 @@
+'use client';
 import React from 'react';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import { OperationFeedback } from '@/services/operationFeedback';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
 
 export interface OperationBannerProps {
   feedback:
@@ -33,6 +39,11 @@ export const OperationBanner: React.FC<OperationBannerProps> = ({
   className,
   testId = 'operation-feedback-banner',
 }) => {
+  const workflowText = useWorkflowPresentation();
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   if (!feedback) return null;
 
   const isSuccess = feedback.success;
@@ -67,11 +78,19 @@ export const OperationBanner: React.FC<OperationBannerProps> = ({
       <div className="flex-1 font-archivo text-[13px] leading-snug">
         <div className="flex items-center gap-2">
           <span className="font-mono text-[10.5px] font-bold tracking-[0.08em] uppercase">
-            {isSuccess ? 'OPERATION SUCCEEDED' : 'OPERATION FAILED'}
+            {isSuccess ? vt('m9db5cd52df24') : vt('m6663570bafa8')}
           </span>
         </div>
         <p className="m-0 mt-1 font-medium text-ink">
-          {feedback.message || (feedback as any).error}
+          {isSuccess
+            ? workflowText(feedback.message || feedback.error || '')
+            : workflowError({
+                message: feedback.message || feedback.error || '',
+                code:
+                  'backendCode' in feedback
+                    ? feedback.backendCode || feedback.code
+                    : undefined,
+              })}
         </p>
 
         {/* Optional field errors list */}
@@ -84,7 +103,7 @@ export const OperationBanner: React.FC<OperationBannerProps> = ({
                   <span className="font-bold tracking-wider uppercase">
                     {field}:
                   </span>
-                  <span>{err}</span>
+                  <span>{workflowError(err)}</span>
                 </li>
               ))}
             </ul>
@@ -96,7 +115,7 @@ export const OperationBanner: React.FC<OperationBannerProps> = ({
         <button
           type="button"
           onClick={onDismiss}
-          aria-label="Dismiss message"
+          aria-label={vt('me8722f00fcd5')}
           className="shrink-0 cursor-pointer rounded p-1 font-mono text-xs leading-none font-bold text-ink-muted transition-colors hover:bg-black/10 hover:text-ink"
         >
           ✕

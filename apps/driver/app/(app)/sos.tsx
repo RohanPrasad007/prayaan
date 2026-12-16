@@ -1,8 +1,17 @@
+import {
+  sosLocationState,
+  confirmedFleetAlert,
+} from '@/src/services/sosPresentation';
 import { Text } from '@/src/i18n/NativeText';
-import { driverCopy, useAppLanguage } from '@/src/i18n/copy';
+import {
+  driverCopy,
+  driverError,
+  driverLocale,
+  useAppLanguage,
+} from '@/src/i18n/copy';
 import { APP_CONFIG } from '@/src/constants/config';
 import { TripLocationContext } from '@/src/components/trip/TripLocationContext';
-import { Card, Header, ScreenWrapper } from '@/src/components';
+import { Button, Card, Header, ScreenWrapper } from '@/src/components';
 import type { LocationPoint, Trip } from '@/src/models';
 import { tripRepository } from '@/src/repositories';
 import { mobileApi, generateIdempotencyKey } from '@/src/services/api';
@@ -22,6 +31,13 @@ import {
 type AlertReceipt = { recordedAt: string; recipientCount: number };
 
 export default function SOSEmergencyScreen() {
+  const driverId = useAuthStore((state) => state.driver?.driverId);
+  const { tripId } = useLocalSearchParams<{ tripId?: string }>();
+  return (
+    <SOSContent key={`${driverId || 'signed-out'}:${tripId || 'active'}`} />
+  );
+}
+function SOSContent() {
   useAppLanguage();
 
   const router = useRouter();
@@ -41,7 +57,10 @@ export default function SOSEmergencyScreen() {
       capturedAt: string;
     };
   } | null>(null);
-  const connected = true;
+  const [sendError, setSendError] = useState('');
+  const [showLocation, setShowLocation] = useState(false);
+  const sendLock = useRef(false);
+  const gps = sosLocationState(location);
 
   useEffect(() => {
     let active = true;
@@ -81,13 +100,20 @@ export default function SOSEmergencyScreen() {
   };
 
   const sendFleetAlert = async () => {
-    if (sending || receipt || !connected) return;
+    if (
+      sending ||
+      receipt ||
+      sendLock.current ||
+      !driver?.driverId ||
+      useAuthStore.getState().driver?.driverId !== driver.driverId
+    )
+      return;
+    sendLock.current = true;
     setSending(true);
+    setSendError('');
     try {
       const freshLocation =
-        location &&
-        !location.isSimulated &&
-        Date.now() - new Date(location.capturedAt).getTime() < 300_000
+        location && sosLocationState(location).fresh
           ? {
               latitude: location.latitude,
               longitude: location.longitude,
@@ -105,11 +131,20 @@ export default function SOSEmergencyScreen() {
         alertBody.current,
         { idempotencyKey: alertKey.current },
       );
-      if (!saved?.recordedAt || saved.recipientCount < 1) {
+      if (useAuthStore.getState().driver?.driverId !== driver.driverId) return;
+      if (!confirmedFleetAlert(saved)) {
         throw new Error('The server did not confirm the fleet alert.');
       }
       setReceipt(saved);
     } catch (error) {
+      if (useAuthStore.getState().driver?.driverId !== driver.driverId) return;
+      setSendError(
+        driverError(
+          error instanceof Error
+            ? error.message
+            : 'The server did not confirm the fleet alert.',
+        ),
+      );
       Alert.alert(
         driverCopy('Fleet alert not sent'),
         driverCopy('{value0} Call 112 directly if you need emergency help.', {
@@ -120,6 +155,7 @@ export default function SOSEmergencyScreen() {
         }),
       );
     } finally {
+      sendLock.current = false;
       setSending(false);
     }
   };
@@ -138,7 +174,12 @@ export default function SOSEmergencyScreen() {
     >
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingBottom: 40 }}
+        contentContainerStyle={{
+          paddingBottom: 40,
+          width: '100%',
+          maxWidth: 720,
+          alignSelf: 'center',
+        }}
       >
         <Card level={2} className="mb-4 border-red-500/40 bg-red-500/10">
           <View className="flex-row items-start gap-3">
@@ -157,6 +198,7 @@ export default function SOSEmergencyScreen() {
           className="mb-4"
         >
           <TouchableOpacity
+            accessibilityRole="button"
             onPress={() => void openDialer('112')}
             className="mt-2 flex-row items-center justify-center rounded bg-red-700 px-4 py-4"
           >
@@ -166,6 +208,7 @@ export default function SOSEmergencyScreen() {
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
+            accessibilityRole="button"
             onPress={() => void openDialer('1033')}
             className="mt-3 items-center rounded border border-outline px-4 py-3"
           >
@@ -179,7 +222,7 @@ export default function SOSEmergencyScreen() {
             )}
           </Text>
         </Card>
-        {trip && <TripLocationContext trip={trip} />}
+
         <Card
           level={1}
           title={driverCopy('Alert fleet owner in {value0}', {
@@ -200,7 +243,9 @@ export default function SOSEmergencyScreen() {
                 ? driverCopy('Last GPS fix: {value0}, {value1} at {value2}', {
                     value0: location.latitude.toFixed(4),
                     value1: location.longitude.toFixed(4),
-                    value2: new Date(location.capturedAt).toLocaleTimeString(),
+                    value2: new Date(location.capturedAt).toLocaleTimeString(
+                      driverLocale(),
+                    ),
                   })
                 : driverCopy(
                     'Current GPS unavailable; the alert can still be sent.',
@@ -210,22 +255,49 @@ export default function SOSEmergencyScreen() {
           <Text className="mt-2 text-xs font-mono text-on-surface-variant">
             {driverCopy('Driver: {value0} {value1}', {
               value0: driver?.fullName || driverCopy('Signed-in driver'),
-              value1: trip ? ` · Trip: ${trip.tripId}` : '',
+              value1: trip
+                ? ` · ${driverCopy('Trip ID ends {value0}', { value0: trip.tripId.slice(-8) })}`
+                : '',
             })}
           </Text>
+          <Text
+            accessibilityLiveRegion="polite"
+            className="mt-2 text-sm font-work text-on-surface-variant"
+          >
+            {driverCopy(
+              gps.fresh
+                ? 'Fresh GPS will be included in the alert.'
+                : 'No fresh GPS. The alert can still be sent without a current position.',
+            )}
+            {gps.ageSeconds !== undefined
+              ? ` · ${driverCopy('GPS age: {value0} seconds', { value0: gps.ageSeconds })}`
+              : ''}
+          </Text>
+          {sendError && (
+            <View accessibilityRole="alert" className="mt-3 gap-2">
+              <Text className="text-sm font-space-bold text-status-blocked">
+                {driverCopy('Fleet alert not sent')}
+              </Text>
+              <Text className="text-sm font-work">{sendError}</Text>
+            </View>
+          )}
           {receipt ? (
             <Text className="mt-4 font-mono-bold text-on-surface">
               {driverCopy(
                 'Fleet inbox alert recorded at  {value0} for  {value1} member(s).',
                 {
-                  value0: new Date(receipt.recordedAt).toLocaleTimeString(),
+                  value0: new Date(receipt.recordedAt).toLocaleTimeString(
+                    driverLocale(),
+                  ),
                   value1: receipt.recipientCount,
                 },
               )}
             </Text>
           ) : (
             <TouchableOpacity
-              disabled={!connected || sending}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: sending, busy: sending }}
+              disabled={sending}
               onPress={() =>
                 Alert.alert(
                   driverCopy('Send urgent fleet alert?'),
@@ -234,15 +306,15 @@ export default function SOSEmergencyScreen() {
                     { value0: APP_CONFIG.BRAND_NAME },
                   ),
                   [
-                    { text: 'Cancel', style: 'cancel' },
+                    { text: driverCopy('Cancel'), style: 'cancel' },
                     {
-                      text: 'Send alert',
+                      text: driverCopy('Send alert'),
                       onPress: () => void sendFleetAlert(),
                     },
                   ],
                 )
               }
-              className={`mt-4 items-center rounded px-4 py-4 ${connected && !sending ? 'bg-red-700' : 'bg-stone-400'}`}
+              className={`mt-4 items-center rounded px-4 py-4 ${!sending ? 'bg-red-700' : 'bg-stone-400'}`}
             >
               <Text className="font-mono-bold text-white">
                 {sending
@@ -251,15 +323,28 @@ export default function SOSEmergencyScreen() {
               </Text>
             </TouchableOpacity>
           )}
-          {!connected && (
-            <Text className="mt-2 text-xs text-red-800">
-              {driverCopy(
-                'Fleet alerts require a connected {value0} session.',
-                { value0: APP_CONFIG.BRAND_NAME },
-              )}
-            </Text>
-          )}
         </Card>
+        {trip && (
+          <>
+            <Button
+              title={driverCopy('Trip location details')}
+              variant="outline"
+              accessibilityState={{ expanded: showLocation }}
+              onPress={() => setShowLocation(!showLocation)}
+            />
+            {showLocation && <TripLocationContext trip={trip} />}
+            <Button
+              title={driverCopy('Report Incident')}
+              variant="outline"
+              onPress={() =>
+                router.push({
+                  pathname: '/(app)/incident/report',
+                  params: { tripId: trip.tripId },
+                })
+              }
+            />
+          </>
+        )}
       </ScrollView>
     </ScreenWrapper>
   );

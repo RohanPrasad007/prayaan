@@ -1,6 +1,7 @@
 import React from 'react';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { useWorkflowError } from '@/i18n/workflow-messages';
 
 export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
@@ -27,6 +28,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     },
     ref,
   ) => {
+    const workflowError = useWorkflowError();
     const generatedId =
       id || (label ? label.toLowerCase().replace(/\s+/g, '-') : undefined);
 
@@ -119,7 +121,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             <span className="text-[13px] leading-none" aria-hidden="true">
               ✕
             </span>
-            <span>{error}</span>
+            <span>{workflowError(error)}</span>
           </div>
         )}
 

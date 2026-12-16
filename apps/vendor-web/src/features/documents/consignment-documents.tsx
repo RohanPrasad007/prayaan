@@ -12,6 +12,10 @@ import {
   type DocumentContext,
   type PacketEntry,
 } from './service';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
 
 type Props = DocumentContext & {
   businessId: string;
@@ -36,6 +40,10 @@ export function ConsignmentDocuments(props: Props) {
   );
 }
 function ScopedDocuments({ viewer, ...props }: Props & { viewer: string }) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const valid = [props.tripId, props.consignmentId, props.orderId].every((id) =>
     /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id),
   );
@@ -57,21 +65,17 @@ function ScopedDocuments({ viewer, ...props }: Props & { viewer: string }) {
   });
   return (
     <section
-      aria-label="Consignment documents"
+      aria-label={vt('m867c5d253201')}
       className="mt-4 flex flex-col gap-3 rounded border p-4"
     >
-      <h3 className="font-semibold">Consignment documents</h3>
+      <h3 className="font-semibold">{vt('m867c5d253201')}</h3>
       <p>
-        Private {BRAND_CONFIG.name} records. Draft invoices are not issued tax
-        invoices; party-supplied e-way evidence is not government verification.
-        Missing LR or pending e-POD is never treated as issued.
+        {vt('mc63eb6720c6e')} {BRAND_CONFIG.name} {vt('mbd0931836aa8')}
       </p>
       {!allowed ? (
-        <p>Sign in and select this consignment’s Buyer or Seller business.</p>
+        <p>{vt('m9a79eace5bb6')}</p>
       ) : !valid ? (
-        <p>
-          A confirmed trip is required before its document packet is available.
-        </p>
+        <p>{vt('m131e191a1ab6')}</p>
       ) : (
         <>
           <Button
@@ -81,28 +85,25 @@ function ScopedDocuments({ viewer, ...props }: Props & { viewer: string }) {
               void query.refetch();
             }}
           >
-            Refresh documents
+            {vt('m4fccec1a1cb8')}
           </Button>
           {query.isPending ? (
-            <p role="status">Loading authorized documents…</p>
+            <p role="status">{vt('mf591d85d8e40')}</p>
           ) : query.isError ? (
-            <p role="alert">{query.error.message}</p>
+            <p role="alert">{workflowError(query.error.message)}</p>
           ) : query.data ? (
             <div key={query.data.revision} className="flex flex-col gap-3">
               <p>
-                Consignment {query.data.consignments[0].consignmentRef} · Packet
-                revision {query.data.revision} · Generated{' '}
-                {query.data.generatedAt}
+                {vt('mb7b3ed2060cd')}{' '}
+                {query.data.consignments[0].consignmentRef}{' '}
+                {vt('mc19d80cd55f9')} {query.data.revision}{' '}
+                {vt('mb3d1c20081ca')} {query.data.generatedAt}
               </p>
-              <p>
-                The packet contains only this consignment’s authorized drafts
-                and proofs plus their status cover. It may be incomplete while a
-                delivery or document generation is pending.
-              </p>
+              <p>{vt('mb78a1c0e5cca')}</p>
               <FileActions
                 context={props}
                 path={`${packetPath(props)}/pdf`}
-                label="Consignment packet"
+                label={vt('me89b9e6aa2b4')}
                 filename={`vt-packet-${props.consignmentId}`}
                 disabled={query.isFetching}
               />
@@ -130,6 +131,8 @@ function DocumentRow({
   entry: PacketEntry;
   disabled: boolean;
 }) {
+  const vt = useWorkflowMessages();
+
   const path = availableDocument(context, e);
   return (
     <article
@@ -138,14 +141,14 @@ function DocumentRow({
     >
       <h4 className="font-semibold">{labels[e.kind]}</h4>
       <p>
-        Status: {e.status} · Source: {e.source} · Not government-issued or
-        officially verified
+        {vt('m755c8b2a9fb1')} {e.status} {vt('m8a02cbb790af')} {e.source}{' '}
+        {vt('m7a9ca078c5b1')}
       </p>
       <p>{e.notice}</p>
       <p>
-        Version: {e.version ?? 'Not issued'} · Issuer business:{' '}
-        {e.issuerBusinessId ?? 'Not supplied'}
-        {e.expiresAt ? ` · Expires ${e.expiresAt}` : ''}
+        {vt('m4c5726ee16ee')} {e.version ?? vt('md8fc0ae30df5')}{' '}
+        {vt('m7cd58e5e5a78')} {e.issuerBusinessId ?? vt('m8b427d8a72e0')}
+        {e.expiresAt ? vt('m71ce28b362f7', { v0: e.expiresAt }) : ''}
       </p>
       {path ? (
         <FileActions
@@ -157,39 +160,42 @@ function DocumentRow({
           disabled={disabled}
         />
       ) : (
-        <p>
-          No current downloadable document. Refresh after the authorized issuer
-          or delivery process completes.
-        </p>
+        <p>{vt('m1f54d51dd62a')}</p>
       )}
       {e.history?.length ? (
         <details>
-          <summary>Previous document versions ({e.history.length})</summary>
+          <summary>
+            {vt('m042d337cc795')}
+            {e.history.length})
+          </summary>
           {e.history.map((h) => {
             const expected = documentPath(context, e.kind, h.documentId);
             return (
               <div key={h.documentId} className="mt-2 border-t pt-2">
                 <p>
-                  Version {h.version} · {h.status} · Historical record, not the
-                  current document
+                  {vt('mdd167905de0d')} {h.version} · {h.status}{' '}
+                  {vt('m8b9242cd746c')}
                 </p>
                 {expected && expected === h.downloadUrl ? (
                   <FileActions
                     context={context}
                     path={expected}
-                    label={`${labels[e.kind]} historical v${h.version}`}
+                    label={vt('m7d33131587b6', {
+                      v0: labels[e.kind],
+                      v1: h.version,
+                    })}
                     filename={`vt-${e.kind.toLowerCase()}-${h.documentId}`}
                     disabled={disabled}
                   />
                 ) : (
-                  <p>Historical link unavailable for this consignment.</p>
+                  <p>{vt('m884a947588b6')}</p>
                 )}
               </div>
             );
           })}
         </details>
       ) : (
-        <p>No previous versions.</p>
+        <p>{vt('me018106c5d43')}</p>
       )}
     </article>
   );
@@ -209,6 +215,10 @@ function FileActions({
   disabled: boolean;
   eway?: boolean;
 }) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const [file, setFile] = useState<{ url: string; extension: string } | null>(
       null,
     ),
@@ -265,7 +275,7 @@ function FileActions({
           void prepare();
         }}
       >
-        {busy ? 'Loading document…' : `Prepare ${label} download / print`}
+        {busy ? vt('md71a0adaa59e') : vt('ma18b0b1395ff', { v0: label })}
       </Button>
       {file && !disabled && (
         <div className="flex gap-4">
@@ -274,7 +284,7 @@ function FileActions({
             href={file.url}
             download={`${filename}.${file.extension}`}
           >
-            Download {label}
+            {vt('md6eafe823591')} {label}
           </a>
           <a
             className="underline"
@@ -282,11 +292,11 @@ function FileActions({
             target="_blank"
             rel="noopener noreferrer"
           >
-            Open {label} to print
+            {vt('med077f3d8125')} {label} {vt('m21d415382eaf')}
           </a>
         </div>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{workflowError(error)}</p>}
     </div>
   );
 }

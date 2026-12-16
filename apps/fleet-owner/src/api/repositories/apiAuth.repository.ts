@@ -50,8 +50,11 @@ export class ApiAuthRepository {
       });
     this.assertCurrent(generation);
     if (error || data?.success !== true) {
-      throw new Error(
-        error?.message || 'Verification code was not sent. Please try again.',
+      throw Object.assign(
+        new Error(
+          error?.message || 'Verification code was not sent. Please try again.',
+        ),
+        { code: error?.code, status: error?.status },
       );
     }
 
@@ -130,7 +133,10 @@ export class ApiAuthRepository {
     });
     this.assertCurrent(generation);
     if (error || !data?.user?.id) {
-      throw new Error(error?.message || 'Sign-in did not establish a session.');
+      throw Object.assign(
+        new Error(error?.message || 'Sign-in did not establish a session.'),
+        { code: error?.code, status: error?.status },
+      );
     }
     // A successful OTP response alone is insufficient: require a usable server
     // session and actor before persisting any client-side authenticated state.

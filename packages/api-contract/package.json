@@ -24,6 +24,14 @@
     "./document-file-policy": {
       "types": "./src/document-file-policy.d.ts",
       "default": "./src/document-file-policy.js"
+    },
+    "./notification-localization": {
+      "types": "./src/notification-localization.d.ts",
+      "default": "./src/notification-localization.js"
+    },
+    "./judge-demo": {
+      "types": "./src/judge-demo.d.ts",
+      "default": "./src/judge-demo.js"
     }
   },
   "scripts": {

@@ -653,6 +653,12 @@ it('corrects saved Rice from 100 to 1000 with a reason and explicit old/new conf
     'editable',
     true,
   );
+  expect(screen.getByText('Previously saved → Your correction')).toBeTruthy();
+  expect(screen.getByLabelText('Delivery correction reason')).toHaveProp(
+    'multiline',
+    true,
+  );
+  expect(screen.getAllByText('SAVE DELIVERY CORRECTION')).toHaveLength(1);
   await fireEvent.press(screen.getByText('SAVE DELIVERY CORRECTION'));
   expect(Alert.alert).toHaveBeenCalledWith(
     'Check correction',
@@ -664,6 +670,8 @@ it('corrects saved Rice from 100 to 1000 with a reason and explicit old/new conf
     screen.getByLabelText('Delivery correction reason'),
     'Corrected a typing mistake',
   );
+  expect(screen.getByText('Rice (KG): 100 → 1000')).toBeTruthy();
+  expect(screen.getByText('Outer packages: 20 → 20')).toBeTruthy();
   await fireEvent.press(screen.getByText('SAVE DELIVERY CORRECTION'));
   const confirmation = (Alert.alert as jest.Mock).mock.calls.find(
     ([title]) => title === 'Confirm delivery correction',
@@ -789,4 +797,90 @@ it('reopening the verified earlier Buyer shows a handover summary instead of a n
   expect(evidenceRepository.recordQuantity).not.toHaveBeenCalled();
   expect(screen.queryByLabelText('Actual Rice (KG)')).toBeNull();
   await fireEvent.press(screen.getByText('CONTINUE TO POOLED STOPS'));
+});
+
+it('resumes a saved accepted unload without recording immutable quantities again', async () => {
+  (evidenceRepository.getQuantitiesByTrip as jest.Mock).mockImplementation(
+    async (_: string, stage: string) =>
+      createSuccess(
+        stage === 'pickup'
+          ? [loaded]
+          : [{ ...loaded, stage: 'delivery', reviewRequired: false }],
+      ),
+  );
+  (evidenceRepository.getEvidenceByTrip as jest.Mock).mockResolvedValue(
+    createSuccess([
+      {
+        type: 'cargo_delivered',
+        consignmentId: 'consignment',
+        localUri: 'file:///cargo.jpg',
+        evidenceId: 'cargo-proof',
+        syncStatus: 'confirmed',
+      },
+      {
+        type: 'document_sign',
+        consignmentId: 'consignment',
+        localUri: 'file:///signed.jpg',
+        evidenceId: 'signed-proof',
+        syncStatus: 'confirmed',
+      },
+    ]),
+  );
+  (evidenceRepository.saveEvidencePhoto as jest.Mock).mockImplementation(
+    async (photo) =>
+      createSuccess({
+        ...photo,
+        evidenceId: photo.type,
+        syncStatus: 'confirmed',
+      }),
+  );
+  (tripRepository.saveTripChecklist as jest.Mock).mockImplementation(
+    async (checklist) => createSuccess(checklist),
+  );
+  (evidenceRepository.prepareDelivery as jest.Mock).mockResolvedValue(
+    createSuccess({}),
+  );
+  await render(<DeliveryEvidence />);
+  await screen.findByText(
+    'Quantities saved. Continue with the remaining delivery checks; do not record them again.',
+  );
+  expect(
+    screen.getByText('Required photos attached: 2/2 · Server confirmed: 2/2'),
+  ).toBeTruthy();
+  expect(screen.queryByText('RETAKE')).toBeNull();
+  await fireEvent.press(
+    screen.getByText('VALIDATE & PROCEED TO RECEIVER OTP →'),
+  );
+  await confirmDelivery();
+  expect(evidenceRepository.recordQuantity).not.toHaveBeenCalled();
+  expect(evidenceRepository.prepareDelivery).toHaveBeenCalledTimes(1);
+});
+
+it('does not display the final pooled Buyer gate for a selected cargo with no booked destination', async () => {
+  (tripRepository.getTripById as jest.Mock).mockResolvedValue(
+    createSuccess({
+      tripId: 'trip',
+      driverId: 'driver',
+      shipmentId: 'other',
+      status: 'in_transit',
+      hasPooledRoute: true,
+      milestones: [],
+      origin: {},
+      destination: {
+        name: 'Wrong final Buyer',
+        addressLine: 'Wrong Changodar Gate',
+      },
+      consignments: [{ id: 'other' }, { id: 'consignment' }],
+    }),
+  );
+  (getPoolExecution as jest.Mock).mockResolvedValue({
+    tripVersion: 1,
+    nextStop: { id: 'drop', kind: 'DROP', dropConsignmentIds: ['consignment'] },
+  });
+  await render(<DeliveryEvidence />);
+  await screen.findByText('Prepare this Buyer delivery');
+  expect(screen.queryByText('Wrong final Buyer')).toBeNull();
+  expect(screen.queryByText('Wrong Changodar Gate')).toBeNull();
+  expect(screen.getAllByText('Address unavailable').length).toBeGreaterThan(0);
+  expect(evidenceRepository.recordQuantity).not.toHaveBeenCalled();
 });

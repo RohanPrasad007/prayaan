@@ -1,3 +1,4 @@
+import { useDriverLanguage } from '@/src/i18n/driverLanguage';
 import {
   isPacketPdfPath,
   isPartyEwayFilePath,
@@ -192,6 +193,7 @@ export class MobileHttpClient {
         ? 'application/pdf,image/png,image/jpeg'
         : 'application/pdf',
       'X-VT-App': 'driver',
+      'X-VT-Language': useDriverLanguage.getState().language,
     });
     if (this.tokenCache)
       headers.set('Authorization', `Bearer ${this.tokenCache}`);
@@ -267,6 +269,7 @@ export class MobileHttpClient {
     }
     headers.set('Accept', 'application/json');
     headers.set('X-VT-App', 'driver');
+    headers.set('X-VT-Language', useDriverLanguage.getState().language);
 
     // Always attach Origin header so Better Auth CSRF validation succeeds
     if (!headers.has('Origin')) {
@@ -281,7 +284,8 @@ export class MobileHttpClient {
     // Avoid sending old credentials on login/send-otp challenges
     const isAuthChallenge =
       path === '/api/auth/driver/email-otp/send-verification-otp' ||
-      path.startsWith('/api/auth/driver/sign-in');
+      path.startsWith('/api/auth/driver/sign-in') ||
+      path === '/api/auth/driver/judge-sign-in';
     if (!isAuthChallenge) {
       if (this.tokenCache && !headers.has('Authorization')) {
         headers.set('Authorization', `Bearer ${this.tokenCache}`);
@@ -351,7 +355,8 @@ export class MobileHttpClient {
     // Capture token if returned by Better Auth sign-in payload
     if (
       response.ok &&
-      path.startsWith('/api/auth/driver/sign-in') &&
+      (path.startsWith('/api/auth/driver/sign-in') ||
+        path === '/api/auth/driver/judge-sign-in') &&
       json &&
       typeof json === 'object'
     ) {

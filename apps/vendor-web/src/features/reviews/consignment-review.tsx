@@ -16,12 +16,18 @@ import {
   FieldLabel,
   FieldLegend,
   FieldSet,
-} from '@vt/ui/components/field';
+} from '@/i18n/field';
 import {
   NativeSelect,
   NativeSelectOption,
 } from '@vt/ui/components/native-select';
 import { reviewsService } from './service';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
+
 const scores = z.object({
   overall: z.number().int().min(1).max(5),
   communication: z.number().int().min(1).max(5),
@@ -69,6 +75,11 @@ function ScopedReview({
   delivered: boolean;
   viewer: string;
 }) {
+  const workflowError = useWorkflowError();
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const [notice, setNotice] = useState(''),
     [subject, setSubject] = useState(''),
     [submissionError, setSubmissionError] = useState('');
@@ -90,42 +101,35 @@ function ScopedReview({
   return (
     <section
       className="flex flex-col gap-3 rounded border p-4"
-      aria-label="Rate a completed transaction"
+      aria-label={vt('m6f654351ac41')}
     >
-      <h3 className="font-semibold">Rate a completed transaction</h3>
-      <p>
-        Business owners may review another participating business once per
-        completed consignment. Reviews publish immediately; edits are audited
-        and limited to 14 days while published. Moderation can hide a review.
-      </p>
+      <h3 className="font-semibold">{vt('m6f654351ac41')}</h3>
+      <p>{vt('m0fbdbcbc214d')}</p>
       {!viewer || !businessId ? (
-        <p>Sign in and select your business to review this transaction.</p>
+        <p>{vt('m0022fe577fbe')}</p>
       ) : !delivered ? (
-        <p>
-          Ratings unlock after this consignment is delivered. Cancelled and
-          incomplete transactions are ineligible.
-        </p>
+        <p>{vt('m231f200a72b2')}</p>
       ) : query.isPending ? (
-        <p role="status">Checking transaction eligibility…</p>
+        <p role="status">{vt('m4f303bd3f0a4')}</p>
       ) : query.isError ? (
         <>
           <p role="alert">
-            Rating access unavailable: {query.error.message}. Reload the
-            authoritative state before submitting or editing.
+            {vt('mbcb72f50dd6e')} {workflowError(query.error.message)}
+            {vt('maac04c2977c9')}
           </p>
           <Button
             type="button"
             variant="outline"
             onClick={() => void query.refetch()}
           >
-            Retry rating eligibility
+            {vt('mf2331be9ef33')}
           </Button>
         </>
       ) : query.data ? (
         <>
           <Field>
             <FieldLabel htmlFor={`review-target-${consignmentId}`}>
-              Business to review
+              {vt('m624e68f94c55')}
             </FieldLabel>
             <NativeSelect
               id={`review-target-${consignmentId}`}
@@ -137,19 +141,17 @@ function ScopedReview({
               }}
             >
               <NativeSelectOption value="">
-                Select an eligible counterparty
+                {vt('m434b9438446a')}
               </NativeSelectOption>
               {query.data.targets.map((t) => (
                 <NativeSelectOption key={t.businessId} value={t.businessId}>
                   {t.businessName}
-                  {t.alreadyReviewed ? ' · already reviewed' : ''}
+                  {t.alreadyReviewed ? vt('me2e1bac93316') : ''}
                 </NativeSelectOption>
               ))}
             </NativeSelect>
           </Field>
-          {!query.data.targets.length && (
-            <p>No eligible counterpart businesses are available.</p>
-          )}
+          {!query.data.targets.length && <p>{vt('m2449d049c1ce')}</p>}
           {target && (
             <ReviewEditor
               key={`${target.businessId}:${target.existingReview?.id ?? 'new'}`}
@@ -177,9 +179,9 @@ function ScopedReview({
         disabled={!delivered || query.isFetching || !viewer || !businessId}
         onClick={() => void refresh()}
       >
-        Refresh transaction reviews
+        {vt('m1de436dd29b7')}
       </Button>
-      {notice && <p role="status">{notice}</p>}
+      {notice && <p role="status">{workflowText(notice)}</p>}
       {submissionError && <p role="alert">{submissionError}</p>}
     </section>
   );
@@ -201,6 +203,10 @@ function ReviewEditor({
   onSaved: (review: VendorReview) => void;
   onError: (message: string) => void;
 }) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const review = target.existingReview ?? null;
   const [version, setVersion] = useState(review?.version),
     [busy, setBusy] = useState(false),
@@ -274,36 +280,21 @@ function ReviewEditor({
         <>
           <Badge variant="secondary">
             {review.status === 'HIDDEN'
-              ? 'Hidden by moderation'
+              ? vt('m492abfb080ae')
               : review.status === 'PENDING'
-                ? 'Pending moderation'
-                : 'Published'}{' '}
-            · revision {review.version}
+                ? vt('m8d7400e80f38')
+                : vt('m2ef42ec21d93')}{' '}
+            {vt('mc281c642339e')} {review.version}
           </Badge>
-          {closed && (
-            <p>
-              Editing is unavailable in this state or after the 14-day limit.
-              The review and audit history remain recorded.
-            </p>
-          )}
+          {closed && <p>{vt('mb247604f909e')}</p>}
         </>
       )}
-      {unsupported && (
-        <p role="alert">
-          Your review already exists, but its current details could not be
-          loaded. Refresh before editing; do not submit another review.
-        </p>
-      )}
-      {stale && (
-        <p role="alert">
-          Review changed while you were editing. Reload its current version
-          before making another edit.
-        </p>
-      )}
+      {unsupported && <p role="alert">{vt('m69a76c4835f8')}</p>}
+      {stale && <p role="alert">{vt('me0c6c517987b')}</p>}
       <form onSubmit={submit} noValidate>
         <FieldSet disabled={busy || closed || stale || unsupported}>
           <FieldLegend>
-            {review ? 'Edit your review' : 'Publish a verified review'}
+            {review ? vt('m83237cdf113b') : vt('m6e9f8fbde383')}
           </FieldLegend>
           <FieldGroup>
             {(['overall', 'communication', 'timeliness'] as const).map(
@@ -315,14 +306,17 @@ function ReviewEditor({
                   <FieldLabel
                     htmlFor={`${consignmentId}-${target.businessId}-${name}`}
                   >
-                    {name[0].toUpperCase() + name.slice(1)} score
+                    {name[0].toUpperCase() + name.slice(1)}{' '}
+                    {vt('ma575b79868a2')}
                   </FieldLabel>
                   <NativeSelect
                     id={`${consignmentId}-${target.businessId}-${name}`}
                     {...form.register(name, { valueAsNumber: true })}
                     aria-invalid={Boolean(form.formState.errors[name])}
                   >
-                    <NativeSelectOption value="">Choose 1–5</NativeSelectOption>
+                    <NativeSelectOption value="">
+                      {vt('m6c64acf57593')}
+                    </NativeSelectOption>
                     {[1, 2, 3, 4, 5].map((n) => (
                       <NativeSelectOption key={n} value={n}>
                         {n} / 5
@@ -330,9 +324,7 @@ function ReviewEditor({
                     ))}
                   </NativeSelect>
                   {form.formState.errors[name] && (
-                    <FieldError>
-                      Choose an integer score from 1 to 5.
-                    </FieldError>
+                    <FieldError>{vt('mb4e6f2c28c8f')}</FieldError>
                   )}
                 </Field>
               ),
@@ -341,7 +333,7 @@ function ReviewEditor({
               <FieldLabel
                 htmlFor={`review-comment-${consignmentId}-${target.businessId}`}
               >
-                Comment (optional)
+                {vt('mc271966972e6')}
               </FieldLabel>
               <Textarea
                 id={`review-comment-${consignmentId}-${target.businessId}`}
@@ -357,10 +349,10 @@ function ReviewEditor({
               disabled={busy || closed || stale || unsupported}
             >
               {busy
-                ? 'Saving review…'
+                ? vt('mecccc3f1f8dd')
                 : review
-                  ? 'Save audited edit'
-                  : 'Publish review'}
+                  ? vt('mda142ef8bfa6')
+                  : vt('mf795632a1e3f')}
             </Button>
           </FieldGroup>
         </FieldSet>
@@ -380,7 +372,7 @@ function ReviewEditor({
           onError('');
         }}
       >
-        Reload review form
+        {vt('m5342329b0143')}
       </Button>
       {review && (
         <Button
@@ -388,35 +380,33 @@ function ReviewEditor({
           variant="outline"
           onClick={() => setHistoryOpen((v) => !v)}
         >
-          {historyOpen ? 'Hide revision history' : 'View revision history'}
+          {historyOpen ? vt('m32ab1f69f93b') : vt('mb879e1c8e5f0')}
         </Button>
       )}
       {historyOpen &&
         (history.isPending ? (
-          <p role="status">Loading private revision history…</p>
+          <p role="status">{vt('m3e3653015fc8')}</p>
         ) : history.isError ? (
           <>
             <p role="alert">
-              Revision history unavailable: {history.error.message}
+              {vt('m4d3b2ee088e6')} {workflowError(history.error)}
             </p>
             <Button
               type="button"
               variant="outline"
               onClick={() => void history.refetch()}
             >
-              Retry revision history
+              {vt('mf4c2dce75782')}
             </Button>
           </>
         ) : !history.data?.length ? (
-          <p>
-            No revision history was returned. Refresh this review before relying
-            on its audit.
-          </p>
+          <p>{vt('m6f84155b2710')}</p>
         ) : (
           <ol>
             {history.data.map((row) => (
               <li key={row.version}>
-                Revision {row.version} · {row.status} · overall {row.overall}/5
+                {vt('m2e516d68f42f')} {row.version} · {row.status}{' '}
+                {vt('m82e89745d87f')} {row.overall}/5
                 {row.change_reason ? ` · ${row.change_reason}` : ''}
               </li>
             ))}

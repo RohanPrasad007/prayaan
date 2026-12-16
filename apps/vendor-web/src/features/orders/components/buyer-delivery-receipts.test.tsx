@@ -108,7 +108,9 @@ const select = (id = secondId) =>
   fireEvent.click(screen.getByLabelText(`Select delivery ${id}`));
 const request = () =>
   fireEvent.click(
-    screen.getByRole('button', { name: /Issue this consignment/ }),
+    screen.getByRole('button', {
+      name: /Generate delivery PIN|Replace delivery PIN/,
+    }),
   );
 beforeEach(() => {
   vi.mocked(vtFetch).mockImplementation(async (path) => ({
@@ -242,14 +244,18 @@ it('blocks PIN actions and hides the private PIN while authoritative reads are i
   v.rerender({ readValid: false });
   expect(screen.queryByText('445566')).not.toBeInTheDocument();
   expect(
-    screen.getByRole('button', { name: /Issue this consignment/ }),
+    screen.getByRole('button', {
+      name: /Generate delivery PIN|Replace delivery PIN/,
+    }),
   ).toBeDisabled();
 });
 it('keeps an earlier verified pending receipt in review without offering another PIN or email', () => {
   setup([{ ...pending, deliveryReceiptVerifiedAt: '2026-12-12T00:00:00Z' }]);
   expect(screen.getByText(/pending reviewed reconciliation/)).toBeVisible();
   expect(
-    screen.queryByRole('button', { name: /Issue this consignment/ }),
+    screen.queryByRole('button', {
+      name: /Generate delivery PIN|Replace delivery PIN/,
+    }),
   ).not.toBeInTheDocument();
   expect(vtFetch).not.toHaveBeenCalled();
 });
@@ -287,4 +293,34 @@ it('retires an expired PIN without assuming delivery completion', async () => {
   expect(
     screen.queryByText('Goods received · Delivery complete'),
   ).not.toBeInTheDocument();
+});
+
+it('replaces the cleared pending selection with confirmed receipt facts after readback', () => {
+  const v = setup([pending]);
+  v.rerender({
+    order: {
+      ...order,
+      consignments: [
+        {
+          ...pending,
+          status: 'delivered',
+          backendStatus: 'DELIVERED',
+          deliveryReceiptVerifiedAt: '2026-12-14T06:00:00Z',
+        },
+      ],
+    },
+  });
+  expect(
+    screen.getByRole('region', { name: 'Verified delivery receipts' }),
+  ).toBeVisible();
+  expect(screen.getByText('Receipt confirmed')).toBeVisible();
+  expect(
+    screen.queryByText('Choose the delivery you received'),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', {
+      name: /Generate delivery PIN|Replace delivery PIN/,
+    }),
+  ).not.toBeInTheDocument();
+  expect(vtFetch).not.toHaveBeenCalled();
 });

@@ -1,4 +1,7 @@
 'use client';
+import { feedbackCopy } from '@vt/i18n';
+import { useOptionalVtLanguage } from '@vt/i18n/react';
+import { useNotificationPresentation } from '@/i18n/notification-presentation';
 
 import { toast } from 'sonner';
 import React, { useState, useEffect, useRef } from 'react';
@@ -34,6 +37,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { MobileNav } from './mobile-nav';
+import { VendorLanguageControls } from '@/app/language-provider';
 import { notificationService, cartService } from '@/services';
 import { NotificationItem } from '@/types/notification';
 import { useAuth } from '@/features/auth/auth-context';
@@ -41,6 +45,10 @@ import { useWorkspace } from '@/features/workspace/workspace-context';
 import { vendorQueryKeys } from '@/features/query/keys';
 import { isValidUuid } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
+import {
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
 
 const NAV_ITEMS = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -51,6 +59,12 @@ const NAV_ITEMS = [
 ];
 
 export function AppHeader() {
+  const feedbackText = feedbackCopy(useOptionalVtLanguage().language);
+  const presentNotification = useNotificationPresentation();
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const pathname = usePathname();
   const router = useRouter();
   const { user, status, signOut } = useAuth();
@@ -138,14 +152,24 @@ export function AppHeader() {
     }
   }, [pathname, status, user?.business?.id]);
 
-  // Hide on public home screen or auth screens
+  // The public home page owns its own header. Auth routes keep language access
+  // in a lightweight header without mounting the signed-in navigation controls.
+  if (pathname === '/') return null;
   if (
-    pathname === '/' ||
     pathname.startsWith('/login') ||
     pathname.startsWith('/register') ||
     pathname.startsWith('/onboarding')
   ) {
-    return null;
+    return (
+      <header className="border-b border-[#104426] bg-[#165B33] text-white">
+        <div className="container mx-auto flex min-h-16 items-center justify-between gap-4 px-4 sm:px-6">
+          <Link href="/" className="font-space text-lg font-bold text-white">
+            {BRAND_CONFIG.name}
+          </Link>
+          <VendorLanguageControls />
+        </div>
+      </header>
+    );
   }
 
   const handleMarkAsRead = async (id: string) => {
@@ -153,35 +177,41 @@ export function AppHeader() {
     try {
       await markRead.mutateAsync({ id, key: notificationsKey });
     } catch {
-      toast.error('Could not mark notification as read. Please try again.');
+      toast.error(
+        workflowText('Could not mark notification as read. Please try again.'),
+      );
     }
   };
 
   return (
     <>
       <header className="sticky top-0 z-40 w-full border-b border-[#104426] bg-[#165B33] text-white shadow-sm">
-        <div className="container mx-auto flex h-16 items-center justify-between px-3 sm:px-6">
+        <div className="container mx-auto flex min-h-16 items-center justify-between gap-2 px-3 py-2 sm:gap-4 sm:px-6">
           {/* Logo & Mobile Menu Toggle */}
-          <div className="flex items-center gap-2.5 sm:gap-5">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-5">
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
-              aria-label="Open navigation menu"
-              className="rounded-lg p-2 text-white/90 transition-colors hover:bg-white/10 hover:text-white lg:hidden"
+              aria-label={vt('mef373a9f3656')}
+              className="flex h-11 w-11 items-center justify-center rounded-lg text-white/90 transition-colors hover:bg-white/10 hover:text-white 2xl:hidden"
             >
               <Menu className="h-5 w-5" />
             </button>
 
-            <Link href="/" className="flex items-center gap-2.5">
+            <Link
+              href="/"
+              aria-label={BRAND_CONFIG.name}
+              className="flex items-center gap-2.5"
+            >
               <div className="font-space flex h-9 w-9 items-center justify-center rounded-lg border border-white/25 bg-white/15 text-xl font-bold text-white shadow-xs">
                 {BRAND_CONFIG.name.charAt(0)}
               </div>
-              <div className="flex flex-col">
+              <div className="hidden flex-col sm:flex">
                 <span className="font-space text-lg leading-tight font-bold tracking-tight text-white">
                   {BRAND_CONFIG.name}
                 </span>
                 <span className="font-mono text-[10px] tracking-wider text-white/75 uppercase">
-                  Universal B2B Trade
+                  {vt('m5595ca842e4a')}
                 </span>
               </div>
             </Link>
@@ -189,8 +219,8 @@ export function AppHeader() {
 
           {/* Desktop Navigation Links with Catalogue Mega-Menu */}
           <nav
-            aria-label="Main navigation"
-            className="hidden items-center gap-1 text-sm font-medium lg:flex"
+            aria-label={vt('meb355944b92d')}
+            className="hidden items-center gap-1 text-sm font-medium 2xl:flex"
           >
             <Link
               href="/dashboard"
@@ -209,7 +239,7 @@ export function AppHeader() {
                     : 'text-white/85',
                 )}
               />
-              <span>Dashboard</span>
+              <span>{vt('m67b696468610')}</span>
             </Link>
 
             <Link
@@ -229,7 +259,7 @@ export function AppHeader() {
                     : 'text-white/75',
                 )}
               />
-              <span>Catalogue</span>
+              <span>{vt('m103451395067')}</span>
             </Link>
 
             {NAV_ITEMS.slice(1).map((item) => {
@@ -253,19 +283,20 @@ export function AppHeader() {
                       isActive ? 'text-[#86EFAC]' : 'text-white/75',
                     )}
                   />
-                  <span>{item.label}</span>
+                  <span>{workflowText(item.label)}</span>
                 </Link>
               );
             })}
           </nav>
 
           {/* Right Action Icons: Cart, Notifications & Profile */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-3">
+            <VendorLanguageControls />
             {/* Wholesale Cart Link */}
             <Link
               href="/cart"
-              aria-label={`Wholesale Cart, ${cartItemCount} lots`}
-              className="relative rounded-lg p-2 text-white/90 transition-colors hover:bg-white/10 hover:text-white"
+              aria-label={vt('m8a58502f92f9', { v0: cartItemCount })}
+              className="relative flex h-11 w-10 shrink-0 items-center justify-center rounded-lg text-white/90 transition-colors hover:bg-white/10 hover:text-white"
             >
               <ShoppingCart className="h-5 w-5" />
               {cartItemCount > 0 && (
@@ -282,10 +313,10 @@ export function AppHeader() {
                   type="button"
                   aria-label={
                     unreadCount === null
-                      ? 'Notifications, unread count unavailable'
-                      : `Notifications, ${unreadCount ?? '?'} unread`
+                      ? vt('m232f417a0bff')
+                      : vt('mcd278bcc6af8', { v0: unreadCount ?? '?' })
                   }
-                  className="relative rounded-lg p-2 text-white/90 transition-colors hover:bg-white/10 hover:text-white"
+                  className="relative flex h-11 w-10 shrink-0 items-center justify-center rounded-lg text-white/90 transition-colors hover:bg-white/10 hover:text-white"
                 >
                   <Bell className="h-5 w-5" />
                   {(unreadCount ?? 0) > 0 && (
@@ -301,24 +332,23 @@ export function AppHeader() {
               >
                 <div className="flex items-center justify-between border-b border-border bg-muted/60 p-3">
                   <span className="font-space text-xs font-bold text-foreground">
-                    Recent Notifications
+                    {vt('mc6da93298946')}
                   </span>
                   <Link
                     href="/notifications"
                     className="font-mono text-[11px] font-bold text-primary hover:underline"
                   >
-                    View All
+                    {vt('mff5573a6f287')}
                   </Link>
                 </div>
                 <div className="max-h-72 divide-y divide-border overflow-y-auto">
                   {notificationsQuery.isError ? (
                     <div className="p-4 text-center text-xs text-primary">
-                      Notifications unavailable. Open the Notification Center to
-                      retry.
+                      {vt('m839c17852607')}
                     </div>
                   ) : recentNotifications.length === 0 ? (
                     <div className="p-4 text-center text-xs text-muted-foreground">
-                      No notifications yet
+                      {vt('m37ecf3603dbf')}
                     </div>
                   ) : (
                     recentNotifications.map((n) => (
@@ -349,7 +379,7 @@ export function AppHeader() {
                               </span>
                             )}
                             <p className="inline font-semibold text-foreground">
-                              {n.title}
+                              {presentNotification(n).title}
                             </p>
                           </div>
                           {!n.isRead && (
@@ -357,7 +387,7 @@ export function AppHeader() {
                           )}
                         </div>
                         <p className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">
-                          {n.message}
+                          {presentNotification(n).body}
                         </p>
                       </button>
                     ))
@@ -368,7 +398,7 @@ export function AppHeader() {
                     href="/notifications"
                     className="block text-xs font-semibold text-primary hover:underline"
                   >
-                    Open Notification Center
+                    {vt('m65dc68fb3f15')}
                   </Link>
                 </div>
               </DropdownMenuContent>
@@ -379,9 +409,9 @@ export function AppHeader() {
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  className="flex cursor-pointer items-center gap-2 rounded-lg border border-transparent p-1 pl-2 transition-colors hover:border-white/20 hover:bg-white/10"
+                  className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-transparent p-1 transition-colors hover:border-white/20 hover:bg-white/10 sm:pl-2"
                 >
-                  <span className="sr-only">User account menu</span>
+                  <span className="sr-only">{vt('m975a7668c7d1')}</span>
                   <div className="font-space flex h-8 w-8 items-center justify-center rounded-lg border border-white/25 bg-white/15 text-xs font-bold text-white">
                     {user?.businessName
                       ? user.businessName.slice(0, 2).toUpperCase()
@@ -391,14 +421,16 @@ export function AppHeader() {
                   </div>
                   <div className="hidden flex-col text-left md:flex">
                     <span className="max-w-[140px] truncate text-xs leading-tight font-semibold text-white">
-                      Vendor ·{' '}
+                      {vt('m4927a723a28f')}{' '}
                       {user?.businessName ||
                         user?.contactPerson ||
                         user?.email ||
-                        'Merchant Account'}
+                        vt('mb42406aa8285')}
                     </span>
                     <span className="font-mono text-[10px] text-white/75">
-                      {user?.business ? 'Vendor' : 'Unregistered Merchant'}
+                      {user?.business
+                        ? vt('mf8aa82b42d07')
+                        : vt('m0b77be4b8eb4')}
                     </span>
                   </div>
                 </button>
@@ -410,21 +442,23 @@ export function AppHeader() {
                 <DropdownMenuLabel className="p-2.5">
                   <div className="flex flex-col">
                     <span className="font-space truncate text-sm font-bold text-foreground">
-                      Vendor ·{' '}
+                      {vt('m4927a723a28f')}{' '}
                       {user?.businessName ||
                         user?.contactPerson ||
-                        `${BRAND_CONFIG.name} Merchant`}
+                        vt('m991398f04af2', { v0: BRAND_CONFIG.name })}
                     </span>
                     <span className="truncate text-[11px] font-normal text-muted-foreground">
-                      {user?.email || 'Active Session'}
+                      {user?.email || vt('m71ebf0d840b3')}
                     </span>
                     <div className="mt-2 flex items-center gap-1.5">
                       <Badge variant="secondary" className="text-[9px]">
-                        {user?.business ? 'Vendor' : 'Personal Profile'}
+                        {user?.business
+                          ? vt('mf8aa82b42d07')
+                          : vt('me705cca5a61b')}
                       </Badge>
                       {user?.isVerified && (
                         <Badge variant="success" className="text-[9px]">
-                          Verified
+                          {vt('m4f7838402f37')}
                         </Badge>
                       )}
                     </div>
@@ -433,11 +467,20 @@ export function AppHeader() {
                 <DropdownMenuSeparator className="bg-border" />
                 <DropdownMenuItem asChild>
                   <Link
+                    href={`/feedback?from=${encodeURIComponent(pathname)}`}
+                    className="flex min-h-11 items-center gap-2"
+                  >
+                    <Handshake className="h-4 w-4" aria-hidden="true" />
+                    {feedbackText.title}
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link
                     href="/profile"
                     className="flex cursor-pointer items-center gap-2 text-foreground hover:bg-muted"
                   >
                     <User className="h-4 w-4 text-muted-foreground" />
-                    <span>Company Profile &amp; KYC</span>
+                    <span>{vt('m928a14627ab8')}</span>
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
@@ -446,7 +489,7 @@ export function AppHeader() {
                     className="flex cursor-pointer items-center gap-2 text-foreground hover:bg-muted"
                   >
                     <ShieldAlert className="h-4 w-4 text-[#DC2626]" />
-                    <span>Disputes &amp; Trade Claims</span>
+                    <span>{vt('m0e0b8e499b9e')}</span>
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
@@ -455,7 +498,7 @@ export function AppHeader() {
                     className="flex cursor-pointer items-center gap-2 text-foreground hover:bg-muted"
                   >
                     <CreditCard className="h-4 w-4 text-muted-foreground" />
-                    <span>Trade Credit &amp; Subscription</span>
+                    <span>{vt('m297a95b03dbc')}</span>
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
@@ -464,7 +507,7 @@ export function AppHeader() {
                     className="flex cursor-pointer items-center gap-2 text-foreground hover:bg-muted"
                   >
                     <ShieldCheck className="h-4 w-4 text-muted-foreground" />
-                    <span>Enterprise Support Desk</span>
+                    <span>{vt('m5fbd4cd0423c')}</span>
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator className="bg-border" />
@@ -473,13 +516,15 @@ export function AppHeader() {
                     try {
                       await signOut();
                     } catch {
-                      toast.error('Sign out failed. Please try again.');
+                      toast.error(
+                        workflowText('Sign out failed. Please try again.'),
+                      );
                     }
                   }}
                   className="flex cursor-pointer items-center gap-2 text-[#DC2626] hover:bg-[#FEF2F2]"
                 >
                   <LogOut className="h-4 w-4 text-[#DC2626]" />
-                  <span className="font-bold">Sign Out</span>
+                  <span className="font-bold">{vt('m0b184bc5d534')}</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

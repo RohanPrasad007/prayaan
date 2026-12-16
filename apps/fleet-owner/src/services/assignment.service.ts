@@ -576,14 +576,20 @@ export class AssignmentService {
   /**
    * Computes operational metrics for dispatched trips (PRD 1.12).
    */
-  async getAssignmentSummary(): Promise<AssignmentSummary> {
-    const all = await this.listAssignments();
+  async getAssignmentSummary(
+    preloaded?: DriverAssignment[],
+  ): Promise<AssignmentSummary> {
+    const all = preloaded ?? (await this.listAssignments());
     return {
       total: all.length,
-      awaitingAck: all.filter((a) => a.category === 'AWAITING ACK').length,
-      exceptions: all.filter((a) => a.category === 'EXCEPTIONS').length,
-      active: all.filter((a) => a.category === 'ACTIVE').length,
-      completed: all.filter((a) => a.category === 'COMPLETED').length,
+      awaitingAck: all.filter((a) => a.status === 'AWAITING_ACK').length,
+      exceptions: all.filter((a) =>
+        ['ACK_OVERDUE', 'DISCREPANCY'].includes(a.status),
+      ).length,
+      active: all.filter((a) =>
+        ['ACKNOWLEDGED', 'IN_PROGRESS'].includes(a.status),
+      ).length,
+      completed: all.filter((a) => a.status === 'COMPLETED').length,
     };
   }
 
@@ -594,18 +600,17 @@ export class AssignmentService {
    * - Overdue assignments are visible (1-hour window).
    * - Alerting does not automatically cancel an assignment.
    */
-  async getAcknowledgementAttentionSummary(): Promise<{
+  async getAcknowledgementAttentionSummary(
+    preloaded?: DriverAssignment[],
+  ): Promise<{
     overdueCount: number;
     awaitingCount: number;
     overdueAssignments: DriverAssignment[];
   }> {
-    const all = await this.listAssignments();
+    const all = preloaded ?? (await this.listAssignments());
     const now = Date.now();
     const awaiting = all.filter(
-      (a) =>
-        a.category === 'AWAITING ACK' ||
-        a.status === 'AWAITING_ACK' ||
-        a.status === 'ACK_OVERDUE',
+      (a) => a.status === 'AWAITING_ACK' || a.status === 'ACK_OVERDUE',
     );
     const overdueAssignments = awaiting.filter((a) => {
       if (a.status === 'ACK_OVERDUE') return true;

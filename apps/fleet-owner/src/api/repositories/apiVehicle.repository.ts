@@ -1,3 +1,4 @@
+import { ApiError } from '../client/apiError';
 import { BRAND_CONFIG } from '@/config/brand';
 import { httpClient } from '../client/httpClient';
 import {
@@ -43,7 +44,18 @@ export class ApiVehicleRepository {
       },
     );
 
-    const items = Array.isArray(list) ? list : [];
+    if (apiOwnerRepository.getActiveBusinessId() !== businessId)
+      throw new Error('Fleet business changed while loading vehicles.');
+    if (!Array.isArray(list)) throw new Error('Invalid vehicle list response.');
+    if (
+      list.some(
+        (row) => row.owner_business_id && row.owner_business_id !== businessId,
+      )
+    )
+      throw new Error(
+        'Vehicle response does not match the selected Fleet business.',
+      );
+    const items = list;
     return items.map(mapVehicleFromDb);
   }
 
@@ -55,6 +67,7 @@ export class ApiVehicleRepository {
     requireDetail = false,
   ): Promise<Vehicle | null> {
     if (!idOrReg) return null;
+    const businessId = apiOwnerRepository.getActiveBusinessId();
     const clean = idOrReg.trim();
 
     // If ID is a valid UUID, attempt direct fetch first
@@ -68,10 +81,22 @@ export class ApiVehicleRepository {
             'Vehicle detail did not match the requested vehicle. Refresh before editing.',
           );
         if (res?.id) {
+          if (
+            apiOwnerRepository.getActiveBusinessId() !== businessId ||
+            (res.owner_business_id && res.owner_business_id !== businessId)
+          )
+            throw new Error(
+              'Vehicle response does not match the selected Fleet business.',
+            );
           return mapVehicleFromDb(res);
         }
       } catch (error) {
-        if (requireDetail) throw error;
+        if (
+          apiOwnerRepository.getActiveBusinessId() !== businessId ||
+          requireDetail ||
+          (error instanceof ApiError && [401, 403].includes(error.status))
+        )
+          throw error;
         // Fall back to searching list
       }
     }
@@ -97,6 +122,7 @@ export class ApiVehicleRepository {
       `/api/v1/vehicles/${encodeURIComponent(found.id)}`,
     );
     if (
+      apiOwnerRepository.getActiveBusinessId() !== businessId ||
       detail?.id !== found.id ||
       detail.owner_business_id !== found.ownerBusinessId
     )

@@ -263,7 +263,10 @@ export class ApiTripRepository implements ITripRepository {
           status,
         ),
         cargoReady: isCargoReady,
-        consignments: rawConsignments,
+        consignments: rawConsignments.map((c: any) => ({
+          ...c,
+          publicRef: c.publicRef || c.public_ref,
+        })),
         milestones,
         origin: this.buildStopAddress(
           originStop,
@@ -359,7 +362,10 @@ export class ApiTripRepository implements ITripRepository {
         String(t.status).toUpperCase() === 'DELIVERY_PENDING_CONFIRMATION',
       localStatusPending: localTripDraftPending(t.status, cachedStatus, status),
       cargoReady: isCargoReady,
-      consignments: rawConsignments,
+      consignments: rawConsignments.map((c: any) => ({
+        ...c,
+        publicRef: c.publicRef || c.public_ref,
+      })),
       milestones,
       origin: this.buildStopAddress(
         originStop,
@@ -843,11 +849,18 @@ export class ApiTripRepository implements ITripRepository {
         return createSuccess(undefined);
       }
 
-      await mobileApi.post(
+      const confirmation = await mobileApi.post<{ acceptedCount?: number }>(
         `/api/v1/driver/trips/${point.tripId}/location/batch`,
         body,
         { idempotencyKey: clientEventId },
       );
+      if (confirmation?.acceptedCount !== body.events.length) {
+        return createError(
+          'LOCATION_CONFIRMATION_UNAVAILABLE',
+          'GPS update not confirmed. Refresh the stored position before retrying.',
+          true,
+        );
+      }
       return createSuccess(undefined);
     } catch (err: any) {
       return createError<void>(

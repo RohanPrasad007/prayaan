@@ -1,3 +1,4 @@
+import { FleetLanguageProvider } from '@/app/language-provider';
 import {
   render,
   screen,
@@ -27,7 +28,9 @@ function mount(ui: React.ReactNode) {
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   const wrap = (node: React.ReactNode) => (
-    <QueryClientProvider client={client}>{node}</QueryClientProvider>
+    <FleetLanguageProvider>
+      <QueryClientProvider client={client}>{node}</QueryClientProvider>
+    </FleetLanguageProvider>
   );
   return { ...render(wrap(ui)), wrap, client };
 }

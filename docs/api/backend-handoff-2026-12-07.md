@@ -2,7 +2,7 @@
 
 > Historical record — current status: [VT status](../status.md). Results, owners, paths and configuration below describe the recorded revision/date. Recheck current source and the release guide before executing old commands.
 
-Verified preview: `https://vt-p5cbpw195-akuma-lakshays-projects.vercel.app` at main commit `9a38b91` (7 December 2026). `/health` returned `{"status":"ok"}` and database-backed `/ready` returned `{"status":"ready"}`. These public checks establish deployment and database connectivity; they do not establish a signed-in journey. Use the [generated OpenAPI](openapi.yaml), [endpoint reference](endpoint-reference.md), and `packages/api-contract/src/generated.ts` for complete types. All paths below are under `/api/v1` and require a valid session unless the endpoint reference says otherwise. The synthetic fixture tests are `apps/api/src/weight-policy-db.test.ts` and `apps/api/src/document-packet-db.test.ts` against guarded VT database `aqziacloliklfqxvtzjj`.
+Verified preview: `retired preview` at main commit `9a38b91` (7 December 2026). `/health` returned `{"status":"ok"}` and database-backed `/ready` returned `{"status":"ready"}`. These public checks establish deployment and database connectivity; they do not establish a signed-in journey. Use the [generated OpenAPI](openapi.yaml), [endpoint reference](endpoint-reference.md), and `packages/api-contract/src/generated.ts` for complete types. All paths below are under `/api/v1` and require a valid session unless the endpoint reference says otherwise. The synthetic fixture tests are `apps/api/src/weight-policy-db.test.ts` and `apps/api/src/document-packet-db.test.ts` against guarded VT database `aqziacloliklfqxvtzjj`.
 
 ## Weight policy, measurement, and commercial review
 

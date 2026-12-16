@@ -105,6 +105,7 @@ import {
 import { realtimeTopicSchema } from '../apps/api/src/routes/realtime-token-schema.ts';
 import { registerDriverPushDeviceSchema } from '../apps/api/src/routes/driver-push-schema.ts';
 import { updateBusinessProfileSchema } from '../apps/api/src/routes/business-profile-schema.ts';
+import { languagePreferenceInput } from '../apps/api/src/presentation-language.ts';
 import {
   createBusinessSchema,
   selfDispatchSettingsSchema,
@@ -131,6 +132,13 @@ import {
 } from '../apps/api/src/routes/transport-request-schema.ts';
 import { markFleetNotificationReadSchema } from '../apps/api/src/routes/fleet-notification-schema.ts';
 import { createDriverSupportRequest } from '../apps/api/src/routes/driver-support-schema.ts';
+import {
+  feedbackCreate,
+  feedbackAction,
+  feedbackDetail,
+  feedbackPage,
+  feedbackList,
+} from '../apps/api/src/routes/feedback-schema.ts';
 import {
   contactInputSchema,
   businessContactInputSchema,
@@ -203,6 +211,30 @@ for (const line of reference.split(/\r?\n/)) {
 }
 
 const routes = [];
+// Feedback shares registration logic across the user and guarded Admin routers.
+for (const prefix of ['/api/v1/feedback', '/api/v1/platform/feedback']) {
+  for (const [method, suffix] of [
+    ['GET', ''],
+    ['GET', '/:id'],
+    ['POST', '/:id/actions'],
+  ])
+    routes.push({
+      method,
+      path: `${prefix}${suffix}`,
+      tag: 'feedback',
+      line: '',
+      registration: '',
+      returns201: false,
+    });
+}
+routes.push({
+  method: 'POST',
+  path: '/api/v1/feedback',
+  tag: 'feedback',
+  line: '',
+  registration: '',
+  returns201: true,
+});
 for (const file of [
   ...readdirSync(routeDir).filter((name) => name.endsWith('.ts')),
   '../action-confirmations.ts',
@@ -334,6 +366,10 @@ import {
   completePoolStopSchema,
 } from '../apps/api/src/routes/active-pooling-schema.ts';
 const requestSchemas = {
+  'POST /api/v1/feedback': runtimeInputSchema(feedbackCreate),
+  'POST /api/v1/feedback/:param/actions': runtimeInputSchema(feedbackAction),
+  'POST /api/v1/platform/feedback/:param/actions':
+    runtimeInputSchema(feedbackAction),
   'POST /api/v1/trips/:param/split-drops/:param/receipt-code':
     runtimeInputSchema(z.strictObject({})),
   'PUT /api/v1/consignments/:param/split-plan':
@@ -854,6 +890,9 @@ const requestSchemas = {
       },
     },
   ),
+  'PATCH /api/v1/me/language': z.toJSONSchema(languagePreferenceInput, {
+    io: 'input',
+  }),
   'PATCH /api/v1/me/profile': z.toJSONSchema(updateBusinessProfileSchema, {
     io: 'input',
   }),
@@ -3007,6 +3046,27 @@ const stopPlanResponse = object(['data'], {
   }),
 });
 const responseSchemas = {
+  'GET /api/v1/feedback': object(['data'], {
+    data: runtimeInputSchema(feedbackPage),
+  }),
+  'GET /api/v1/platform/feedback': object(['data'], {
+    data: runtimeInputSchema(feedbackPage),
+  }),
+  'GET /api/v1/feedback/:param': object(['data'], {
+    data: runtimeInputSchema(feedbackDetail),
+  }),
+  'GET /api/v1/platform/feedback/:param': object(['data'], {
+    data: runtimeInputSchema(feedbackDetail),
+  }),
+  'POST /api/v1/feedback': object(['data'], {
+    data: runtimeInputSchema(feedbackDetail),
+  }),
+  'POST /api/v1/feedback/:param/actions': object(['data'], {
+    data: runtimeInputSchema(feedbackDetail),
+  }),
+  'POST /api/v1/platform/feedback/:param/actions': object(['data'], {
+    data: runtimeInputSchema(feedbackDetail),
+  }),
   'POST /api/v1/checkout/freight-preview': runtimeInputSchema(
     z.object({ data: checkoutFreightPreviewResultSchema }),
   ),
@@ -3911,6 +3971,11 @@ const responseSchemas = {
     data: object(['mode', 'notice'], {
       mode: { type: 'string', enum: ['SIMULATED', 'STRICT'] },
       notice: nullableString,
+    }),
+  }),
+  'PATCH /api/v1/me/language': object(['data'], {
+    data: object(['language'], {
+      language: { type: 'string', enum: ['en', 'hi', 'kn'] },
     }),
   }),
   'PATCH /api/v1/me/profile': object(['data'], {
@@ -7789,6 +7854,14 @@ for (const route of routes.sort(
         schema: { type: 'integer', minimum: 1, maximum: 50 },
       },
     );
+  if (
+    route.method === 'GET' &&
+    ['/api/v1/feedback', '/api/v1/platform/feedback'].includes(shape)
+  ) {
+    const query = runtimeInputSchema(feedbackList);
+    for (const [name, schema] of Object.entries(query.properties))
+      parameters.push({ name, in: 'query', required: false, schema });
+  }
   if (shape === '/api/v1/platform/records')
     parameters.push(
       {

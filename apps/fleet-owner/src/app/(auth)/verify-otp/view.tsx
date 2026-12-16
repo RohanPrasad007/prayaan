@@ -8,13 +8,13 @@ import { authService } from '@/services';
 import { useAuth } from '@/context/AuthContext';
 import { BRAND_CONFIG } from '@/config/brand';
 import { getInternalPath } from '@/lib/internalPath';
+import { useVtNamespace } from '@vt/i18n/react';
+import { authErrorKey, authFailure, type FleetAuthErrorKey } from '@/i18n/auth';
 
 const INITIAL_TIMER_SECONDS = 60;
 
 const otpSchema = z.object({
-  code: z
-    .string()
-    .regex(/^\d{6}$/, 'Enter the complete 6-digit verification code.'),
+  code: z.string().regex(/^\d{6}$/, 'otpInvalid'),
 });
 type OtpValues = z.infer<typeof otpSchema>;
 
@@ -29,6 +29,8 @@ export const maskEmail = (email: string): string => {
 };
 
 export const OtpVerificationPage: React.FC = () => {
+  const { t } = useVtNamespace('vtFleetAuth');
+  const [diagnostic, setDiagnostic] = useState<string>();
   const navigate = useNavigate();
   const location = useLocation();
   const { resolveSession, setSession } = useAuth();
@@ -69,13 +71,20 @@ export const OtpVerificationPage: React.FC = () => {
     defaultValues: { code: '' },
   });
 
-  const error = errors.code?.message || errors.root?.message || null;
-  const setError = (msg: string | null) => {
+  const errorKey = errors.code?.message || errors.root?.message;
+  const error = errorKey ? t(`errors.${authErrorKey(errorKey)}`) : null;
+  const setError = (msg: FleetAuthErrorKey | null) => {
+    setDiagnostic(undefined);
     if (msg) {
       setFormError('root', { message: msg });
     } else {
       clearErrors();
     }
+  };
+  const setFailure = (failure: unknown, fallback: FleetAuthErrorKey) => {
+    const outcome = authFailure(failure, fallback);
+    setError(outcome.key);
+    setDiagnostic(outcome.code);
   };
   const syncOtp = (nextOtp: string[]) => {
     setOtp(nextOtp);
@@ -190,7 +199,7 @@ export const OtpVerificationPage: React.FC = () => {
   const handleResend = async () => {
     if (authRequestInFlight.current || isVerified || timerSeconds > 0) return;
     if (!displayEmail) {
-      setError('Email address is missing. Please return to the sign-in page.');
+      setError('emailMissing');
       return;
     }
 
@@ -204,14 +213,14 @@ export const OtpVerificationPage: React.FC = () => {
       if (res.success) {
         syncOtp(['', '', '', '', '', '']);
         setTimerSeconds(INITIAL_TIMER_SECONDS);
-        setResendInfo(`A new verification code was sent to ${displayEmail}.`);
+        setResendInfo(displayEmail);
         inputsRef.current[0]?.focus();
         setFocusedIndex(0);
       } else {
-        setError(res.error || 'Failed to resend verification code.');
+        setFailure(res, 'resendFailed');
       }
-    } catch (err: any) {
-      setError(err?.message || 'Failed to resend verification code.');
+    } catch (err: unknown) {
+      setFailure(err, 'resendFailed');
     } finally {
       authRequestInFlight.current = false;
       setIsResending(false);
@@ -232,7 +241,7 @@ export const OtpVerificationPage: React.FC = () => {
     const fullOtp = values.code;
 
     if (!displayEmail) {
-      setError('Email address is missing. Please return to the sign-in page.');
+      setError('emailMissing');
       return;
     }
 
@@ -272,15 +281,10 @@ export const OtpVerificationPage: React.FC = () => {
         // Trigger verified pop-up modal dialog
         setIsVerified(true);
       } else {
-        setError(
-          res.error ||
-            'Invalid or expired verification code. Please try again.',
-        );
+        setFailure(res, 'verifyFailed');
       }
-    } catch (err: any) {
-      setError(
-        err?.message || 'Failed to verify verification code. Please try again.',
-      );
+    } catch (err: unknown) {
+      setFailure(err, 'verifyFailed');
     } finally {
       authRequestInFlight.current = false;
       setIsVerifying(false);
@@ -301,7 +305,7 @@ export const OtpVerificationPage: React.FC = () => {
         : firstEmptyIndex;
 
   return (
-    <div className="relative box-border flex min-h-screen w-full flex-col items-center justify-between border-2 border-ink bg-sand-canvas p-4">
+    <div className="relative box-border flex w-full flex-1 flex-col items-center justify-between border-2 border-ink bg-sand-canvas p-4">
       <div className="h-6 w-full" aria-hidden="true" />
 
       <div className="my-auto flex w-full flex-1 flex-col items-center justify-center">
@@ -318,25 +322,25 @@ export const OtpVerificationPage: React.FC = () => {
 
         {/* Subtitle */}
         <p className="mb-6 font-mono text-[11px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-          Fleet Owner Website
+          {t('portal')}
         </p>
 
         {/* OTP Verification Card */}
         <div
           role="region"
-          aria-label="OTP verification form"
+          aria-label={t('otpRegion')}
           className="box-border w-full max-w-[440px] rounded-card border-2 border-ink bg-sand-elevated p-6 shadow-[0_1px_0_rgba(43,29,22,0.06)]"
         >
           <h2 className="m-0 mb-1 font-archivo text-[22px] font-extrabold tracking-tight text-ink uppercase">
-            Verify Your Email
+            {t('verifyEmail')}
           </h2>
 
           <p className="m-0 mb-2 font-archivo text-[13px] leading-normal font-medium text-ink-muted">
-            Enter the 6-digit verification code sent to
+            {t('sentTo')}
           </p>
 
           <p className="m-0 mb-5 font-mono text-[13px] font-bold break-all text-ink">
-            {displayEmail ? maskEmail(displayEmail) : 'your email address'}
+            {displayEmail ? maskEmail(displayEmail) : t('emailFallback')}
           </p>
 
           {/* Resend success notice */}
@@ -345,17 +349,18 @@ export const OtpVerificationPage: React.FC = () => {
               role="status"
               className="mb-4 flex items-center gap-1.5 rounded-[3px] border-[1.5px] border-sage bg-[#E3F2E7] p-2.5 font-archivo text-[12px] font-bold text-[#0F5C2B]"
             >
-              <span>✓</span> {resendInfo}
+              <span>✓</span> {t('resent', { email: resendInfo })}
             </div>
           )}
 
           {/* Error alert */}
           {error && (
             <div
+              id="otp-error"
               role="alert"
               className="mb-4 flex items-center gap-1.5 rounded-[3px] border-[1.5px] border-red-interlock bg-alert-red/20 p-2.5 font-archivo text-[12px] font-bold text-red-interlock"
             >
-              <span>✕</span> {error}
+              <span>✕</span> {error} {diagnostic && <code>{diagnostic}</code>}
             </div>
           )}
 
@@ -373,9 +378,7 @@ export const OtpVerificationPage: React.FC = () => {
               if (!parsed.success) {
                 setFormError('code', {
                   type: 'manual',
-                  message:
-                    parsed.error.issues[0]?.message ||
-                    'Enter the complete 6-digit verification code.',
+                  message: parsed.error.issues[0]?.message || 'otpInvalid',
                 });
                 onInvalidSubmit();
                 return;
@@ -393,14 +396,14 @@ export const OtpVerificationPage: React.FC = () => {
               htmlFor="otp-digit-0"
               className="mb-3 block font-mono text-[10.5px] font-bold tracking-[0.08em] text-ink-muted uppercase"
             >
-              Verification Code (6 Digits)
+              {t('codeLabel')}
             </label>
 
             {/* 6 Digit Inputs Grid */}
             <div
               className="mb-4 grid grid-cols-6 gap-2"
               role="group"
-              aria-label="Verification code input slots"
+              aria-label={t('codeGroup')}
             >
               {otp.map((digit, idx) => {
                 const isActive = activeSlotIndex === idx;
@@ -424,8 +427,9 @@ export const OtpVerificationPage: React.FC = () => {
                     onFocus={() => setFocusedIndex(idx)}
                     onBlur={() => setFocusedIndex(null)}
                     disabled={isVerifying}
-                    aria-label={`Digit ${idx + 1} of 6`}
+                    aria-label={t('digit', { position: idx + 1 })}
                     aria-invalid={error ? 'true' : 'false'}
+                    aria-describedby={error ? 'otp-error' : undefined}
                     className={`h-[56px] w-full rounded-[3px] border-2 bg-white text-center font-mono text-[22px] font-extrabold text-ink transition-colors outline-none select-all ${
                       error
                         ? 'border-red-interlock text-red-interlock'
@@ -444,7 +448,7 @@ export const OtpVerificationPage: React.FC = () => {
             <div className="mb-5 flex items-center justify-between font-mono text-[11px]">
               <span className="flex items-center gap-1 font-bold text-ink-muted">
                 <span>⏱</span>
-                <span>Code expires in:</span>
+                <span>{t('resendWait')}</span>
                 <span
                   className={`font-mono font-extrabold ${
                     timerSeconds < 10 ? 'text-red-interlock' : 'text-ink'
@@ -464,7 +468,7 @@ export const OtpVerificationPage: React.FC = () => {
                     : 'cursor-pointer text-rust underline hover:text-rust/80'
                 }`}
               >
-                {isResending ? 'Sending...' : 'Resend Code'}
+                {isResending ? t('sending') : t('resend')}
               </button>
             </div>
 
@@ -477,10 +481,10 @@ export const OtpVerificationPage: React.FC = () => {
               {isVerifying ? (
                 <span className="flex items-center gap-2">
                   <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                  Verifying...
+                  {t('verifying')}
                 </span>
               ) : (
-                'Verify & Confirm \u2192'
+                t('verify')
               )}
             </button>
           </form>
@@ -491,7 +495,7 @@ export const OtpVerificationPage: React.FC = () => {
               to={ROUTES.LOGIN}
               className="font-archivo text-[12px] font-bold tracking-[0.05em] text-ink-muted uppercase transition-colors hover:text-rust"
             >
-              &larr; Change email address
+              {t('changeEmail')}
             </Link>
           </div>
         </div>
@@ -513,7 +517,7 @@ export const OtpVerificationPage: React.FC = () => {
                 {BRAND_CONFIG.name}
               </span>
               <span className="inline-flex items-center gap-1 rounded-[2px] border-[1.5px] border-sage bg-[#E3F2E7] px-2 py-0.5 font-mono text-[10.5px] font-bold tracking-[0.08em] text-[#0F5C2B] uppercase">
-                ✓ VERIFIED
+                ✓ {t('verified')}
               </span>
             </div>
 
@@ -526,13 +530,13 @@ export const OtpVerificationPage: React.FC = () => {
               id="otp-verified-title"
               className="mt-2 mb-1 font-archivo text-[20px] font-extrabold text-ink uppercase"
             >
-              OTP Verified
+              {t('verifiedTitle')}
             </h3>
 
             <p className="mb-5 font-archivo text-xs leading-[18px] font-medium text-ink-muted">
-              Your email address{' '}
-              <b className="font-mono text-ink">{displayEmail}</b> has been
-              verified successfully. Entering your workspace...
+              {t('verifiedBefore')}{' '}
+              <b className="font-mono text-ink">{displayEmail}</b>{' '}
+              {t('verifiedAfter')}
             </p>
 
             <button
@@ -541,10 +545,10 @@ export const OtpVerificationPage: React.FC = () => {
               className="btn flex h-11 w-full cursor-pointer items-center justify-center rounded-btn border-2 border-ink bg-rust font-archivo text-[13px] font-extrabold tracking-[0.6px] text-white uppercase transition-opacity hover:opacity-95"
             >
               {targetRoute === ROUTES.ONBOARDING
-                ? 'COMPLETE ONBOARDING \u2192'
+                ? t('onboarding')
                 : targetRoute === ROUTES.DASHBOARD
-                  ? 'GO TO DASHBOARD \u2192'
-                  : 'RETURN TO PAGE \u2192'}
+                  ? t('dashboard')
+                  : t('returnPage')}
             </button>
           </div>
         </div>
@@ -552,8 +556,7 @@ export const OtpVerificationPage: React.FC = () => {
 
       {/* Footer */}
       <footer className="w-full pt-4 pb-2 text-center font-mono text-[10px] leading-[13px] font-bold tracking-[0.9px] text-ink-muted uppercase">
-        &copy; 2026 {BRAND_CONFIG.name.toUpperCase()} &middot; TERMS &middot;
-        PRIVACY
+        {t('footer', { brand: BRAND_CONFIG.name.toUpperCase() })}
       </footer>
     </div>
   );

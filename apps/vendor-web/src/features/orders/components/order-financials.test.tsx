@@ -94,6 +94,8 @@ it('shows buyer server simulation readback, not status-inferred settlement or se
   render(<OrderFinancials order={order} businessId="buyer" />);
   expect(screen.getByText('Buyer whole-order totals')).toBeVisible();
   expect(screen.getByText('\u20b91,300')).toBeVisible();
+  expect(screen.getByText(/PRIVATE-WHOLE-ORDER/)).not.toBeVisible();
+  fireEvent.click(screen.getByText('Demo receipt references (1)'));
   expect(screen.getByText(/PRIVATE-WHOLE-ORDER/)).toBeVisible();
   expect(screen.getByText(/do not establish bank credit/)).toBeVisible();
 });
@@ -130,7 +132,7 @@ it('makes missing or inconsistent readback unavailable and distinguishes no rece
     screen.getByText('Recorded demo advance:').parentElement,
   ).toHaveTextContent('\u20b90');
   expect(
-    screen.getByText('Demo Balance Recorded:').parentElement,
+    screen.getByText('Recorded demo balance:').parentElement,
   ).toHaveTextContent('No receipt');
 });
 it('keeps very large minor-unit readback precise when formatting rupees', () => {
@@ -152,6 +154,7 @@ it('keeps very large minor-unit readback precise when formatting rupees', () => 
 });
 it('uses the same seller projection in card, printable summary and detail component', () => {
   render(<OrderCard order={order} businessId="seller-a" />);
+  fireEvent.click(screen.getByText('Financial details'));
   expect(
     screen.getByText(/Seller payment allocation and balance are unavailable/),
   ).toBeVisible();
@@ -175,4 +178,65 @@ it('does not display payment or aggregate financial amounts for an unrelated bus
   expect(screen.getByText('Financial projection unavailable')).toBeVisible();
   expect(screen.queryByText('\u20b92,100')).not.toBeInTheDocument();
   expect(screen.queryByText(/PRIVATE-WHOLE-ORDER/)).not.toBeInTheDocument();
+});
+
+it('keeps historical price secondary when freight is repriced and does not invent missing current amounts', () => {
+  render(
+    <OrderFinancials
+      order={{
+        ...order,
+        totalMinor: '210000',
+        landedTotalMinor: '210000',
+        freightView: { state: 'ESTIMATED', amountMinor: '50000' },
+        goodsSubtotalMinor: undefined,
+        chargesMinor: undefined,
+      }}
+      businessId="buyer"
+    />,
+  );
+  expect(
+    screen.getByText('Accepted landed total:').parentElement,
+  ).toHaveTextContent('Unavailable');
+  expect(screen.getByText('Wholesale Goods:').parentElement).toHaveTextContent(
+    'Unavailable',
+  );
+  expect(
+    screen.getByText('Additional charges:').parentElement,
+  ).toHaveTextContent('Unavailable');
+  expect(
+    screen.getByText('Recorded order total (historical):'),
+  ).not.toBeVisible();
+  fireEvent.click(screen.getByText('Historical total & demo schedule'));
+  expect(
+    screen.getByText('Recorded order total (historical):').parentElement,
+  ).toHaveTextContent('₹2,100');
+  expect(screen.getByText(/Estimated freight:.*500/)).toBeVisible();
+});
+it.each(['NaN', '-1', '1.25', ''])(
+  'does not throw or round malformed minor amount %s into a price',
+  (value) => {
+    render(
+      <OrderFinancials
+        order={{ ...order, goodsSubtotalMinor: value as any }}
+        businessId="buyer"
+      />,
+    );
+    expect(
+      screen.getByText('Wholesale Goods:').parentElement,
+    ).toHaveTextContent('Unavailable');
+  },
+);
+it('keeps print summary historical and receipt references expanded', () => {
+  render(
+    <OrderSummaryDialog
+      order={{ ...order, totalMinor: '210000' }}
+      businessId="buyer"
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Order summary' }));
+  const dialog = screen.getByRole('dialog');
+  expect(
+    within(dialog).getByText('Recorded order total (historical):'),
+  ).toBeVisible();
+  expect(within(dialog).getByText(/PRIVATE-WHOLE-ORDER/)).toBeVisible();
 });

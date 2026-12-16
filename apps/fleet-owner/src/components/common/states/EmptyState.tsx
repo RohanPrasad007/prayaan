@@ -1,9 +1,11 @@
+'use client';
 import React from 'react';
 import { Card } from '../Card';
 import { Badge } from '../Badge';
 import { Button } from '../Button';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { useWorkflowPresentation } from '@/i18n/workflow-messages';
 
 export interface EmptyStateProps {
   title?: string;
@@ -22,6 +24,8 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   onAction,
   className,
 }) => {
+  const workflowText = useWorkflowPresentation();
+
   return (
     <Card
       className={twMerge(
@@ -33,19 +37,19 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
     >
       <div>
         <h2 className="m-0 mb-1 font-archivo text-[15px] font-extrabold text-ink">
-          {title}
+          {workflowText(title)}
         </h2>
         <p className="m-0 mb-4 font-archivo text-[12px] leading-relaxed font-medium text-ink-muted">
-          {description}
+          {workflowText(description)}
         </p>
       </div>
 
       <div className="mt-auto flex items-center justify-between pt-2">
-        <Badge variant="info">{badgeText}</Badge>
+        <Badge variant="info">{workflowText(badgeText)}</Badge>
 
         {actionLabel && onAction && (
           <Button variant="secondary" size="sm" onClick={onAction}>
-            {actionLabel}
+            {workflowText(actionLabel)}
           </Button>
         )}
       </div>

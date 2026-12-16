@@ -5,6 +5,15 @@ Independent acceptance: [Rohan QA](https://trello.com/c/4EoBa7W0).
 
 ## Shared picker
 
+The Profile location library uses a search-first workspace with separate retained
+pickup/delivery drafts, readable confirmed-location cards and optional friendly
+labels. Search opens the entrance map without confirming anything; manual
+coordinates remain Advanced. Setup mode keeps the account/contact workspace
+behind its normal Profile link. Save success requires matching confirmed server
+readback, and lost responses retain existing retry keys. No new gate-count rule
+or mutation of an existing booked address is introduced. See the
+[UX verification and unrun acceptance](../testing/ux/saved-gates/verification.md).
+
 `OperationalPin` stays mounted while city/address text changes. Its identity is
 actor + selected business + gate purpose; a real scope change clears the binding
 and retires pending replies. The saved selector loads the current business's
@@ -69,7 +78,11 @@ correct participant business and gate purpose. Migrations 181/182 add nullable o
 `app.rfq_bids.origin_location`. No old bids or bookings are rewritten. Bid readback
 shows the stored pickup address. Awarded conversion validates the stored source
 location ID/version through a narrow participant-only function, rejecting changed/unconfirmed gates before using that origin
-for booking/freight. Legacy bids without an override keep listing-origin behavior.
+for booking/freight. Legacy bids without an override keep listing-origin behavior. Freight preflight resolves the accepted bid from the authenticated Buyer's
+award and uses that same current pickup snapshot for road pricing. It does not
+price from listing origin and later substitute a different booked gate. The
+provider read runs outside booking locks; the existing locked conversion gate
+and exact freight-binding checks still run before commit.
 
 The narrow `app.rfq_bid_pickup_is_current(uuid)` function accepts only an awarded,
 accepted bid belonging to the actor's buyer/seller business and returns a boolean.

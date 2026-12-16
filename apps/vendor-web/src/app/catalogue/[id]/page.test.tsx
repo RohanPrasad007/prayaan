@@ -8,6 +8,10 @@ vi.mock('@/features/reviews/business-reviews', () => ({
 }));
 import { vendorQueryKeys } from '@/features/query/keys';
 
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(),
+}));
+
 const lotId = '550e8400-e29b-41d4-a716-446655440001';
 const businessId = '550e8400-e29b-41d4-a716-446655440002';
 const mocks = vi.hoisted(() => ({

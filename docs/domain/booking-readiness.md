@@ -6,6 +6,8 @@ This workflow separates carrier booking from the loading-bay handoff. An order c
 
 The seller records a pickup location on each listing with `originLocation` at `POST /api/v1/lots`, or later with `PUT /api/v1/lots/:lotId/origin-location`. A city is required. Existing published listings with no pickup location must be updated before they can be ordered. Migration 085 backfills pickup locations from the latest seller-confirmed historical consignment where one exists. The buyer provides a delivery destination with a city when creating an order or converting an accepted offer or awarded RFQ. An order spanning several listings from one seller requires those listings to share a pickup location because the current model creates one consignment per seller.
 
+An awarded RFQ may supply its Seller-confirmed saved pickup gate instead of listing origin. Freight preflight and booked cargo use that same accepted-bid snapshot, with current-version checks before provider work and again under conversion locks. Bids without an override keep listing-origin behavior.
+
 Each new consignment snapshots `origin`, `destination`, and `target_pickup_at`; `scheduled_delivery_at` stays null until an explicit delivery plan exists. Cities are normalized to lower case. The provisional pickup target is at least 24 hours after order creation, or after the longest on-demand listing lead time. Coordinates alone do not establish a road route or a delivery time. The Fleet trip window is the operational schedule, not a carrier promise or a truck-certified route.
 
 ## Fleet and seller sequence

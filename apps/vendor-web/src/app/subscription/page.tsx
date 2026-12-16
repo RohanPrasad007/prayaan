@@ -16,8 +16,11 @@ import { useWorkspace } from '@/features/workspace/workspace-context';
 import { useAuth } from '@/features/auth/auth-context';
 import { isValidUuid } from '@/lib/api-client';
 import { vendorQueryKeys } from '@/features/query/keys';
+import { useWorkflowMessages } from '@/i18n/workflow-messages';
 
 export default function SubscriptionPage() {
+  const vt = useWorkflowMessages();
+
   const { activeBusinessId } = useWorkspace();
   const { user, status } = useAuth();
   const effectiveBizId =
@@ -76,25 +79,26 @@ export default function SubscriptionPage() {
       {/* Breadcrumb Navigation */}
       <div className="space-y-2">
         <nav
-          aria-label="Breadcrumb"
+          aria-label={vt('m2bd873d6c734')}
           className="flex items-center gap-2 font-mono text-xs text-[#526A5B]"
         >
           <Link href="/" className="transition-colors hover:text-[#104426]">
-            Dashboard
+            {vt('m67b696468610')}
           </Link>
           <span>/</span>
-          <span className="font-bold text-[#112218]">Subscription</span>
+          <span className="font-bold text-[#112218]">
+            {vt('m4999c6c6c7ba')}
+          </span>
         </nav>
 
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div>
             <h1 className="font-space flex items-center gap-2.5 text-2xl font-bold tracking-tight text-[#112218] sm:text-3xl">
               <CreditCard className="h-7 w-7 text-[#165B33]" />
-              Vendor Subscription &amp; Entitlements
+              {vt('mb15a2558c0ab')}
             </h1>
             <p className="mt-1 font-sans text-sm text-[#475D50]">
-              Select listing publication tiers, manage subscription payments,
-              and maintain marketplace entitlements.
+              {vt('m86f70c2ff037')}
             </p>
           </div>
 
@@ -111,7 +115,7 @@ export default function SubscriptionPage() {
 
       {status === 'authenticated' && !effectiveBizId ? (
         <p role="alert" className="text-sm text-[#DC2626]">
-          Select an active business to view its subscription.
+          {vt('ma56208b96709')}
         </p>
       ) : loading ? (
         <div className="space-y-4">
@@ -126,14 +130,12 @@ export default function SubscriptionPage() {
           role="alert"
           className="space-y-3 rounded border border-[#DC2626] bg-white p-5"
         >
-          <p className="text-sm text-[#DC2626]">
-            Could not load subscription details. Please try again.
-          </p>
+          <p className="text-sm text-[#DC2626]">{vt('mb8b0a7c4f5ca')}</p>
           <Button
             type="button"
             onClick={() => void subscriptionQuery.refetch()}
           >
-            Retry
+            {vt('m942087cc2d41')}
           </Button>
         </div>
       ) : (
@@ -150,11 +152,10 @@ export default function SubscriptionPage() {
           <div id="available-plans" className="space-y-4">
             <div>
               <h2 className="font-space text-xl font-bold text-[#112218]">
-                Available Demo Plan
+                {vt('mcd1a7a65f07b')}
               </h2>
               <p className="font-sans text-xs text-[#475D50]">
-                Transparent terms designed for APMC mandi suppliers and
-                agricultural producer organizations.
+                {vt('m3bc7ac4289b1')}
               </p>
             </div>
 
@@ -182,8 +183,8 @@ export default function SubscriptionPage() {
               >
                 <p className="text-sm text-[#475D50]">
                   {(paymentsQuery.error as { status?: number }).status === 403
-                    ? 'Payment history is available to business owners.'
-                    : 'Could not load payment history. Please try again.'}
+                    ? vt('mbcee31459fe5')
+                    : vt('ma610e18adb59')}
                 </p>
                 {(paymentsQuery.error as { status?: number }).status !==
                   403 && (
@@ -191,7 +192,7 @@ export default function SubscriptionPage() {
                     type="button"
                     onClick={() => void paymentsQuery.refetch()}
                   >
-                    Retry payment history
+                    {vt('me9ce1fa01edf')}
                   </Button>
                 )}
               </div>

@@ -1,5 +1,9 @@
 # VT hosting plan
 
+**16 December hosting move:** use the [fresh deployment record](fresh-hosting-2026-12-16.md)
+for the new BEFALL `lakshay-goyal1` projects. The old team's quota is exhausted;
+its dated URLs and acceptance below are historical, not the current release.
+
 Current11 December [infrastructure bridge](prayaan-infra-cutover.md): canonical ledger/runtime/worker names use Prayaan; legacy role/view/locks/Vault entries remain for rolling compatibility. Storage copy is verified, but writer cutover and old-resource retirement await the coordinated13 December hosted release.
 
 > Historical/dated record. Use [current status](../status.md)
@@ -61,19 +65,19 @@ also disconnected from GitHub and has no deployment: Vercel refused its first
 preview because the first deployment of a new project must be classified as
 production. No production deployment was authorized for this replacement.
 
-| Preview     | Deployment URL                                                        | Data mode                     |
-| ----------- | --------------------------------------------------------------------- | ----------------------------- |
-| Fleet owner | `https://vt-fleet-owner-6jmm43neg-akuma-lakshays-projects.vercel.app` | `NEXT_PUBLIC_DATA_MODE=local` |
-| Vendor web  | `https://vt-vendor-c1dz0rnsw-akuma-lakshays-projects.vercel.app`      | `NEXT_PUBLIC_USE_MOCK=true`   |
-| Driver web  | `https://vt-driver-lmnorqk54-akuma-lakshays-projects.vercel.app`      | `EXPO_PUBLIC_USE_MOCK=true`   |
+| Preview     | Deployment URL    | Data mode                     |
+| ----------- | ----------------- | ----------------------------- |
+| Fleet owner | `Retired preview` | `NEXT_PUBLIC_DATA_MODE=local` |
+| Vendor web  | `Retired preview` | `NEXT_PUBLIC_USE_MOCK=true`   |
+| Driver web  | `Retired preview` | `EXPO_PUBLIC_USE_MOCK=true`   |
 
 On 2026-12-01 the `staging` branch produced fresh, protected previews:
 
-| App         | Staging branch URL                                                      | Configuration                                                                                               |
-| ----------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| API         | `https://vt-api-git-staging-akuma-lakshays-projects.vercel.app`         | `tester` `vt-staging` owner and restricted runtime connections, auth, SMTP, private Storage; Express preset |
-| Fleet owner | `https://vt-fleet-owner-git-staging-akuma-lakshays-projects.vercel.app` | Branch-specific `NEXT_PUBLIC_DATA_MODE=api`, same-origin public API URL, server-only upstream and bypass    |
-| Vendor web  | `https://vt-vendor-web-git-staging-akuma-lakshays-projects.vercel.app`  | Branch-specific `NEXT_PUBLIC_USE_MOCK=false`, same-origin public API URL, server-only upstream and bypass   |
+| App         | Staging branch URL | Configuration                                                                                               |
+| ----------- | ------------------ | ----------------------------------------------------------------------------------------------------------- |
+| API         | `Retired preview`  | `tester` `vt-staging` owner and restricted runtime connections, auth, SMTP, private Storage; Express preset |
+| Fleet owner | `Retired preview`  | Branch-specific `NEXT_PUBLIC_DATA_MODE=api`, same-origin public API URL, server-only upstream and bypass    |
+| Vendor web  | `Retired preview`  | Branch-specific `NEXT_PUBLIC_USE_MOCK=false`, same-origin public API URL, server-only upstream and bypass   |
 
 The API preview returned HTTP 200 for `/health`, `/ready`, and `/openapi.json`;
 the latter served the generated 200-operation contract. An unauthenticated
@@ -208,7 +212,7 @@ preview does not qualify as a working release.
 
 The VT database owner and restricted runtime connections are in the
 ignored local `apps/api/.env` file and configured as preview-only Vercel
-secrets. EAS CLI is logged in and `@lakshay5280/vt-driver` is linked. An
+secrets. EAS CLI is logged in and `@lakshay52800/vt-driver` is linked. An
 Android development build launched and completed sign-in on an emulator;
 connected trip actions and a physical-device journey remain pending.
 Never paste credentials into repository documentation.

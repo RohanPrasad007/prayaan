@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { AlertTriangle, Info } from 'lucide-react';
+import { useWorkflowPresentation } from '@/i18n/workflow-messages';
 
 export interface ConfirmationDialogProps {
   open: boolean;
@@ -37,6 +38,8 @@ export function ConfirmationDialog({
   onConfirm,
   onCancel,
 }: ConfirmationDialogProps) {
+  const workflowText = useWorkflowPresentation();
+
   const handleConfirm = async () => {
     await onConfirm();
   };
@@ -67,14 +70,14 @@ export function ConfirmationDialog({
 
         <DialogFooter>
           <Button variant="outline" onClick={handleCancel} disabled={isLoading}>
-            {cancelLabel}
+            {workflowText(cancelLabel)}
           </Button>
           <Button
             variant={isDestructive ? 'destructive' : 'default'}
             onClick={handleConfirm}
             isLoading={isLoading}
           >
-            {confirmLabel}
+            {workflowText(confirmLabel)}
           </Button>
         </DialogFooter>
       </DialogContent>

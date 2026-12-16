@@ -140,3 +140,11 @@ export type FleetCapacityHoldState =
 
 export type FleetTripProgress =
   operations['get_api_v1_fleet_pooling_trips_tripId_progress']['responses'][200]['content']['application/json']['data'];
+export type {
+  Feedback,
+  FeedbackStatus,
+  FeedbackCategory,
+  FeedbackEvent,
+  FeedbackDetail,
+  FeedbackPage,
+} from './feedback.js';

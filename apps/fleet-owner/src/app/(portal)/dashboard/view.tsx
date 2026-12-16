@@ -1,5 +1,15 @@
-import React, { useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import React, { useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useVtNamespace } from '@vt/i18n/react';
+import { indianLocales } from '@vt/i18n';
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  RefreshCw,
+} from 'lucide-react';
+import { dashboardStatusKey } from '@/i18n/dashboard';
+import { authDiagnostic } from '@/lib/auth-diagnostic';
 import { Link, useNavigate } from '@/lib/navigation';
 import {
   apiOwnerRepository,
@@ -15,615 +25,691 @@ import {
   subscriptionService,
   ownerService,
 } from '@/services';
-import { EmptyState, ErrorState } from '@/components/common/states';
+import { ErrorState } from '@/components/common/states';
 import { PageLoader } from '@/components/common/PageLoader';
-import { PrayaanPageBanner } from '@/components/common/PrayaanBrand';
-import {
-  ClipboardList,
-  Route,
-  Truck,
-  AlertTriangle,
-  ArrowRight,
-} from 'lucide-react';
+import { DashboardTrip } from '@/features/dashboard/DashboardTrip';
+
+type Requests = {
+  items: Awaited<ReturnType<typeof transportRequestService.listRequests>>;
+  summary: Awaited<
+    ReturnType<typeof transportRequestService.getRequestSummary>
+  >;
+};
+type Assignments = {
+  items: Awaited<ReturnType<typeof assignmentService.listAssignments>>;
+  summary: Awaited<ReturnType<typeof assignmentService.getAssignmentSummary>>;
+  attention: Awaited<
+    ReturnType<typeof assignmentService.getAcknowledgementAttentionSummary>
+  >;
+};
+type DashboardData = {
+  business: Awaited<ReturnType<typeof ownerService.getBusinessWorkspace>>;
+  requests: Requests | null;
+  assignments: Assignments | null;
+  fleet: Awaited<
+    ReturnType<typeof vehicleService.getLiveAvailabilitySummary>
+  > | null;
+  documents: Awaited<
+    ReturnType<typeof documentService.getAttentionSummary>
+  > | null;
+  failures: { section: number; code: string }[];
+};
+const sectionKeys = [
+  'pending',
+  'tripWatch',
+  'availability',
+  'docAttention',
+] as const;
+const surface = 'rounded-card border border-line bg-white p-5 sm:p-6';
+const secondary =
+  'inline-flex min-h-11 items-center text-sm font-semibold text-rust underline underline-offset-4';
 
 export const DashboardPage: React.FC = () => {
+  const { t, language } = useVtNamespace('vtFleetDashboard');
+  const locale = indianLocales[language];
+  const number = (value: number | undefined) =>
+    value === undefined
+      ? '—'
+      : new Intl.NumberFormat(locale, { maximumFractionDigits: 20 }).format(
+          value,
+        );
+  const status = (value: string) => {
+    const key = dashboardStatusKey(value);
+    return key ? t(`statuses.${key}`) : t('statusUnavailable');
+  };
   const navigate = useNavigate();
+  const cache = useQueryClient();
   const { session } = useAuth();
   const userId = session?.user?.userId ?? session?.userId ?? '';
   const businessId = apiOwnerRepository.getActiveBusinessId();
-  const isApi = true;
-  const enabled = !isApi || Boolean(userId && isValidUuid(businessId));
+  const enabled = Boolean(userId && isValidUuid(businessId));
+  const [offline, setOffline] = useState(false);
+  useEffect(() => {
+    const update = () => setOffline(!navigator.onLine);
+    update();
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
   const subscriptionQuery = useQuery({
     queryKey: ['fleet', 'dashboard-subscription', userId, businessId],
     queryFn: () => subscriptionService.getCurrentSubscription(),
     enabled,
     refetchOnMount: 'always',
+    refetchOnWindowFocus: false,
   });
-  const subscription = subscriptionQuery.data ?? null;
-  const restricted =
-    isApi && Boolean(subscription && subscription.status !== 'ACTIVE');
-  const dashboardQuery = useQuery({
-    queryKey: ['fleet', 'dashboard', userId, businessId],
+  const subscription = subscriptionQuery.data;
+  const restricted = Boolean(subscription && subscription.status !== 'ACTIVE');
+  const dashboardKey = ['fleet', 'dashboard', userId, businessId];
+  const dashboardQuery = useQuery<DashboardData>({
+    queryKey: dashboardKey,
     queryFn: async () => {
-      const [
-        business,
-        requests,
-        assignmentSummary,
-        ackAttention,
-        fleetAvailability,
-        docAttention,
-      ] = await Promise.all([
-        ownerService.getBusinessWorkspace(),
-        transportRequestService.listRequests(),
-        assignmentService.getAssignmentSummary(),
-        assignmentService.getAcknowledgementAttentionSummary(),
-        vehicleService.getLiveAvailabilitySummary(),
-        documentService.getAttentionSummary(),
-      ]);
-      const requestSummary =
-        await transportRequestService.getRequestSummary(requests);
+      const previous = cache.getQueryData<DashboardData>(dashboardKey);
+      const assignments = assignmentService.listAssignments();
+      const [business, requests, assignmentData, fleet, documents] =
+        await Promise.allSettled([
+          ownerService.getBusinessWorkspace(),
+          transportRequestService.listRequests().then(async (items) => ({
+            items,
+            summary: await transportRequestService.getRequestSummary(items),
+          })),
+          assignments.then(async (items) => ({
+            items,
+            summary: await assignmentService.getAssignmentSummary(items),
+            attention:
+              await assignmentService.getAcknowledgementAttentionSummary(items),
+          })),
+          assignments.then((items) =>
+            vehicleService.getLiveAvailabilitySummary(items),
+          ),
+          documentService.getAttentionSummary(),
+        ]);
+      if (apiOwnerRepository.getActiveBusinessId() !== businessId)
+        throw new Error('Fleet business changed');
+      if (business.status === 'rejected') throw business.reason;
       return {
-        business,
-        requestSummary,
-        incomingRequests: requests.filter(
-          (r) => r.status === 'NEW' || r.status === 'REVIEWING',
+        business: business.value,
+        requests:
+          requests.status === 'fulfilled'
+            ? requests.value
+            : (previous?.requests ?? null),
+        assignments:
+          assignmentData.status === 'fulfilled'
+            ? assignmentData.value
+            : (previous?.assignments ?? null),
+        fleet:
+          fleet.status === 'fulfilled'
+            ? fleet.value
+            : (previous?.fleet ?? null),
+        documents:
+          documents.status === 'fulfilled'
+            ? documents.value
+            : (previous?.documents ?? null),
+        failures: [requests, assignmentData, fleet, documents].flatMap(
+          (result, section) =>
+            result.status === 'rejected'
+              ? [
+                  {
+                    section,
+                    code:
+                      authDiagnostic(result.reason) ??
+                      'FLEET_DASHBOARD_UNAVAILABLE',
+                  },
+                ]
+              : [],
         ),
-        assignmentSummary,
-        overdueAssignments: ackAttention.overdueAssignments,
-        fleetAvailability,
-        attentionDocs: docAttention.attentionDocuments,
       };
     },
     enabled: enabled && subscriptionQuery.isSuccess && !restricted,
     refetchOnMount: 'always',
+    refetchOnWindowFocus: false,
   });
-  const business = dashboardQuery.data?.business ?? null;
-  const requestSummary = dashboardQuery.data?.requestSummary ?? {
-    total: 0,
-    newCount: 0,
-    reviewingCount: 0,
-    acceptedCount: 0,
-    rejectedCount: 0,
-  };
-  const incomingRequests = dashboardQuery.data?.incomingRequests ?? [];
-  const assignmentSummary = dashboardQuery.data?.assignmentSummary ?? {
-    total: 0,
-    awaitingAck: 0,
-    exceptions: 0,
-    active: 0,
-    completed: 0,
-  };
-  const overdueAssignments = dashboardQuery.data?.overdueAssignments ?? [];
-  const fleetAvailability = dashboardQuery.data?.fleetAvailability ?? {
-    total: 0,
-    available: 0,
-    onAssignment: 0,
-    unavailable: 0,
-    conflictingCount: 0,
-    vehicles: [],
-  };
-  const attentionDocs = dashboardQuery.data?.attentionDocs ?? [];
+  const data = dashboardQuery.data;
+  const incoming =
+    data?.requests?.items.filter(
+      (r) => r.status === 'NEW' || r.status === 'REVIEWING',
+    ) ?? [];
+  const summary = data?.assignments?.summary;
+  const active = summary
+    ? summary.active + summary.awaitingAck + summary.exceptions
+    : undefined;
+  const overdue = data?.assignments?.attention.overdueAssignments ?? [];
+  const docs = data?.documents?.attentionDocuments ?? [];
+  const fleet = data?.fleet;
+  const failures = data?.failures ?? [];
+  const trips =
+    data?.assignments?.items
+      .filter(
+        (a) => !['COMPLETED', 'CANCELLED', 'REASSIGNED'].includes(a.status),
+      )
+      .sort(
+        (a, b) =>
+          Number(['DISCREPANCY', 'ACK_OVERDUE'].includes(b.status)) -
+          Number(['DISCREPANCY', 'ACK_OVERDUE'].includes(a.status)),
+      ) ?? [];
+  const attentionKnown = Boolean(
+    data?.assignments &&
+    data?.documents &&
+    !failures.some((f) => f.section === 1 || f.section === 3),
+  );
   const queryError = subscriptionQuery.error ?? dashboardQuery.error;
-  const error =
-    queryError instanceof Error
-      ? queryError.message
-      : queryError
-        ? 'Unable to load workspace dashboard data.'
-        : null;
-  const isLoading =
+  const error = queryError
+    ? (authDiagnostic(queryError) ?? 'FLEET_DASHBOARD_UNAVAILABLE')
+    : null;
+  const loading =
     (subscriptionQuery.isPending && subscriptionQuery.isFetching) ||
     (dashboardQuery.isPending && dashboardQuery.isFetching);
-
+  const busy = subscriptionQuery.isFetching || dashboardQuery.isFetching;
   useEffect(() => {
-    if (isApi && !isValidUuid(businessId)) {
+    if (!isValidUuid(businessId))
       navigate(ROUTES.ONBOARDING, { replace: true });
-    } else if (restricted) {
-      navigate(ROUTES.SUBSCRIPTION, { replace: true });
-    }
-  }, [businessId, isApi, navigate, restricted]);
-
+    else if (restricted) navigate(ROUTES.SUBSCRIPTION, { replace: true });
+  }, [businessId, navigate, restricted]);
   const handleRetry = () => {
-    void (!subscriptionQuery.isSuccess
-      ? subscriptionQuery.refetch()
-      : dashboardQuery.refetch());
+    if (!subscriptionQuery.isSuccess) void subscriptionQuery.refetch();
+    else void dashboardQuery.refetch();
+    void cache.invalidateQueries({
+      queryKey: ['fleet', 'dashboard-trip', userId, businessId],
+    });
   };
-
-  // Header display calculations
-  const workspaceName = business?.name
-    ? business.name
-        .toUpperCase()
-        .replace(' SERVICES', '')
-        .replace(' TRANSPORT', '')
-    : true
-      ? 'FLEET WORKSPACE'
-      : 'MAHALAXMI';
-  const pendingRequestsCount =
-    requestSummary.newCount + requestSummary.reviewingCount;
-  const activeAssignmentsCount =
-    assignmentSummary.active +
-    assignmentSummary.awaitingAck +
-    assignmentSummary.exceptions;
-  const totalAlertsCount = overdueAssignments.length + attentionDocs.length;
-  const isSubscriptionActive = subscription?.status === 'ACTIVE';
-
-  if (isApi && !isValidUuid(businessId)) {
+  if (!isValidUuid(businessId))
     return (
       <div
+        lang={locale}
         data-testid="dashboard-onboarding-guard"
-        className="mx-auto max-w-[560px] space-y-4 p-8 text-center"
+        className={surface}
       >
-        <div className="rounded-card border border-line bg-white p-8 shadow-md">
-          <p className="mb-2 font-mono text-[11px] font-semibold tracking-[0.09em] text-rust uppercase">
-            Workspace Setup Required
-          </p>
-          <h2 className="mb-2 font-archivo text-[22px] font-bold text-ink">
-            No Active Fleet Business
-          </h2>
-          <p className="mb-6 font-archivo text-[13.5px] leading-relaxed text-ink-muted">
-            Your account is authenticated, but no registered Fleet Owner
-            business was found. Please complete business onboarding to unlock
-            your workspace and live freight operations.
-          </p>
-          <Link
-            to={ROUTES.ONBOARDING}
-            className="inline-flex h-11 w-full items-center justify-center rounded-btn bg-rust font-archivo text-[13px] font-bold text-white shadow-sm transition-colors hover:bg-primary-hover"
-          >
-            Complete Onboarding Now &rarr;
-          </Link>
-        </div>
+        <h1 className="text-xl font-bold">{t('noBusiness')}</h1>
+        <p className="my-3 text-sm">{t('onboardingHelp')}</p>
+        <Link to={ROUTES.ONBOARDING} className={secondary}>
+          {t('onboarding')}
+        </Link>
       </div>
     );
-  }
-
-  if (restricted) {
-    return <PageLoader message="Opening subscription..." />;
-  }
-
-  if (isLoading) {
+  if (restricted)
     return (
-      <div
-        data-testid="dashboard-loading"
-        className="p-8 text-center font-archivo font-extrabold text-ink"
-      >
-        <PageLoader message="Loading workspace dashboard..." />
+      <div lang={locale}>
+        <PageLoader message={t('subscriptionLoading')} />
       </div>
     );
-  }
-
-  // Error state (PRD 1.17: Local data errors are not shown as successful empty data)
-  if (subscriptionQuery.isError || (!dashboardQuery.data && !isLoading)) {
+  if (loading)
     return (
-      <div data-testid="dashboard-error-state" className="space-y-4">
+      <div lang={locale} data-testid="dashboard-loading">
+        <PageLoader message={t('loading')} />
+      </div>
+    );
+  if (subscriptionQuery.isError || !data)
+    return (
+      <div lang={locale} data-testid="dashboard-error-state">
         <ErrorState
-          title={
-            true
-              ? 'Unable to load workspace data'
-              : 'Failed to resolve local workspace records'
-          }
-          description={
-            error ||
-            'Workspace data is unavailable while offline. Reconnect and retry.'
-          }
-          retryLabel="Retry loading"
+          title={t('error')}
+          description={`${t('errorHelp')} ${error ?? 'FLEET_DASHBOARD_UNAVAILABLE'}`}
+          retryLabel={t('retry')}
+          retryingLabel={t('loading')}
           onRetry={handleRetry}
-          isRetrying={subscriptionQuery.isFetching || dashboardQuery.isFetching}
+          isRetrying={busy}
         />
       </div>
     );
-  }
-
   return (
-    <div data-testid="dashboard-page" className="space-y-5">
+    <div
+      lang={locale}
+      data-testid="dashboard-page"
+      className="min-w-0 space-y-5 font-archivo text-ink"
+    >
       {error && (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 rounded-btn border border-red-interlock/40 bg-alert-red p-3.5 text-sm text-chip-error-text"
+          className="rounded-card border border-amber-delay/40 bg-alert-amber p-4 text-sm"
         >
-          <span>Could not refresh workspace data: {error}</span>
+          <p>
+            {t('refreshError')} <code>{error}</code>
+          </p>
           <button
             type="button"
+            disabled={busy}
             onClick={handleRetry}
-            disabled={subscriptionQuery.isFetching || dashboardQuery.isFetching}
-            className="cursor-pointer font-bold underline"
+            className={secondary}
           >
-            Retry
+            {t('retry')}
           </button>
         </div>
       )}
-
-      {/* ── Prayaan Header Banner ── */}
-      <PrayaanPageBanner
-        eyebrow="Fleet Operations Overview"
-        title={`Good morning, ${workspaceName}`}
-        subtitle={`${pendingRequestsCount} request${pendingRequestsCount === 1 ? '' : 's'} need your decision`}
-        action={
+      <header className="flex flex-col items-start justify-between gap-4 border-b border-line pb-5 sm:flex-row">
+        <div className="min-w-0 flex-1 space-y-2">
+          <p className="text-sm font-semibold text-sage">{t('overview')}</p>
+          <h1 className="text-2xl font-bold tracking-tight [overflow-wrap:anywhere] sm:text-3xl">
+            {t('welcome', { name: data.business.name || t('workspace') })}
+          </h1>
+          <p className="max-w-2xl text-sm leading-relaxed text-ink-muted">
+            {t('scopeNotice')}
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={handleRetry}
+          className="inline-flex min-h-11 items-center gap-2 rounded-btn border border-line bg-white px-4 text-sm font-semibold disabled:opacity-60"
+        >
+          <RefreshCw size={16} aria-hidden="true" />
+          {busy ? t('loading') : t('refresh')}
+        </button>
+      </header>
+      {offline && (
+        <p
+          role="status"
+          className="rounded-btn border border-amber-delay/40 bg-alert-amber p-4 text-sm"
+        >
+          {t('offline')}
+        </p>
+      )}
+      {failures.length > 0 && (
+        <div
+          role="alert"
+          data-testid="dashboard-partial-error"
+          className="space-y-2 rounded-card border border-amber-delay/40 bg-alert-amber p-4 text-sm"
+        >
+          <p className="font-semibold">{t('partialHelp')}</p>
+          <ul>
+            {failures.map((f) => (
+              <li key={f.section}>
+                {t(sectionKeys[f.section])} · <code>{f.code}</code>
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={handleRetry}
+            className={secondary}
+          >
+            {t('retry')}
+          </button>
+        </div>
+      )}
+      <section
+        aria-labelledby="decisions-title"
+        className={`${surface} border-sage/30`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-2">
+            <h2 id="decisions-title" className="text-xl font-bold">
+              {t('decisions')}
+            </h2>
+            <p className="text-sm text-ink-muted">
+              {data.requests
+                ? t('requests', {
+                    count: incoming.length,
+                    total: number(incoming.length),
+                  })
+                : t('requestUnknown')}
+            </p>
+          </div>
           <Link
             to={ROUTES.TRANSPORT_REQUESTS}
-            className="inline-flex h-10 items-center gap-2 rounded-btn bg-white px-4 font-archivo text-[13px] font-bold text-[#165B33] no-underline shadow-sm transition-colors hover:bg-[#F0F6F2]"
+            className="inline-flex min-h-11 items-center gap-2 rounded-btn bg-rust px-5 text-sm font-semibold text-white no-underline hover:bg-primary-hover"
           >
-            <span>Review Requests</span>
-            <ArrowRight size={15} />
+            {t('reviewRequests')}
+            <ArrowRight size={16} aria-hidden="true" />
           </Link>
-        }
-      />
-
-      {/* ── 4 Summary Cards (PRD 1.10, 1.11, 1.12, 1.13, 1.14, 1.15) ── */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {/* Card 1 — Pending Requests (PRD 1.11) */}
-        <div
-          data-testid="kpi-pending-requests"
-          className="rounded-card border border-line bg-white p-5 shadow-sm transition-shadow hover:shadow-md"
-        >
-          <div className="flex items-center justify-between">
-            <div className="font-mono text-[11px] font-semibold tracking-[0.07em] text-ink-muted uppercase">
-              Pending Requests
-            </div>
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-btn bg-surface-subtle text-rust">
-              <ClipboardList size={16} />
-            </span>
+        </div>
+        {(overdue.length > 0 ||
+          (summary?.exceptions ?? 0) > 0 ||
+          docs.length > 0) && (
+          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line pt-3">
+            <p className="flex items-center gap-2 text-sm">
+              <AlertTriangle size={17} aria-hidden="true" />
+              {t('attentionFirst')}
+            </p>
+            <Link to={ROUTES.ASSIGNMENTS} className={secondary}>
+              {t('viewAssignments')}
+            </Link>
+            <Link to={ROUTES.VEHICLES} className={secondary}>
+              {t('compliance')}
+            </Link>
           </div>
-          <div
+        )}
+      </section>
+      {fleet && fleet.total === 0 && (
+        <section
+          data-testid="dashboard-setup"
+          className={`${surface} space-y-3`}
+        >
+          <h2 className="text-lg font-bold">{t('setupTitle')}</h2>
+          <p className="text-sm text-ink-muted">{t('setupHelp')}</p>
+          <ol className="grid gap-2 text-sm sm:grid-cols-3">
+            <li className="flex items-center gap-2">
+              <CheckCircle2 size={17} aria-hidden="true" />
+              {t('businessReady')}
+            </li>
+            <li>
+              <Link className={secondary} to={ROUTES.VEHICLE_ADD}>
+                {t('setupVehicle')}
+              </Link>
+            </li>
+            <li>
+              <Link className={secondary} to={ROUTES.DRIVERS}>
+                {t('setupDriver')}
+              </Link>
+            </li>
+          </ol>
+        </section>
+      )}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <section data-testid="kpi-pending-requests" className={surface}>
+          <h2 className="text-sm font-semibold text-ink-muted">
+            {t('pending')}
+          </h2>
+          <p
             data-testid="kpi-pending-requests-count"
-            className="my-2 font-archivo text-[34px] leading-none font-extrabold text-rust tabular-nums"
+            className="mt-2 text-3xl font-bold tabular-nums"
           >
-            {pendingRequestsCount}
-          </div>
-          <div className="font-archivo text-[12.5px] font-medium text-ink-muted">
-            {requestSummary.newCount} new · {requestSummary.reviewingCount}{' '}
-            reviewing
-          </div>
-        </div>
-
-        {/* Card 2 — Active Assignments (PRD 1.12) */}
-        <div
-          data-testid="kpi-active-assignments"
-          className="rounded-card border border-line bg-white p-5 shadow-sm transition-shadow hover:shadow-md"
-        >
-          <div className="flex items-center justify-between">
-            <div className="font-mono text-[11px] font-semibold tracking-[0.07em] text-ink-muted uppercase">
-              Active Assignments
-            </div>
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-btn bg-surface-subtle text-ink">
-              <Route size={16} />
-            </span>
-          </div>
-          <div
+            {number(data.requests ? incoming.length : undefined)}
+          </p>
+          <p className="mt-2 text-sm text-ink-muted">
+            {data.requests
+              ? t('requestSummary', {
+                  new: number(data.requests.summary.newCount),
+                  reviewing: number(data.requests.summary.reviewingCount),
+                })
+              : t('requestUnknown')}
+          </p>
+        </section>
+        <section data-testid="kpi-active-assignments" className={surface}>
+          <h2 className="text-sm font-semibold text-ink-muted">
+            {t('active')}
+          </h2>
+          <p
             data-testid="kpi-active-assignments-count"
-            className="my-2 font-archivo text-[34px] leading-none font-extrabold text-ink tabular-nums"
+            className="mt-2 text-3xl font-bold tabular-nums"
           >
-            {activeAssignmentsCount}
-          </div>
-          <div className="font-archivo text-[12.5px] font-medium text-ink-muted">
-            {assignmentSummary.awaitingAck} awaiting driver ack
-          </div>
-        </div>
-
-        {/* Card 3 — Fleet Available (PRD 1.13) */}
-        <div
-          data-testid="kpi-fleet-available"
-          className="rounded-card border border-line bg-white p-5 shadow-sm transition-shadow hover:shadow-md"
-        >
-          <div className="flex items-center justify-between">
-            <div className="font-mono text-[11px] font-semibold tracking-[0.07em] text-ink-muted uppercase">
-              Fleet Available
-            </div>
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-btn bg-surface-subtle text-sage">
-              <Truck size={16} />
-            </span>
-          </div>
-          <div className="my-2">
-            <span
-              data-testid="kpi-fleet-available-count"
-              className="font-archivo text-[34px] leading-none font-extrabold text-ink tabular-nums"
-            >
-              {fleetAvailability.available}
+            {number(active)}
+          </p>
+          <p className="mt-2 text-sm text-ink-muted">
+            {summary
+              ? t('awaiting', { total: number(summary.awaitingAck) })
+              : t('tripUnknown')}
+          </p>
+        </section>
+        <section data-testid="kpi-fleet-available" className={surface}>
+          <h2 className="text-sm font-semibold text-ink-muted">
+            {t('available')}
+          </h2>
+          <p className="mt-2 text-3xl font-bold tabular-nums">
+            <span data-testid="kpi-fleet-available-count">
+              {number(fleet?.available)}
             </span>
             <span
               data-testid="kpi-fleet-total-count"
-              className="font-archivo text-[20px] leading-none font-medium text-ink-muted tabular-nums"
+              className="text-xl text-ink-muted"
             >
-              /{fleetAvailability.total}
+              /{number(fleet?.total)}
             </span>
-          </div>
-          <div className="font-archivo text-[12.5px] font-medium text-ink-muted">
-            {fleetAvailability.onAssignment} on trip ·{' '}
-            {fleetAvailability.unavailable} unavailable
-          </div>
-        </div>
-
-        {/* Card 4 — Alerts / Attention (PRD 1.14 & PRD 1.15) */}
-        <div
-          data-testid="kpi-alerts"
-          className="rounded-card border border-line bg-white p-5 shadow-sm transition-shadow hover:shadow-md"
-        >
-          <div className="flex items-center justify-between">
-            <div className="font-mono text-[11px] font-semibold tracking-[0.07em] text-ink-muted uppercase">
-              Alerts &amp; Attention
-            </div>
-            <span
-              className={`inline-flex h-8 w-8 items-center justify-center rounded-btn ${
-                totalAlertsCount > 0
-                  ? 'bg-alert-red text-red-interlock'
-                  : 'bg-chip-success-bg text-sage'
-              }`}
-            >
-              <AlertTriangle size={16} />
-            </span>
-          </div>
-          <div
+          </p>
+          <p className="mt-2 text-sm text-ink-muted">
+            {fleet
+              ? t('fleetSummary', {
+                  trip: number(fleet.onAssignment),
+                  unavailable: number(fleet.unavailable),
+                })
+              : t('fleetUnknown')}
+          </p>
+        </section>
+        <section data-testid="kpi-alerts" className={surface}>
+          <h2 className="text-sm font-semibold text-ink-muted">
+            {t('alerts')}
+          </h2>
+          <p
             data-testid="kpi-alerts-count"
-            className={`my-2 font-archivo text-[34px] leading-none font-extrabold tabular-nums ${
-              totalAlertsCount > 0 ? 'text-red-interlock' : 'text-sage'
-            }`}
+            className="mt-2 text-3xl font-bold tabular-nums"
           >
-            {totalAlertsCount}
-          </div>
-          <div className="font-archivo text-[12.5px] font-medium text-ink-muted">
-            {overdueAssignments.length > 0 &&
-              `${overdueAssignments.length} ack overdue`}
-            {overdueAssignments.length > 0 && attentionDocs.length > 0 && ' · '}
-            {attentionDocs.length > 0 &&
-              `${attentionDocs.length} doc attention`}
-            {totalAlertsCount === 0 && 'All records clear'}
-          </div>
-        </div>
+            {number(attentionKnown ? overdue.length + docs.length : undefined)}
+          </p>
+          <p className="mt-2 text-sm text-ink-muted">
+            {attentionKnown ? t('attentionScope') : t('attentionUnknown')}
+          </p>
+        </section>
       </div>
-
-      {/* ── Subscription Status Cue (PRD 1.16) ── */}
-      <div
-        data-testid="kpi-subscription"
-        className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-white px-5 py-3.5 shadow-sm"
-      >
-        <div className="flex flex-wrap items-center gap-3">
-          <span
-            className={`inline-flex items-center rounded-chip border px-2.5 py-0.5 font-mono text-[10.5px] font-semibold tracking-[0.06em] uppercase ${
-              isSubscriptionActive
-                ? 'border-sage/30 bg-chip-success-bg text-chip-success-text'
-                : 'border-amber-delay/40 bg-alert-amber text-[#854D0E]'
-            }`}
-          >
-            {isSubscriptionActive ? 'ACTIVE SUBSCRIPTION' : 'PAYMENT REQUIRED'}
-          </span>
-          <span className="font-archivo text-[13.5px] font-bold text-ink">
-            Owner Plan · ₹899 / business / month
-          </span>
-          <span className="font-archivo text-[12.5px] font-medium text-ink-muted">
-            {isSubscriptionActive
-              ? `Valid until ${subscription?.validUntilDisplay || 'date unavailable'}`
-              : 'Portal access requires an active demo monthly plan (₹899 per business per month)'}
-          </span>
-        </div>
-        <Link
-          to={
-            isSubscriptionActive
-              ? ROUTES.SUBSCRIPTION_BILLING
-              : ROUTES.SUBSCRIPTION
-          }
-          className="font-archivo text-[12px] font-bold tracking-[0.04em] text-rust uppercase underline hover:text-primary-hover"
+      <div className="grid items-start gap-5 lg:grid-cols-3">
+        <section
+          aria-labelledby="requests-title"
+          className={`${surface} min-w-0 lg:col-span-2`}
         >
-          {isSubscriptionActive ? 'VIEW BILLING →' : 'ACTIVATE SUBSCRIPTION →'}
-        </Link>
-      </div>
-
-      {/* ── Middle Section: Incoming Requests + Alerts ── */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        {/* Left: Incoming Requests (2/3 width) (PRD 1.11 & PRD 1.17) */}
-        <div className="flex flex-col justify-between rounded-card border border-line bg-white p-5 shadow-sm lg:col-span-2">
-          <div className="mb-3.5 flex items-center justify-between">
-            <h2 className="m-0 font-archivo text-[16px] font-bold text-ink">
-              Incoming Requests
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <h2 id="requests-title" className="text-lg font-bold">
+              {t('incoming')}
             </h2>
-            <Link
-              to={ROUTES.TRANSPORT_REQUESTS}
-              className="font-archivo text-[12px] font-semibold text-rust no-underline hover:underline"
-            >
-              View all &rarr;
+            <Link to={ROUTES.TRANSPORT_REQUESTS} className={secondary}>
+              {t('viewAll')}
             </Link>
           </div>
-
-          {incomingRequests.length === 0 ? (
-            <div data-testid="empty-requests-state" className="py-4">
-              <EmptyState
-                title="No pending transport requests"
-                description="When shippers dispatch loads matching your fleet, they will appear here for review."
-                badgeText="0 Requests"
-              />
+          {!data.requests ? (
+            <p className="text-sm text-ink-muted">{t('requestUnknown')}</p>
+          ) : incoming.length === 0 ? (
+            <div
+              data-testid="empty-requests-state"
+              className="space-y-2 rounded-btn bg-surface-subtle p-4 text-sm"
+            >
+              <p className="font-semibold">{t('noRequests')}</p>
+              <p className="text-ink-muted">{t('noRequestsHelp')}</p>
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-btn border border-line/70">
-              <table className="w-full border-collapse">
-                <thead>
-                  <tr className="border-b border-line bg-surface-subtle text-left">
-                    <th className="px-3 py-2.5 font-mono text-[10.5px] font-semibold tracking-[0.07em] text-ink-muted uppercase">
-                      Ref
-                    </th>
-                    <th className="px-3 py-2.5 font-mono text-[10.5px] font-semibold tracking-[0.07em] text-ink-muted uppercase">
-                      Route
-                    </th>
-                    <th className="px-3 py-2.5 font-mono text-[10.5px] font-semibold tracking-[0.07em] text-ink-muted uppercase">
-                      Load
-                    </th>
-                    <th className="px-3 py-2.5 font-mono text-[10.5px] font-semibold tracking-[0.07em] text-ink-muted uppercase">
-                      Est.
-                    </th>
-                    <th className="px-3 py-2.5 text-right"></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {incomingRequests.slice(0, 5).map((r) => (
-                    <tr
-                      key={r.id}
-                      className="border-b border-line/60 transition-colors last:border-b-0 hover:bg-surface-subtle/50"
+            <ul className="divide-y divide-line">
+              {incoming.slice(0, 5).map((r) => (
+                <li key={r.id} className="space-y-2 py-4 first:pt-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Link
+                      to={`/transport-requests/${encodeURIComponent(r.id)}`}
+                      className={`${secondary} break-all`}
                     >
-                      <td className="px-3 py-3 font-mono text-[12px] font-bold text-ink">
-                        <Link
-                          to={`/transport-requests/${r.id}`}
-                          className="text-rust no-underline hover:underline"
-                        >
-                          {r.displayRef || r.id.replace('TR-2026-', 'TR-')}
-                        </Link>
-                      </td>
-                      <td className="px-3 py-3 font-archivo text-[13px] font-medium text-ink">
-                        {r.routeSummary}
-                      </td>
-                      <td className="px-3 py-3 font-archivo text-[12.5px] font-medium text-ink-muted">
-                        {r.cargo.weightTonnes} t · {r.cargo.volumeM3} m³
-                      </td>
-                      <td className="px-3 py-3 font-mono text-[13px] font-bold text-ink tabular-nums">
-                        {r.formattedEstimate || 'Estimate unavailable'}
-                      </td>
-                      <td className="px-3 py-3 text-right">
-                        <span
-                          className={`inline-flex items-center rounded-chip border px-2.5 py-0.5 font-mono text-[10.5px] font-semibold tracking-[0.05em] uppercase ${
-                            r.status === 'NEW'
-                              ? 'border-sage/30 bg-chip-success-bg text-chip-success-text'
-                              : 'border-line bg-surface-subtle text-ink'
-                          }`}
-                        >
-                          {r.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                      {r.displayRef || r.id}
+                    </Link>
+                    <span className="rounded-chip border border-line bg-surface-subtle px-2 py-1 text-sm">
+                      {status(r.status)}
+                    </span>
+                  </div>
+                  <p className="text-sm [overflow-wrap:anywhere]">
+                    {r.routeSummary}
+                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-muted">
+                    <p>
+                      {number(r.cargo.weightTonnes)} t ·{' '}
+                      {number(r.cargo.volumeM3)} m³
+                    </p>
+                    <p className="font-semibold text-ink">
+                      {r.formattedEstimate || t('estimateUnavailable')}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
           )}
-        </div>
-
-        {/* Right: Alerts Column (PRD 1.14 & PRD 1.15) */}
-        <div className="flex flex-col gap-3.5">
-          {/* Overdue Ack Alerts (PRD 1.15) */}
-          {overdueAssignments.map((a) => (
+        </section>
+        <section
+          aria-labelledby="attention-title"
+          className={`${surface} space-y-4`}
+        >
+          <h2 id="attention-title" className="text-lg font-bold">
+            {t('alerts')}
+          </h2>
+          {overdue.slice(0, 3).map((a) => (
             <div
               key={a.id}
               data-testid="alert-ack-overdue"
-              className="rounded-card border border-red-interlock/30 bg-alert-red/60 p-4 shadow-sm"
+              className="space-y-2 rounded-btn border border-amber-delay/40 bg-alert-amber p-4 text-sm"
             >
-              <div className="flex items-center gap-1.5 font-mono text-[10.5px] font-bold tracking-[0.08em] text-red-interlock uppercase">
-                <span>▲</span> Ack Overdue
-              </div>
-              <div className="mt-1.5 mb-1 font-mono text-[13px] font-bold text-ink">
-                {a.transportRequestRef
-                  ? a.transportRequestRef.replace('TR-2026-', 'TR-')
-                  : a.id}{' '}
-                · {a.vehicleRegistration}
-              </div>
-              <div className="mb-3.5 font-archivo text-[12.5px] leading-[1.45] font-medium text-ink">
-                Driver {a.driverName || 'assigned'} has not acknowledged within
-                1 hour.
-              </div>
+              <p className="flex items-center gap-2 font-semibold">
+                <AlertTriangle size={16} aria-hidden="true" />
+                {t('ackOverdue')}
+              </p>
+              <p className="font-semibold break-words">
+                {a.vehicleRegistration} ·{' '}
+                {a.transportRequestRef || a.publicRef || a.id}
+              </p>
+              <p>
+                {t('driverAck', { name: a.driverName || t('assignedDriver') })}
+              </p>
               <Link
-                to={`/assignments/${a.id}`}
-                className="inline-flex h-9 items-center justify-center rounded-btn bg-rust px-4 font-archivo text-[12.5px] font-bold text-white no-underline shadow-sm transition-colors hover:bg-primary-hover"
+                to={`/assignments/${encodeURIComponent(a.id)}`}
+                className={secondary}
               >
-                Review &amp; Reassign
+                {t('reassign')}
               </Link>
             </div>
           ))}
-
-          {/* Document Verification Attention (PRD 1.14) */}
-          {attentionDocs.length > 0 && (
+          {docs.length > 0 && (
             <div
               data-testid="alert-doc-attention"
-              className="rounded-card border border-amber-delay/30 bg-alert-amber/70 p-4 shadow-sm"
+              className="space-y-2 rounded-btn border border-line bg-surface-subtle p-4 text-sm"
             >
-              <div className="font-mono text-[10.5px] font-bold tracking-[0.08em] text-[#854D0E] uppercase">
-                Document Verification Attention
-              </div>
-              <div className="mt-1.5 mb-1 font-archivo text-[13.5px] font-bold text-ink">
-                {attentionDocs.length} Document(s) Awaiting Review
-              </div>
-              <div className="mb-2 font-archivo text-[12px] leading-[1.4] font-medium text-ink-muted">
-                Uploaded does not mean verified. Pending inspection:
-              </div>
-              <ul className="mb-3 list-disc space-y-1 pl-4 font-archivo text-[12px] text-ink">
-                {attentionDocs.slice(0, 3).map((d) => (
-                  <li key={d.id}>
-                    <span className="font-semibold">{d.fileName}</span> (
-                    {d.verificationStatus})
+              <p className="font-semibold">
+                {t('docs', { count: docs.length, total: number(docs.length) })}
+              </p>
+              <p className="text-ink-muted">{t('docHelp')}</p>
+              <ul className="space-y-2">
+                {docs.slice(0, 3).map((d) => (
+                  <li key={d.id} className="[overflow-wrap:anywhere]">
+                    {d.fileName} · {status(d.verificationStatus)}
                   </li>
                 ))}
               </ul>
-              <Link
-                to={ROUTES.VEHICLES}
-                className="font-archivo text-[12px] font-bold text-rust underline hover:text-primary-hover"
-              >
-                Go to Compliance &rarr;
+              <Link to={ROUTES.VEHICLES} className={secondary}>
+                {t('compliance')}
               </Link>
             </div>
           )}
-
-          {/* Empty alerts state */}
-          {totalAlertsCount === 0 && (
-            <div
-              data-testid="empty-alerts-state"
-              className="rounded-card border border-line bg-white p-5 shadow-sm"
-            >
-              <div className="mb-1 font-mono text-[10.5px] font-bold tracking-[0.08em] text-sage uppercase">
-                ✓ All Systems Normal
-              </div>
-              <div className="font-archivo text-[12.5px] font-medium text-ink-muted">
-                No overdue acknowledgements and all vehicle documents are up to
-                date.
-              </div>
+          {attentionKnown && overdue.length === 0 && docs.length === 0 && (
+            <div data-testid="empty-alerts-state" className="space-y-2 text-sm">
+              <p className="font-semibold">{t('noAlerts')}</p>
+              <p className="text-ink-muted">{t('noAlertsHelp')}</p>
             </div>
           )}
-        </div>
+          {!attentionKnown && (
+            <p className="text-sm text-ink-muted">{t('attentionUnknown')}</p>
+          )}
+        </section>
       </div>
-
-      {/* Fleet availability */}
-      <div>
-        <div className="rounded-card border border-line bg-white p-5 shadow-sm">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="m-0 font-archivo text-[15px] font-bold text-ink">
-              Fleet Availability
-            </h2>
-            <Link
-              to={ROUTES.VEHICLES}
-              className="font-archivo text-[12px] font-semibold text-rust no-underline hover:underline"
-            >
-              View fleet &rarr;
-            </Link>
-          </div>
-
-          {fleetAvailability.vehicles.length === 0 ? (
-            <div data-testid="empty-fleet-state" className="py-2">
-              <EmptyState
-                title="No vehicles in workspace"
-                description="Register vehicles and assign drivers to begin accepting transport requests."
-                badgeText="0 Vehicles"
+      <section
+        aria-labelledby="active-trips-title"
+        className={`${surface} space-y-4`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="active-trips-title" className="text-lg font-bold">
+            {t('tripWatch')}
+          </h2>
+          <Link to={ROUTES.ASSIGNMENTS} className={secondary}>
+            {t('viewAssignments')}
+          </Link>
+        </div>
+        <p className="text-sm leading-relaxed text-ink-muted">
+          {t('tripScope')}
+        </p>
+        {!data.assignments ? (
+          <p className="text-sm">{t('tripUnknown')}</p>
+        ) : trips.length === 0 ? (
+          <p
+            data-testid="dashboard-no-active-trips"
+            className="text-sm text-ink-muted"
+          >
+            {t('noTrips')}
+          </p>
+        ) : (
+          <div className="grid gap-3 lg:grid-cols-2">
+            {trips.slice(0, 4).map((a) => (
+              <DashboardTrip
+                key={a.id}
+                assignment={a}
+                actorId={userId}
+                businessId={businessId}
               />
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-              {fleetAvailability.vehicles.slice(0, 6).map((v) => {
-                const isConflict = v.hasConflict;
-                const isAvailable = v.effectiveStatus === 'AVAILABLE';
-                return (
-                  <div
-                    key={v.id}
-                    className="flex items-center justify-between rounded-btn border border-line/70 bg-surface-subtle/50 px-3.5 py-2.5"
-                  >
-                    <span className="font-mono text-[12.5px] font-bold text-ink">
-                      {v.registrationNumber}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 font-archivo text-[12px] font-medium text-ink-muted">
-                      <span
-                        className={`h-2.5 w-2.5 rounded-full ${isAvailable ? 'bg-sage' : isConflict ? 'bg-amber-delay' : 'bg-gray-400'}`}
-                        aria-hidden="true"
-                      />
-                      {isConflict ? 'Active on trip' : v.effectiveStatus}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+            ))}
+          </div>
+        )}
+      </section>
+      <section
+        aria-labelledby="availability-title"
+        className={`${surface} space-y-4`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="availability-title" className="text-lg font-bold">
+            {t('availability')}
+          </h2>
+          <Link to={ROUTES.VEHICLES} className={secondary}>
+            {t('viewFleet')}
+          </Link>
         </div>
-      </div>
+        {fleet && (
+          <p
+            data-testid="dashboard-compliance-count"
+            className="text-sm leading-relaxed text-ink-muted"
+          >
+            {t('complianceCount', {
+              total: number(
+                fleet.vehicles.filter(
+                  (v) => v.verificationStatus !== 'VERIFIED',
+                ).length,
+              ),
+            })}{' '}
+            {t('availabilityNotice')}
+          </p>
+        )}
+        {!fleet ? (
+          <p className="text-sm text-ink-muted">{t('fleetUnknown')}</p>
+        ) : fleet.vehicles.length === 0 ? (
+          <div data-testid="empty-fleet-state" className="space-y-2 text-sm">
+            <p className="font-semibold">{t('noVehicles')}</p>
+            <p className="text-ink-muted">{t('noVehiclesHelp')}</p>
+          </div>
+        ) : (
+          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {fleet.vehicles.slice(0, 6).map((v) => (
+              <li
+                key={v.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-btn border border-line p-3 text-sm"
+              >
+                <Link
+                  to={`/vehicles/${encodeURIComponent(v.id)}`}
+                  className={`${secondary} break-all`}
+                >
+                  {v.registrationNumber}
+                </Link>
+                <span>
+                  {v.hasConflict ? t('onTrip') : status(v.effectiveStatus)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <details data-testid="kpi-subscription" className={surface}>
+        <summary className="min-h-11 cursor-pointer text-sm font-semibold">
+          {t('activeSubscription')}
+        </summary>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm">
+          <div>
+            <p className="font-semibold">{t('plan')}</p>
+            <p className="mt-1 text-ink-muted">
+              {t('validUntil', {
+                date:
+                  subscription?.endsAt &&
+                  Number.isFinite(Date.parse(subscription.endsAt))
+                    ? new Intl.DateTimeFormat(locale, {
+                        dateStyle: 'medium',
+                        timeZone: 'Asia/Kolkata',
+                      }).format(new Date(subscription.endsAt))
+                    : t('dateUnavailable'),
+              })}
+            </p>
+          </div>
+          <Link to={ROUTES.SUBSCRIPTION_BILLING} className={secondary}>
+            {t('billing')}
+          </Link>
+        </div>
+      </details>
     </div>
   );
 };
-
 export default DashboardPage;

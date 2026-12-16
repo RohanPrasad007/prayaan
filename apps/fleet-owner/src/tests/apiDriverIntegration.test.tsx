@@ -116,7 +116,7 @@ describe('Fleet Driver Registration and App Activation API Integration', () => {
       {
         id: 'drv-uuid-002',
         public_ref: 'DRV-002',
-        owner_business_id: 'biz-001',
+        owner_business_id: '550e8400-e29b-41d4-a716-446655440000',
         full_name: 'Bikash Mahapatra',
         phone_e164: '+91 98230 44835',
         email: 'bikash@example.com',
@@ -346,7 +346,7 @@ describe('Fleet Driver Registration and App Activation API Integration', () => {
       {
         id: 'drv-01',
         publicRef: 'DRV-001',
-        ownerBusinessId: 'biz-001',
+        ownerBusinessId: '550e8400-e29b-41d4-a716-446655440000',
         fullName: 'Ramesh Behera',
         phoneE164: '+919823044812',
         email: 'ramesh@driver.in',
@@ -370,7 +370,7 @@ describe('Fleet Driver Registration and App Activation API Integration', () => {
           {
             id: 'drv-new',
             publicRef: 'DRV-NEW',
-            ownerBusinessId: 'biz-001',
+            ownerBusinessId: '550e8400-e29b-41d4-a716-446655440000',
             fullName: 'Kailash Sahu',
             phoneE164: '+919823044899',
             email: 'kailash@transport.in',
@@ -471,7 +471,7 @@ describe('Fleet Driver Registration and App Activation API Integration', () => {
     vi.spyOn(driverService, 'getDriverById').mockResolvedValue({
       id: 'drv-unverified',
       publicRef: 'DRV-999',
-      ownerBusinessId: 'biz-001',
+      ownerBusinessId: '550e8400-e29b-41d4-a716-446655440000',
       fullName: 'Babu Jena',
       phoneE164: '+919823044888',
       email: 'babu.jena@initial.in',
@@ -502,7 +502,7 @@ describe('Fleet Driver Registration and App Activation API Integration', () => {
           {
             id: 'drv-unverified',
             publicRef: 'DRV-999',
-            ownerBusinessId: 'biz-001',
+            ownerBusinessId: '550e8400-e29b-41d4-a716-446655440000',
             fullName: 'Babu Jena',
             phoneE164: '+919823044888',
             email: 'babu.updated@company.in',
@@ -527,7 +527,7 @@ describe('Fleet Driver Registration and App Activation API Integration', () => {
     await waitFor(() => {
       expect(screen.getByText('Babu Jena')).toBeInTheDocument();
       expect(screen.getByTestId('driver-app-status-badge')).toHaveTextContent(
-        'PENDING MOBILE ACTIVATION',
+        'Activation pending',
       );
       expect(screen.getByTestId('driver-email-display')).toHaveTextContent(
         'babu.jena@initial.in',
@@ -584,7 +584,7 @@ describe('Fleet Driver Registration and App Activation API Integration', () => {
     vi.spyOn(driverService, 'getDriverById').mockResolvedValue({
       id: 'drv-active',
       publicRef: 'DRV-100',
-      ownerBusinessId: 'biz-001',
+      ownerBusinessId: '550e8400-e29b-41d4-a716-446655440000',
       fullName: 'Prasant Nayak',
       phoneE164: '+919823044700',
       email: 'prasant@fleet.in',
@@ -606,10 +606,10 @@ describe('Fleet Driver Registration and App Activation API Integration', () => {
     await waitFor(() => {
       expect(screen.getByText('Prasant Nayak')).toBeInTheDocument();
       expect(screen.getByTestId('driver-app-status-badge')).toHaveTextContent(
-        'APP ACTIVATED & LINKED',
+        'Account activated',
       );
       expect(screen.getByTestId('driver-bound-msg')).toHaveTextContent(
-        'Driver has successfully bound their mobile device.',
+        'The account is activated. A current device session and dispatch eligibility are not checked here.',
       );
       // Code generation controls must be hidden
       expect(
@@ -635,7 +635,7 @@ describe('Fleet Driver Registration and App Activation API Integration', () => {
         {
           id: 'drv-fail-code',
           publicRef: 'DRV-FC',
-          ownerBusinessId: 'biz-001',
+          ownerBusinessId: '550e8400-e29b-41d4-a716-446655440000',
           fullName: 'Dipak Rout',
           phoneE164: '+919823044911',
           email: 'dipak@fleet.in',

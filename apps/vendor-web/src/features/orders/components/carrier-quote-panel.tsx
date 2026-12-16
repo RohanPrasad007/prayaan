@@ -21,6 +21,12 @@ import { orderApiService } from '@/services/api/order-api.service';
 import type { OrderPaymentRecord, PaymentMethodType } from '@/types/payment';
 import type { SimulatePaymentParams } from '@/types/service-contracts';
 import { Alert, AlertDescription } from '@vt/ui/components/alert';
+import {
+  useWorkflowError,
+  useWorkflowLocale,
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
 
 type Price = {
   id: string;
@@ -42,11 +48,13 @@ type Price = {
   };
 };
 type Readiness = VendorPaymentReadiness;
-const money = (minor: string | number) =>
-  `₹${(Number(minor) / 100).toLocaleString('en-IN')}`;
+const formatMoney = (minor: string | number, locale: string) =>
+  `₹${(Number(minor) / 100).toLocaleString(locale)}`;
 interface CarrierQuotePanelProps {
   orderId: string;
   buyerBusinessId: string;
+  orderLabel?: string;
+  buyerLabel?: string;
   consignmentIds: string[];
   onPaid: () => Promise<void>;
 }
@@ -69,10 +77,20 @@ export function CarrierQuotePanel(props: CarrierQuotePanelProps) {
 function ScopedCarrierQuotePanel({
   orderId,
   consignmentIds,
+  orderLabel,
+  buyerLabel,
   onPaid,
   userId,
   businessId,
 }: CarrierQuotePanelProps & { userId: string; businessId: string }) {
+  const workflowLocale = useWorkflowLocale();
+  const money = (minor: string | number) => formatMoney(minor, workflowLocale);
+
+  const workflowError = useWorkflowError();
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const client = useQueryClient();
   const lifetime = useRef({ active: true, busy: false });
   useEffect(() => {
@@ -258,23 +276,23 @@ function ScopedCarrierQuotePanel({
   return (
     <section
       className="space-y-4 rounded-lg border border-[#D7E4DC] bg-white p-5"
-      aria-label="Platform freight price"
+      aria-label={vt('m1dcb4bb8678a')}
     >
       <h2 className="font-space text-lg font-bold">
-        {BRAND_CONFIG.name} calculated freight
+        {BRAND_CONFIG.name} {vt('me6d9bb342602')}
       </h2>
-      <p className="text-sm">
-        {BRAND_CONFIG.name} calculates freight from road distance and the larger
-        of your cargo’s weight or space share. Fleet Owners accept the displayed
-        job price; they do not submit a bid.
-      </p>
-      <p className="text-sm">
-        Listing packing supplies planning totals before the advance. Final
-        measured weight, volume and staging remain separate. Changed packing
-        requires a refreshed price and explicit reapproval; accepted prices do
-        not silently change when another order joins. Delivery times are
-        estimates.
-      </p>
+      <p className="text-sm text-[#475D50]">{vt('mde5e2045748c')} </p>
+      <details className="rounded-lg border border-[#D7E4DC] px-3">
+        <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">
+          {vt('medff7fe70ee2')}{' '}
+        </summary>
+        <div className="space-y-2 pb-3 text-sm text-[#475D50]">
+          <p className="text-sm">
+            {BRAND_CONFIG.name} {vt('mdb721c045561')}{' '}
+          </p>
+          <p className="text-sm">{vt('m9a41298ef74e')} </p>
+        </div>
+      </details>
       <div className="flex flex-wrap gap-2">
         {current.some((p) => !p?.accepted_at) && (
           <Button
@@ -289,7 +307,7 @@ function ScopedCarrierQuotePanel({
               })
             }
           >
-            Calculate freight and time
+            {vt('mc2ad6907b6b1')}
           </Button>
         )}
         <Button
@@ -300,56 +318,55 @@ function ScopedCarrierQuotePanel({
             void query.refetch();
           }}
         >
-          Refresh freight
+          {vt('mf98603405731')}
         </Button>
       </div>
       {current.map((p, i) => (
         <div key={consignmentIds[i]} className="space-y-1 border-t pt-3">
-          <p className="text-xs">Consignment {i + 1}</p>
+          <p className="text-xs">
+            {vt('mb7b3ed2060cd')} {i + 1}
+          </p>
           {!p ? (
-            <p>Awaiting confirmed packing and a calculated platform price.</p>
+            <p>{vt('m5e2c7ba06ffa')}</p>
           ) : (
             <>
               <p>
                 <strong>{money(p.amount_minor)}</strong> ·{' '}
-                {p.accepted_at
-                  ? 'Accepted — fixed price'
-                  : 'Awaiting your acceptance'}
+                {p.accepted_at ? vt('m53d5c99822d7') : vt('m4fcb6bfa0990')}
               </p>
               {!p.accepted_at && p.expires_at && (
                 <p className="text-xs">
-                  Price valid until {new Date(p.expires_at).toLocaleString()}.
-                  Recalculate if it expires before acceptance.
+                  {vt('mad5da656d067')}{' '}
+                  {new Date(p.expires_at).toLocaleString(workflowLocale)}
+                  {vt('m3cf3b0de004d')}
                 </p>
               )}
               {p.pricing_snapshot ? (
                 <>
                   <p>
-                    {((p.distance_m ?? 0) / 1000).toFixed(1)} km road distance ·{' '}
+                    {((p.distance_m ?? 0) / 1000).toFixed(1)}{' '}
+                    {vt('m6a4c7241a1df')}{' '}
                     {Math.ceil(p.pricing_snapshot.estimatedSeconds / 60)}{' '}
-                    minutes estimated pickup-to-delivery time
+                    {vt('m8bced748ac9f')}
                   </p>
                   <p>
-                    {p.pricing_snapshot.tier.id} tariff ·{' '}
-                    {(p.pricing_snapshot.shareBp / 100).toFixed(2)}% cargo share
-                    · {money(p.pricing_snapshot.tier.rateMinorPerKm)}/km at full
-                    capacity · minimum{' '}
+                    {p.pricing_snapshot.tier.id} {vt('m03ebaa589c9b')}{' '}
+                    {(p.pricing_snapshot.shareBp / 100).toFixed(2)}
+                    {vt('m5b0889045f80')}{' '}
+                    {money(p.pricing_snapshot.tier.rateMinorPerKm)}
+                    {vt('m1c987975842b')}{' '}
                     {money(p.pricing_snapshot.tier.minimumMinor)}
                   </p>
                   <p className="text-xs">
-                    Demo tariff. Includes{' '}
-                    {p.pricing_snapshot.serviceMinutesPerStop} minutes per stop
-                    and {p.pricing_snapshot.travelBufferBp / 100}% travel
-                    buffer. Tolls and special services excluded. Road estimate
-                    is not truck-certified; Fleet must check access and physical
-                    fit.
+                    {vt('m50c62a792cb0')}{' '}
+                    {p.pricing_snapshot.serviceMinutesPerStop}{' '}
+                    {vt('mdcc6d26d49f5')}{' '}
+                    {p.pricing_snapshot.travelBufferBp / 100}
+                    {vt('m18748748997d')}
                   </p>
                 </>
               ) : (
-                <p>
-                  Previously accepted freight retained for this existing
-                  booking.
-                </p>
+                <p>{vt('m8161b8fb32a7')}</p>
               )}
             </>
           )}
@@ -375,22 +392,22 @@ function ScopedCarrierQuotePanel({
             })
           }
         >
-          Accept calculated freight
+          {vt('m3e2581764997')}
         </Button>
       )}
       {error && (
         <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription>{workflowError(error)}</AlertDescription>
         </Alert>
       )}
-      {notice && <p role="status">{notice}</p>}
+      {notice && <p role="status">{workflowText(notice)}</p>}
       {readiness?.canPayAdvance && (
         <div>
           <p>
-            Demo advance due: {checkoutMoney(readiness.advanceDueMinor)}.{' '}
+            {vt('mb613a15d3e98')} {checkoutMoney(readiness.advanceDueMinor)}.{' '}
             {readiness.requiresCheckoutConsent
-              ? '20% of the full goods-plus-freight total.'
-              : 'This historical order retains its original advance schedule.'}
+              ? vt('m9760d3c45369')
+              : vt('mfd8b6ec1a381')}
           </p>
           {approvalError && (
             <Alert variant="destructive">
@@ -406,8 +423,8 @@ function ScopedCarrierQuotePanel({
             }}
           >
             {readiness.requiresCheckoutConsent
-              ? 'Pay 20% Advance (Demo)'
-              : 'Simulate advance (no real money)'}
+              ? vt('m2f04b52b59af')
+              : vt('m10c01150e1dd')}
           </Button>
         </div>
       )}
@@ -420,17 +437,17 @@ function ScopedCarrierQuotePanel({
             setAdvanceOpen(true);
           }}
         >
-          Check original advance request
+          {vt('mcf3fbd63d208')}
         </Button>
       )}
       <AdvanceReviewDialog
         open={advanceOpen}
         onOpenChange={setAdvanceOpen}
         scope={`${userId}:${businessId}:${orderId}`}
-        contextLabel={`Existing order ${orderId} · Buyer ${businessId}`}
+        contextLabel={`${orderLabel || `Order ID ends ${orderId.slice(-8)}`} · ${buyerLabel || `Buyer ID ends ${businessId.slice(-8)}`}`}
         summary={attempt?.summary ?? readiness}
         busy={busy}
-        error={error}
+        error={workflowError(error)}
         disabled={
           !attempt &&
           !receipt &&

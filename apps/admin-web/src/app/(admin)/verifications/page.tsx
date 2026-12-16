@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Input } from '@vt/ui/components/input';
 import { subjectReviewLink } from '@/lib/review-navigation';
-import { documentLabel, documentStatus } from '@/lib/verification-labels';
+import { useVerificationPresentation } from '@/i18n/use-verification-presentation';
+import { indianLocales } from '@vt/i18n';
 import { useQueueFilters, queueOffset } from '@/lib/queue';
 import { Button } from '@vt/ui/components/button';
 import {
@@ -12,9 +13,10 @@ import {
   NativeSelectOption,
 } from '@vt/ui/components/native-select';
 import { PageHeading, Panel } from '@/components/platform-shell';
-import { platformFetch, shortDate } from '@/lib/platform';
+import { platformFetch, PlatformError } from '@/lib/platform';
 import { isEntityKind, type EntityKind } from '@/lib/entity-verifications';
 import { isDocumentId } from '@/lib/document-reviews';
+import { entityQueueProgress } from '@/lib/entity-queue-progress';
 
 type Row = {
   kind: EntityKind;
@@ -35,6 +37,8 @@ type Row = {
   }[];
 };
 export default function VerificationsPage() {
+  const { t, language, date, number, documentLabel, documentStatus } =
+    useVerificationPresentation();
   const [url, setUrl] = useQueueFilters({
     kind: '',
     status: 'NEEDS_REVIEW',
@@ -117,36 +121,65 @@ export default function VerificationsPage() {
       })
       .catch((error) => {
         if (!controller.signal.aborted)
-          setFailure({ scope, message: error.message || 'Queue unavailable' });
+          setFailure({
+            scope,
+            message:
+              error instanceof PlatformError &&
+              error.code &&
+              /^[A-Z][A-Z0-9_]{1,79}$/.test(error.code)
+                ? error.code
+                : 'QUEUE_UNAVAILABLE',
+          });
       });
     return () => controller.abort();
   }, [filter.kind, filter.offset, filter.status, filter.search, scope]);
   const error = failure?.scope === scope ? failure.message : null;
   const current = result?.scope === scope && !error ? result : null;
   return (
-    <>
+    <div lang={indianLocales[language]}>
       <PageHeading
-        eyebrow="Driver KYC and vehicle compliance"
-        title="Driver and vehicle reviews"
-        description="Newest registered first. Review each document in one workspace, then give a separate final approval. Human review does not establish issuer authenticity."
+        eyebrow={t('eyebrow')}
+        title={t('title')}
+        description={t('help')}
       />
-      <label className="mb-4 block text-sm font-semibold">
-        Review status
-        <NativeSelect
-          aria-label="Review status"
-          value={filter.status}
-          onChange={(e) => setUrl('status', e.target.value)}
-        >
-          {['NEEDS_REVIEW', 'REJECTED', 'ALL'].map((x) => (
-            <option key={x} value={x}>
-              {x.replaceAll('_', ' ')}
-            </option>
-          ))}
-        </NativeSelect>
-      </label>
       <Panel>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2 text-sm font-semibold">
+            <label htmlFor="review-status">{t('status')}</label>
+            <NativeSelect
+              id="review-status"
+              aria-label={t('status')}
+              className="min-h-11"
+              value={filter.status}
+              onChange={(e) => setUrl('status', e.target.value)}
+            >
+              {(['NEEDS_REVIEW', 'REJECTED', 'ALL'] as const).map((x) => (
+                <option key={x} value={x}>
+                  {t(`filters.${x}`)}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+          <div className="space-y-2 text-sm font-semibold">
+            <label htmlFor="entity-kind">{t('type')}</label>
+            <NativeSelect
+              id="entity-kind"
+              className="min-h-11"
+              value={filter.kind}
+              onChange={(e) => setUrl('kind', e.target.value)}
+            >
+              <NativeSelectOption value="">{t('both')}</NativeSelectOption>
+              <NativeSelectOption value="DRIVER">
+                {t('drivers')}
+              </NativeSelectOption>
+              <NativeSelectOption value="VEHICLE">
+                {t('vehicles')}
+              </NativeSelectOption>
+            </NativeSelect>
+          </div>
+        </div>
         <form
-          className="mb-4 flex flex-wrap items-end gap-3"
+          className="mt-4 flex flex-wrap items-end gap-3"
           onSubmit={(e) => {
             e.preventDefault();
             setUrl(
@@ -155,160 +188,224 @@ export default function VerificationsPage() {
             );
           }}
         >
-          <label htmlFor="review-search">
-            Search registration, Driver name or business
-          </label>
-          <Input
-            id="review-search"
-            name="search"
-            key={url.search}
-            defaultValue={url.search}
-            maxLength={100}
-          />
-          <Button type="submit">Search reviews</Button>
+          <div className="min-w-0 flex-1 basis-64 space-y-2">
+            <label htmlFor="review-search" className="text-sm font-semibold">
+              {t('searchLabel')}
+            </label>
+            <Input
+              id="review-search"
+              name="search"
+              className="min-h-11"
+              key={url.search}
+              defaultValue={url.search}
+              maxLength={100}
+            />
+          </div>
+          <Button type="submit" className="bg-forest min-h-11 text-white">
+            {t('search')}
+          </Button>
           {url.search && (
             <Button
               type="button"
               variant="outline"
+              className="min-h-11"
               onClick={() => {
                 setUrl('search', '');
               }}
             >
-              Clear search
+              {t('clear')}
             </Button>
           )}
         </form>
-        <label htmlFor="entity-kind">Review type</label>
-        <NativeSelect
-          id="entity-kind"
-          value={filter.kind}
-          onChange={(e) => setUrl('kind', e.target.value)}
-        >
-          <NativeSelectOption value="">Drivers and vehicles</NativeSelectOption>
-          <NativeSelectOption value="DRIVER">Drivers</NativeSelectOption>
-          <NativeSelectOption value="VEHICLE">Vehicles</NativeSelectOption>
-        </NativeSelect>
         <Button
           variant="outline"
+          disabled={!current && !error}
+          className="mt-4 min-h-11"
           onClick={() => {
             if (filter.offset) setUrl('offset', '0');
             else setRefresh((v) => v + 1);
           }}
         >
-          Refresh queue
+          {t('refresh')}
         </Button>
       </Panel>
       {error && (
-        <p role="alert">{error}. No previous queue results are shown.</p>
+        <p role="alert" className="my-4 rounded-xl bg-red-50 p-4 text-red-700">
+          {t('unavailable')} <span className="font-mono">{error}</span>
+        </p>
       )}
-      {!current && !error && <p role="status">Loading verification queue…</p>}
+      {!current && !error && (
+        <p role="status" className="my-5 rounded-xl border bg-white p-4">
+          {t('loading')}
+        </p>
+      )}
       {current && (
         <>
-          <p role="status">
-            {current.rows.length} reviews on this page · Newest registered
-            first.
+          <p role="status" className="my-5 text-sm text-slate-600">
+            {t('count', {
+              count: current.rows.length,
+              total: number(current.rows.length),
+            })}
           </p>
           {current.rows.length === 0 && (
             <Panel>
-              <h2 className="font-semibold">No matching reviews</h2>
-              <p>
-                Change search or filters, or refresh after a new Driver or
-                vehicle is registered.
-              </p>
+              <h2 className="font-semibold">{t('empty')}</h2>
+              <p>{t('emptyHelp')}</p>
             </Panel>
           )}
-          {current.rows.map((row) => (
-            <Panel key={`${row.kind}:${row.id}`}>
-              <h2 className="text-lg font-semibold break-words">{row.label}</h2>
-              <Button asChild className="my-3">
-                <Link href={subjectReviewLink(row.kind, row.id, returnTo)}>
-                  Open {row.kind === 'DRIVER' ? 'Driver' : 'vehicle'} review
-                </Link>
-              </Button>
-              <p>
-                {row.kind === 'DRIVER' ? 'Driver' : 'Vehicle'} ·{' '}
-                {row.public_ref} · {row.business_name} ·{' '}
-                {['APPROVED', 'VERIFIED'].includes(row.status)
-                  ? 'Approved'
-                  : row.status === 'REJECTED'
-                    ? 'Rejected'
-                    : row.reviewed_documents === row.required_documents &&
-                        typeof row.required_documents === 'number'
-                      ? 'Ready for final approval'
-                      : 'Documents need review'}
-              </p>
-              <p className="mt-2 text-sm">
-                {typeof row.reviewed_documents === 'number' &&
-                typeof row.required_documents === 'number'
-                  ? `${row.reviewed_documents} of ${row.required_documents} required documents reviewed. ${row.reviewed_documents === row.required_documents ? (['APPROVED', 'VERIFIED'].includes(row.status) ? 'Approval recorded.' : 'Open the workspace for final eligibility and approval.') : 'Review the remaining documents.'}`
-                  : 'Open the workspace to check document progress.'}{' '}
-                Registered {shortDate(row.created_at)}.
-              </p>
-              <ul
-                className="mt-3 flex flex-wrap gap-3"
-                aria-label={`Documents for ${row.label}`}
-              >
-                {(row.kind === 'DRIVER'
-                  ? ['AADHAAR_FRONT', 'DRIVING_LICENSE']
-                  : [
-                      'REGISTRATION_CERTIFICATE',
-                      'FITNESS_CERTIFICATE',
-                      'INSURANCE_POLICY',
-                      'POLLUTION_UNDER_CONTROL',
-                    ]
-                ).map((type) => {
-                  const doc = row.documents?.find(
-                    (d) => d.documentType === type,
-                  );
-                  return (
-                    <li key={type}>
-                      {doc?.id ? (
-                        <Link
-                          className="underline"
-                          href={subjectReviewLink(
-                            row.kind,
-                            row.id,
-                            returnTo,
-                            doc.id,
-                          )}
-                        >
-                          {documentLabel(type)} · {documentStatus(doc)}
-                        </Link>
-                      ) : (
-                        <span>
-                          {documentLabel(type)} ·{' '}
-                          {row.documents
-                            ? 'Missing upload'
-                            : 'Open workspace to check upload'}
-                        </span>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </Panel>
-          ))}
+          <div className="space-y-3">
+            {current.rows.map((row) => {
+              const progress = entityQueueProgress(row);
+              const approved = ['APPROVED', 'VERIFIED'].includes(row.status);
+              const pending = [
+                'PENDING',
+                'SUBMITTED',
+                'MANUAL_REVIEW',
+              ].includes(row.status);
+              return (
+                <Panel key={`${row.kind}:${row.id}`}>
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 flex-1">
+                      <h2 className="text-lg font-semibold break-words">
+                        {row.label}
+                      </h2>
+                      <p className="mt-1 text-sm break-words text-slate-600">
+                        {row.business_name}
+                      </p>
+                    </div>
+                    <span
+                      className={`self-start rounded-lg px-3 py-2 text-sm font-semibold ${approved ? 'text-forest bg-emerald-50' : row.status === 'REJECTED' ? 'bg-red-50 text-red-800' : 'bg-slate-100 text-slate-800'}`}
+                    >
+                      {approved
+                        ? t('approved')
+                        : row.status === 'REJECTED'
+                          ? t('rejected')
+                          : pending
+                            ? progress.ready
+                              ? t('ready')
+                              : t('needs')
+                            : t('unknownState', { code: row.status })}
+                    </span>
+                  </div>
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0 space-y-1 text-sm text-slate-600">
+                      <p>
+                        {t(row.kind === 'DRIVER' ? 'driver' : 'vehicle')} ·{' '}
+                        {row.public_ref}
+                      </p>
+                      <p>{t('registered', { time: date(row.created_at) })}</p>
+                    </div>
+                    <Button asChild className="min-h-11 shrink-0">
+                      <Link
+                        href={subjectReviewLink(row.kind, row.id, returnTo)}
+                      >
+                        {t(
+                          row.kind === 'DRIVER' ? 'openDriver' : 'openVehicle',
+                        )}
+                      </Link>
+                    </Button>
+                  </div>
+                  <p className="mt-2 text-sm">
+                    {progress.known ? (
+                      <>
+                        {t('progress', {
+                          reviewed: number(row.reviewed_documents!),
+                          required: number(row.required_documents!),
+                        })}{' '}
+                        {t(
+                          progress.ready
+                            ? approved
+                              ? 'approvedHelp'
+                              : 'readyHelp'
+                            : progress.inconsistent
+                              ? 'inconsistentProgress'
+                              : 'remaining',
+                        )}
+                      </>
+                    ) : (
+                      t('checkProgress')
+                    )}
+                  </p>
+                  <details className="mt-3 border-t border-slate-100 pt-3">
+                    <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">
+                      {t('inspectDocuments')}
+                    </summary>
+                    <ul
+                      className="mt-2 grid gap-2 text-sm sm:grid-cols-2"
+                      aria-label={t('documentsFor', { name: row.label })}
+                    >
+                      {(row.kind === 'DRIVER'
+                        ? ['AADHAAR_FRONT', 'DRIVING_LICENSE']
+                        : [
+                            'REGISTRATION_CERTIFICATE',
+                            'FITNESS_CERTIFICATE',
+                            'INSURANCE_POLICY',
+                            'POLLUTION_UNDER_CONTROL',
+                          ]
+                      ).map((type) => {
+                        const doc = row.documents?.find(
+                          (d) => d.documentType === type,
+                        );
+                        return (
+                          <li key={type}>
+                            {doc?.id ? (
+                              <Link
+                                className="inline-flex min-h-11 items-center rounded-lg py-2 underline underline-offset-4"
+                                href={subjectReviewLink(
+                                  row.kind,
+                                  row.id,
+                                  returnTo,
+                                  doc.id,
+                                )}
+                              >
+                                {documentLabel(type)} · {documentStatus(doc)}
+                              </Link>
+                            ) : (
+                              <span>
+                                {documentLabel(type)} ·{' '}
+                                {row.documents
+                                  ? t('missing')
+                                  : t('checkUpload')}
+                              </span>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </details>
+                </Panel>
+              );
+            })}
+          </div>
 
-          <div className="mt-4 flex gap-3">
+          <nav
+            aria-label={t('queuePages')}
+            className="mt-5 flex flex-wrap items-center gap-3"
+          >
             <Button
               disabled={filter.offset === 0}
+              className="min-h-11"
               onClick={() =>
                 setFilter((v) => ({ ...v, offset: Math.max(0, v.offset - 25) }))
               }
             >
-              Previous page
+              {t('previous')}
             </Button>
             <Button
               disabled={current.next === null}
+              className="min-h-11"
               onClick={() =>
                 setFilter((v) => ({ ...v, offset: current.next! }))
               }
             >
-              Next page
+              {t('next')}
             </Button>
-          </div>
+            <p className="text-sm text-slate-600">
+              {t('page', { page: number(Math.floor(filter.offset / 25) + 1) })}
+            </p>
+          </nav>
         </>
       )}
-    </>
+    </div>
   );
 }

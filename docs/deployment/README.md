@@ -1,20 +1,22 @@
 # Deployment and release
 
-VT has one connected release target for now. Its database is Supabase
-`vt-staging` (`aqziacloliklfqxvtzjj`) in the `tester` organization of
-`akshaytester5280@gmail.com`. The Vercel projects are in
-`akuma-lakshays-projects`. The `staging` Git branch and Vercel Preview scope
-are deployment mechanics for that target, not a separate production stack.
-See [ADR 0007](../decisions/0007-one-vt-release-target.md) and the
-[current status](../status.md).
+[Public workspace links](prayaan-links.md) cover Vendor, Fleet, Android Driver and Admin.
+The [judge test accounts](../testing/judge-demo.md) share the staging database.
+All seven judge accounts have hosted access until 23 December 2026 at 05:39 UTC. The temporary Admin can access shared staging records without an email code. The owner approved publishing all seven synthetic emails on the public hub for this window. Verify access is denied at expiry and remove the public list after judging.
 
-| Unit          | Provider project                  | Source root        | Build entry point                          | Access state                                                                                                                                                         |
-| ------------- | --------------------------------- | ------------------ | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| API           | `vt-api`                          | `apps/api`         | Root `npm ci`, then `npm run build:api`    | Public transport; Better Auth and route authorization protect business data                                                                                          |
-| Fleet web     | `vt-fleet-owner`                  | `apps/fleet-owner` | Root `npm ci`, then `npm run build:fleet`  | Vercel-protected preview                                                                                                                                             |
-| Vendor web    | `vt-vendor-web`                   | `apps/vendor-web`  | Root `npm ci`, then `npm run build:vendor` | Vercel-protected preview                                                                                                                                             |
-| Admin web     | `vt-admin-web`                    | `apps/admin-web`   | `npm ci`, then app `npm run build`         | Production deployment READY on 7 December at `a3b9892`; public shell and anonymous/outsider denial verified. Staff sign-in and workflows await verified VT accounts. |
-| Native driver | Expo EAS `@lakshay5280/vt-driver` | `apps/driver`      | EAS Android build from a recorded revision | Internal test builds; current revision needs a repeat device run                                                                                                     |
+VT uses Supabase `vt-staging` (`aqziacloliklfqxvtzjj`) in the `tester` organization
+of `akshaytester5280@gmail.com`. The Vercel team is `lakshay-goyal1` (BEFALL).
+Production follows main. See the [deployment record](../operations/fresh-hosting-2026-12-16.md)
+for origins, install commands and the server proxy configuration.
+
+| Unit   | Project                      | Root                | Access                             |
+| ------ | ---------------------------- | ------------------- | ---------------------------------- |
+| API    | vt-api                       | apps/api            | Authenticated business routes      |
+| Fleet  | vt-fleet-owner               | apps/fleet-owner    | Public login                       |
+| Vendor | vt-vendor-web                | apps/vendor-web     | Public login                       |
+| Admin  | vt-admin-web                 | apps/admin-web      | Staff and time-limited judge Admin |
+| Driver | Expo @lakshay52800/vt-driver | apps/driver         | Android internal distribution      |
+| Links  | vt-links                     | sites/prayaan-links | Static workspace directory         |
 
 The paused `vt-driver-web` experiment and unbuilt `vt-driver-web-staging`
 project are not release entry points. The native Android app is the driver
@@ -23,7 +25,7 @@ project setup and preview URLs.
 
 ## Fleet corridor schema and matching application release
 
-Migration `20261210016700_canonical_fleet_corridors.sql` was applied on 11 December under Lakshay’s explicit migration-rollout request. The directed gate-pair indexes replace the old full city-pair unique constraint: an older API’s legacy `ON CONFLICT` upsert is incompatible. Use the matching merged API/Fleet revision for corridor writes. This database rollout does not certify the older hosted application. Vercel deployment and acceptance remain deferred to **13 December 2026**. See [shared rollout record](../operations/migration-rollout-2026-12-11.md).
+Migration `20261210016700_canonical_fleet_corridors.sql` was applied on 11 December under Lakshay’s explicit migration-rollout request. The directed gate-pair indexes replace the old full city-pair unique constraint: an older API’s legacy `ON CONFLICT` upsert is incompatible. Use the matching merged API/Fleet revision for corridor writes. This database rollout does not certify the older hosted application. The 16 December release supersedes the old deployment target. See [shared rollout record](../operations/migration-rollout-2026-12-11.md).
 
 ## Release procedure
 

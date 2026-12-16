@@ -18,17 +18,23 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/features/auth/auth-context';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { vendorQueryKeys } from '@/features/query/keys';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
 
 export function NegotiatedOrderCheckout({
   agreementId,
   businessId,
   open,
   onOpenChange,
+  confirmedDestination,
 }: {
   agreementId: string;
   businessId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  confirmedDestination?: CheckoutDestination;
 }) {
   const { user } = useAuth();
   return (
@@ -38,6 +44,7 @@ export function NegotiatedOrderCheckout({
       businessId={businessId}
       open={open}
       onOpenChange={onOpenChange}
+      confirmedDestination={confirmedDestination}
     />
   );
 }
@@ -46,12 +53,18 @@ function ScopedCheckout({
   businessId,
   open,
   onOpenChange,
+  confirmedDestination,
 }: {
   agreementId: string;
   businessId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  confirmedDestination?: CheckoutDestination;
 }) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const router = useRouter(),
     lock = useRef(false);
   const { user } = useAuth();
@@ -64,12 +77,13 @@ function ScopedCheckout({
       active.current = false;
     };
   }, []);
-  const [destination, setDestination] = useState<CheckoutDestination>({
+  const [draftDestination, setDestination] = useState<CheckoutDestination>({
       city: '',
       address: '',
     }),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
+  const destination = confirmedDestination ?? draftDestination;
   const conversion = useMutation({
     mutationKey: [
       ...vendorQueryKeys.orders(user?.id ?? '', businessId),
@@ -137,28 +151,39 @@ function ScopedCheckout({
     >
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Delivery gate for the accepted agreement</DialogTitle>
+          <DialogTitle>{vt('m48904821f697')}</DialogTitle>
         </DialogHeader>
         <p>
-          Commercial terms stay exactly as accepted. Confirm your actual
-          delivery gate so {BRAND_CONFIG.name} can attach road-based freight and
-          open the order. Review and pay the 20% advance there once; no payment
-          is recorded here.
+          {vt('md58e27b2abba')} {BRAND_CONFIG.name} {vt('mbc4fb60c57da')}
         </p>
-        <p>
-          An existing order is reopened as recorded; these new gate/receiver
-          drafts never replace its booked snapshots. Correct an active order’s
-          contact from its authorized contact editor.
-        </p>
-        <DestinationSelector
-          destination={destination}
-          onDestinationChange={setDestination}
-        />
+        {confirmedDestination ? (
+          <section
+            aria-label={vt('m56c0b4dd7c77')}
+            className="space-y-2 rounded-xl border border-[#D7E4DC] bg-[#F0F5F2] p-4 text-sm"
+          >
+            <h3 className="font-semibold">{vt('m050dc62cb429')}</h3>
+            <p>
+              {destination.address} · {destination.city}
+            </p>
+            <p>
+              {destination.deliveryContact?.contactName ?? vt('m9d39fd894d40')}{' '}
+              ·{' '}
+              {destination.deliveryContact?.contactPhone ?? vt('m4c764a2e572b')}
+            </p>
+            <p className="text-xs text-[#526A5B]">{vt('m77ab4fb484c3')} </p>
+          </section>
+        ) : (
+          <DestinationSelector
+            businessId={businessId}
+            destination={destination}
+            onDestinationChange={setDestination}
+          />
+        )}
         {error && <p role="alert">{error}</p>}
         <ActionHelp
           id={helpId}
           reasons={blockers}
-          ready="The gate and receiver are confirmed. Open the exact accepted agreement; its existing order is reused if already created."
+          ready={vt('m56b7836820c4')}
         />
         <Button
           type="button"
@@ -191,9 +216,7 @@ function ScopedCheckout({
             }
           }}
         >
-          {busy
-            ? 'Opening priced order…'
-            : 'Open order with freight calculated'}
+          {busy ? vt('mad651812c400') : vt('m464dc97cc06a')}
         </Button>
       </DialogContent>
     </Dialog>

@@ -29,7 +29,7 @@ it('searches full category/path/product lists without truncating the last match 
       activeFilterCount={3}
     />,
   );
-  const category = screen.getByRole('group', { name: 'B2B Main Category' });
+  const category = screen.getByRole('group', { name: 'Category' });
   expect(within(category).getAllByRole('button')).toHaveLength(37);
   fireEvent.change(screen.getByLabelText('Search categories'), {
     target: { value: 'agricultural' },

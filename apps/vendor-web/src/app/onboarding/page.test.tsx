@@ -44,20 +44,18 @@ it('submits the connected fields without requiring unsupported mock-only details
   expect(
     screen.queryByPlaceholderText('e.g. 08AAAAA0000A1Z5'),
   ).not.toBeInTheDocument();
-  fireEvent.change(screen.getByPlaceholderText('e.g. Shivendra Singh'), {
+  fireEvent.change(screen.getByLabelText(/Your name/), {
     target: { value: 'Asha Patel' },
   });
-  fireEvent.change(
-    screen.getByPlaceholderText('e.g. Kushwah Agri Traders & Mandi Suppliers'),
-    {
-      target: { value: 'Asha Traders' },
-    },
+  fireEvent.change(screen.getByLabelText(/Business name/), {
+    target: { value: 'Asha Traders' },
+  });
+  fireEvent.change(screen.getByLabelText(/Business contact number/), {
+    target: { value: '9876543210' },
+  });
+  fireEvent.click(
+    screen.getByRole('button', { name: /Continue to locations/ }),
   );
-  fireEvent.change(
-    screen.getByLabelText('Operational pickup / delivery phone (required)'),
-    { target: { value: '9876543210' } },
-  );
-  fireEvent.click(screen.getByRole('button', { name: /Complete Setup/ }));
 
   await waitFor(() =>
     expect(mocks.completeOnboarding).toHaveBeenCalledWith({
@@ -73,25 +71,26 @@ it('submits the connected fields without requiring unsupported mock-only details
 
 it('collects an alternate operational phone without replacing the login identity and preserves malformed input', async () => {
   render(<OnboardingPage />);
-  fireEvent.change(screen.getByPlaceholderText('e.g. Shivendra Singh'), {
+  fireEvent.change(screen.getByLabelText(/Your name/), {
     target: { value: 'Asha Patel' },
   });
-  fireEvent.change(
-    screen.getByPlaceholderText('e.g. Kushwah Agri Traders & Mandi Suppliers'),
-    { target: { value: 'Asha Traders' } },
-  );
-  const phone = screen.getByLabelText(
-    'Operational pickup / delivery phone (required)',
-  );
+  fireEvent.change(screen.getByLabelText(/Business name/), {
+    target: { value: 'Asha Traders' },
+  });
+  const phone = screen.getByLabelText(/Business contact number/);
   fireEvent.change(phone, { target: { value: 'bad-phone' } });
-  fireEvent.click(screen.getByRole('button', { name: /Complete Setup/ }));
+  fireEvent.click(
+    screen.getByRole('button', { name: /Continue to locations/ }),
+  );
   expect(
     await screen.findByText(/Enter a valid 10-digit Indian mobile/),
   ).toBeInTheDocument();
   expect(phone).toHaveValue('bad-phone');
   expect(mocks.completeOnboarding).not.toHaveBeenCalled();
   fireEvent.change(phone, { target: { value: '+91 98765 43210' } });
-  fireEvent.click(screen.getByRole('button', { name: /Complete Setup/ }));
+  fireEvent.click(
+    screen.getByRole('button', { name: /Continue to locations/ }),
+  );
   await waitFor(() =>
     expect(mocks.completeOnboarding).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -104,18 +103,15 @@ it('collects an alternate operational phone without replacing the login identity
 
 it('requires an Indian mobile, retains the draft and coalesces rapid setup submissions', async () => {
   render(<OnboardingPage />);
-  fireEvent.change(screen.getByPlaceholderText('e.g. Shivendra Singh'), {
+  fireEvent.change(screen.getByLabelText(/Your name/), {
     target: { value: 'Asha Patel' },
   });
-  fireEvent.change(
-    screen.getByPlaceholderText('e.g. Kushwah Agri Traders & Mandi Suppliers'),
-    { target: { value: 'Asha Traders' } },
-  );
-  const button = screen.getByRole('button', { name: /Complete Setup/ });
+  fireEvent.change(screen.getByLabelText(/Business name/), {
+    target: { value: 'Asha Traders' },
+  });
+  const button = screen.getByRole('button', { name: /Continue to locations/ });
   const form = button.closest('form')!;
-  const phone = screen.getByLabelText(
-    'Operational pickup / delivery phone (required)',
-  );
+  const phone = screen.getByLabelText(/Business contact number/);
   expect(phone).toBeRequired();
   for (const value of ['', '+44 20 7946 0958', '1234567890']) {
     fireEvent.change(phone, { target: { value } });
@@ -142,9 +138,7 @@ it('requires an Indian mobile, retains the draft and coalesces rapid setup submi
     await screen.findByText('Delivery default readback unavailable'),
   ).toBeInTheDocument();
   expect(phone).toHaveValue('98765 43210');
-  expect(screen.getByPlaceholderText('e.g. Shivendra Singh')).toHaveValue(
-    'Asha Patel',
-  );
+  expect(screen.getByLabelText(/Your name/)).toHaveValue('Asha Patel');
   fireEvent.submit(form);
   await waitFor(() =>
     expect(mocks.completeOnboarding).toHaveBeenCalledTimes(2),

@@ -46,6 +46,7 @@ it('does not calculate a local rate-card estimate for a connected request', asyn
   );
   const request = mapTransportRequestFromDb({
     id,
+    owner_business_id: null,
     consignment_id: id,
     created_at: '2026-12-04T08:00:00Z',
     status: 'OPEN',
@@ -69,7 +70,9 @@ it('does not calculate a local rate-card estimate for a connected request', asyn
   expect(
     screen.getByRole('heading', { name: 'Freight unavailable' }),
   ).toBeInTheDocument();
-  expect(screen.getByText('No handling notes provided.')).toBeInTheDocument();
+  expect(
+    screen.getByText('Handling & Operational Notes').parentElement,
+  ).toHaveTextContent('Not confirmed');
   expect(calculate).not.toHaveBeenCalled();
 });
 
@@ -80,6 +83,7 @@ it('keeps confirmed detail visible when refresh fails and separates business cac
   );
   const request = mapTransportRequestFromDb({
     id,
+    owner_business_id: null,
     consignment_id: id,
     created_at: '2026-12-04T08:00:00Z',
     status: 'OPEN',

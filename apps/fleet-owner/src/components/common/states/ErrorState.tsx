@@ -1,7 +1,9 @@
+'use client';
 import React from 'react';
 import { Button } from '../Button';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { useWorkflowPresentation } from '@/i18n/workflow-messages';
 
 export interface ErrorStateProps {
   title?: string;
@@ -9,6 +11,7 @@ export interface ErrorStateProps {
   retryLabel?: string;
   onRetry?: () => void;
   isRetrying?: boolean;
+  retryingLabel?: string;
   className?: string;
   children?: React.ReactNode;
 }
@@ -19,9 +22,12 @@ export const ErrorState: React.FC<ErrorStateProps> = ({
   retryLabel = 'Retry',
   onRetry,
   isRetrying = false,
+  retryingLabel,
   className,
   children,
 }) => {
+  const workflowText = useWorkflowPresentation();
+
   return (
     <div
       role="alert"
@@ -35,11 +41,11 @@ export const ErrorState: React.FC<ErrorStateProps> = ({
       <div>
         <h2 className="m-0 flex items-start gap-2 font-archivo text-[14px] font-extrabold text-ink">
           <span className="shrink-0 font-mono text-red-interlock">✕</span>
-          <span>{title}</span>
+          <span>{workflowText(title)}</span>
         </h2>
         {description && (
           <p className="m-0 mt-2 font-archivo text-[12px] leading-relaxed font-medium text-ink-muted">
-            {description}
+            {workflowText(description)}
           </p>
         )}
         {children}
@@ -53,8 +59,9 @@ export const ErrorState: React.FC<ErrorStateProps> = ({
             size="sm"
             onClick={onRetry}
             isLoading={isRetrying}
+            loadingLabel={retryingLabel}
           >
-            {retryLabel}
+            {workflowText(retryLabel)}
           </Button>
         </div>
       )}

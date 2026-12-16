@@ -1,5 +1,17 @@
 {
   "managed": {
+    "react-i18next": {
+      "version": "18.0.3",
+      "workspaces": ["packages/i18n"]
+    },
+    "@vt/i18n": {
+      "version": "0.1.0",
+      "workspaces": ["apps/admin-web", "packages/ui", "apps/fleet-owner"]
+    },
+    "i18next": {
+      "version": "27.2.12",
+      "workspaces": ["packages/i18n"]
+    },
     "dotenv": {
       "version": "17.2.3",
       "workspaces": [".", "apps/api"]
@@ -81,7 +93,8 @@
         "apps/driver",
         "apps/fleet-owner",
         "apps/vendor-web",
-        "packages/ui"
+        "packages/ui",
+        "packages/i18n"
       ]
     },
     "@types/react-dom": {
@@ -100,7 +113,8 @@
         "apps/api",
         "apps/driver",
         "apps/fleet-owner",
-        "apps/vendor-web"
+        "apps/vendor-web",
+        "packages/i18n"
       ]
     },
     "@tanstack/react-query": {
@@ -137,7 +151,8 @@
         "apps/admin-web",
         "apps/fleet-owner",
         "apps/vendor-web",
-        "packages/ui"
+        "packages/ui",
+        "packages/i18n"
       ]
     },
     "lucide-react": {
@@ -175,7 +190,7 @@
     },
     "tsx": {
       "version": "4.20.6",
-      "workspaces": [".", "apps/api"]
+      "workspaces": [".", "apps/api", "packages/i18n"]
     },
     "jsdom": {
       "version": "31.0.1",

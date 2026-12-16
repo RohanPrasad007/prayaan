@@ -1,0 +1,170 @@
+[
+  {
+    "file": "apps/admin-web/src/components/document-review-form.tsx",
+    "kind": "metadata",
+    "text": "MANUALLY_REVIEWED",
+    "count": 1,
+    "reason": "Initial raw decision protocol state used in the submitted payload; visible decision labels are translated."
+  },
+  {
+    "file": "apps/admin-web/src/app/(admin)/dashboard/page.tsx",
+    "kind": "notice",
+    "text": "OVERVIEW_UNAVAILABLE",
+    "count": 1,
+    "reason": "Bounded diagnostic identity; localized overview recovery renders separately."
+  },
+  {
+    "file": "apps/admin-web/src/app/(admin)/document-reviews/page.tsx",
+    "kind": "metadata",
+    "text": "QUEUE_UNAVAILABLE",
+    "count": 1,
+    "reason": "Queue diagnostic code; user recovery is translated."
+  },
+  {
+    "file": "apps/admin-web/src/app/(admin)/verifications/page.tsx",
+    "kind": "metadata",
+    "text": "QUEUE_UNAVAILABLE",
+    "count": 1,
+    "reason": "Queue diagnostic code; user recovery is translated."
+  },
+  {
+    "file": "apps/admin-web/src/app/(admin)/staff/page.tsx",
+    "kind": "notice",
+    "text": "saved",
+    "count": 1,
+    "reason": "Typed success-state identity selects localized saved notice; not rendered verbatim."
+  },
+  {
+    "file": "apps/admin-web/src/app/(admin)/staff/page.tsx",
+    "kind": "notice",
+    "text": "revoked",
+    "count": 1,
+    "reason": "Typed success-state identity selects localized revoked notice; not rendered verbatim."
+  },
+  {
+    "file": "apps/admin-web/src/app/(admin)/verifications/[kind]/[id]/page.tsx",
+    "kind": "notice",
+    "text": "unavailable",
+    "count": 1,
+    "reason": "Typed error identity selects localized subject recovery."
+  },
+  {
+    "file": "apps/admin-web/src/app/(admin)/verifications/[kind]/[id]/page.tsx",
+    "kind": "notice",
+    "text": "failed",
+    "count": 1,
+    "reason": "Typed error identity selects localized final-write recovery."
+  },
+  {
+    "file": "apps/admin-web/src/components/document-review-form.tsx",
+    "kind": "notice",
+    "text": "unavailable",
+    "count": 1,
+    "reason": "Typed error identity selects localized document recovery."
+  },
+  {
+    "file": "apps/admin-web/src/components/document-review-form.tsx",
+    "kind": "notice",
+    "text": "failed",
+    "count": 1,
+    "reason": "Typed error identity selects localized document-write recovery."
+  },
+  {
+    "file": "apps/admin-web/src/app/login/page.tsx",
+    "kind": "notice",
+    "text": "SIGN_IN_FAILED",
+    "count": 1,
+    "reason": "Bounded sign-in diagnostic; localized guidance is rendered by stable identity."
+  },
+  {
+    "file": "apps/admin-web/src/app/login/page.tsx",
+    "kind": "return",
+    "text": "vt:admin:pending-email",
+    "count": 1,
+    "reason": "Browser storage-event key comparison; source scanner sees a callback return, not display text."
+  },
+  {
+    "file": "apps/admin-web/src/config/brand.ts",
+    "kind": "return",
+    "text": "VT",
+    "count": 1,
+    "reason": "Canonical brand fallback is an original proper name, not translatable copy."
+  },
+  {
+    "file": "apps/admin-web/src/lib/review-navigation.ts",
+    "kind": "return",
+    "text": "/verifications/{expression}/{expression}?{expression}",
+    "count": 1,
+    "reason": "Encoded navigation URL; not a user-facing sentence."
+  },
+  {
+    "file": "apps/admin-web/src/lib/queue.ts",
+    "kind": "metadata",
+    "text": "Queue unavailable",
+    "count": 1,
+    "reason": "Legacy hook diagnostic message retained for compatibility; consumers display translated recovery plus bounded code."
+  },
+  {
+    "file": "apps/admin-web/src/lib/record.ts",
+    "kind": "metadata",
+    "text": "Record unavailable",
+    "count": 1,
+    "reason": "Legacy hook diagnostic message retained for compatibility; consumers display translated recovery plus bounded code."
+  },
+  {
+    "file": "apps/admin-web/src/app/layout.tsx",
+    "kind": "metadata",
+    "text": "{expression} Operations",
+    "count": 1,
+    "reason": "Server metadata English fallback; client selected-locale presentation updates after hydration/navigation, including streamed tags."
+  },
+  {
+    "file": "apps/admin-web/src/app/layout.tsx",
+    "kind": "metadata",
+    "text": "Internal {expression} operations dashboard",
+    "count": 1,
+    "reason": "Server metadata English fallback; client selected-locale presentation updates after hydration/navigation, including streamed tags."
+  },
+  {
+    "file": "apps/admin-web/src/app/api/[...path]/route.ts",
+    "kind": "metadata",
+    "text": "Invalid API path",
+    "count": 1,
+    "reason": "Proxy protocol diagnostic response; clients map errors to localized recovery, not arbitrary server English."
+  },
+  {
+    "file": "apps/admin-web/src/app/api/[...path]/route.ts",
+    "kind": "metadata",
+    "text": "This email is not approved for {expression} Operations",
+    "count": 1,
+    "reason": "Roster denial protocol message accompanied by ADMIN_EMAIL_NOT_APPROVED; sign-in renders localized code-mapped guidance."
+  },
+  {
+    "file": "apps/admin-web/src/app/api/[...path]/route.ts",
+    "kind": "metadata",
+    "text": "API origin is not configured",
+    "count": 1,
+    "reason": "Proxy configuration diagnostic, localized client recovery remains separate."
+  },
+  {
+    "file": "apps/admin-web/src/app/api/[...path]/route.ts",
+    "kind": "metadata",
+    "text": "Invalid API origin",
+    "count": 1,
+    "reason": "Proxy configuration diagnostic, localized client recovery remains separate."
+  },
+  {
+    "file": "apps/admin-web/src/app/api/[...path]/route.ts",
+    "kind": "metadata",
+    "text": "API temporarily unavailable",
+    "count": 1,
+    "reason": "Proxy upstream diagnostic, localized client recovery remains separate."
+  },
+  {
+    "file": "apps/admin-web/src/lib/review-navigation.ts",
+    "kind": "return",
+    "text": "/review-desk/{expression}",
+    "count": 1,
+    "reason": "Same-kind local return route, never display copy. Back-to-queue labels are localized and filters are allowlisted."
+  }
+]

@@ -1,0 +1,15 @@
+{
+  "framework": null,
+  "installCommand": "node --version",
+  "buildCommand": "node build.mjs",
+  "outputDirectory": "dist",
+  "redirects": [
+    {
+      "source": "/",
+      "has": [{ "type": "host", "value": "prayaan-driver.vercel.app" }],
+      "destination": "/driver.html",
+      "permanent": false
+    }
+  ],
+  "git": { "deploymentEnabled": { "*": false, "main": true } }
+}

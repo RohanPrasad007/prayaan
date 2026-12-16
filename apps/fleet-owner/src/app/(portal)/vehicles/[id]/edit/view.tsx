@@ -1,6 +1,12 @@
+'use client';
 import { CompleteVehicleLength } from '@/features/vehicles/CompleteVehicleLength';
 import { useAuth } from '@/context/AuthContext';
 import { apiOwnerRepository } from '@/api/repositories/apiOwner.repository';
+import { useVehicleMessages } from '@/i18n/vehicles';
+import {
+  VehicleFormSection,
+  PayloadConversion,
+} from '@/features/vehicles/VehicleFormSection';
 import { VehicleReferenceFields } from '@/features/vehicles/VehicleReferenceFields';
 import React, { useState, useEffect, useRef } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
@@ -14,7 +20,11 @@ import { Button } from '@/components/common/Button';
 import { EmptyState } from '@/components/common/states';
 import { useLocalOperation } from '@/hooks/useLocalOperation';
 import { ROUTES } from '@/routes/paths';
-import { Field, FieldError, FieldLabel } from '@vt/ui/components/field';
+import { Field, FieldError, FieldLabel } from '@/i18n/field';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
 
 const positiveNumber = (label: string) =>
   z
@@ -22,11 +32,14 @@ const positiveNumber = (label: string) =>
     .trim()
     .min(1, `${label} is required.`)
     .refine(
-      (value) => Number.isFinite(Number(value)) && Number(value) > 0,
+      (value) =>
+        /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(value) &&
+        Number.isFinite(Number(value) * 1000) &&
+        Number(value) > 0,
       `${label} must be greater than 0.`,
     );
 const editVehicleSchema = z.object({
-  categoryName: z.string().min(1, 'Capacity class is required.'),
+  categoryName: z.string(),
   bodyType: z.string().trim().min(1, 'Body type is required.'),
   makeModel: z.string(),
   vehicleModelId: z.string().nullable().optional(),
@@ -49,16 +62,13 @@ const editVehicleSchema = z.object({
 });
 type EditVehicleValues = z.infer<typeof editVehicleSchema>;
 export const EditVehiclePage: React.FC = () => {
+  const vt = useWorkflowMessages();
+
   const { id } = useParams<{ id: string }>();
   const { session } = useAuth();
   const userId = session?.user?.userId ?? session?.userId ?? '';
   const businessId = apiOwnerRepository.getActiveBusinessId() || '';
-  if (!userId || !businessId)
-    return (
-      <p role="alert">
-        Sign in to your fleet workspace before editing a vehicle.
-      </p>
-    );
+  if (!userId || !businessId) return <p role="alert">{vt('m11ea24f0b111')}</p>;
   return (
     <VehicleEditForm
       key={`${userId}:${businessId}:${id}`}
@@ -74,8 +84,15 @@ function VehicleEditForm({
   id?: string;
   businessId: string;
 }) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
+  const { t } = useVehicleMessages();
   const navigate = useNavigate();
 
+  const [completionBusy, setCompletionBusy] = useState(false);
+  const [completionSaved, setCompletionSaved] = useState(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [vehicle, setVehicle] = useState<Vehicle | null>(null);
   const inFlight = useRef(false);
@@ -104,7 +121,7 @@ function VehicleEditForm({
     resolver: zodResolver(editVehicleSchema),
     defaultValues: {
       categoryName: '',
-      bodyType: 'CLOSED_CONTAINER',
+      bodyType: '',
       makeModel: '',
       vehicleModelId: null,
       bodyTypeCode: null,
@@ -117,6 +134,7 @@ function VehicleEditForm({
   });
 
   const enteredCargoLength = useWatch({ control, name: 'maxCargoLengthM' });
+  const measuredPayload = useWatch({ control, name: 'payloadTonnes' }) ?? '';
   const vehicleModelId = useWatch({ control, name: 'vehicleModelId' });
   const bodyTypeCode = useWatch({ control, name: 'bodyTypeCode' });
   const fuelType = useWatch({ control, name: 'fuelType' });
@@ -263,8 +281,8 @@ function VehicleEditForm({
         data-testid="edit-vehicle-loading"
         className="p-8 text-center font-archivo font-extrabold text-ink"
       >
-        <div className="animate-pulse font-mono text-xs tracking-[0.09em] text-ink-muted uppercase">
-          LOADING VEHICLE DETAILS...
+        <div className="animate-pulse font-archivo text-xs tracking-[0.09em] text-ink-muted">
+          {vt('m0794aa62e2e0')}
         </div>
       </div>
     );
@@ -273,18 +291,18 @@ function VehicleEditForm({
   if (loadError)
     return (
       <div role="alert">
-        {loadError}{' '}
+        {workflowError(loadError)}{' '}
         <button type="button" onClick={() => setRevision((r) => r + 1)}>
-          Retry vehicle
+          {vt('mffa4560ca306')}
         </button>
       </div>
     );
   if (!vehicle) {
     return (
       <EmptyState
-        title="Vehicle Not Found"
-        description={`No fleet vehicle record was found for identifier "${id}".`}
-        actionLabel="← BACK TO FLEET"
+        title={vt('m1b8fc02271ef')}
+        description={vt('meeaf4c7926f8', { v0: id ?? '—' })}
+        actionLabel={vt('m95b09dc3e9f8')}
         onAction={() => navigate(ROUTES.VEHICLES)}
       />
     );
@@ -296,37 +314,49 @@ function VehicleEditForm({
       <div>
         <Link
           to={`/vehicles/${encodeURIComponent(vehicle.registrationNumber || vehicle.id)}`}
-          className="mb-1.5 inline-flex items-center gap-1 font-mono text-[10.5px] font-bold tracking-[0.08em] text-ink-muted uppercase no-underline hover:underline"
+          className="mb-1.5 inline-flex items-center gap-1 font-archivo text-sm font-bold tracking-[0.08em] text-ink-muted no-underline hover:underline"
         >
-          &larr; BACK TO VEHICLE DETAIL
+          {t('reviewVehicle')}
         </Link>
         <h1 className="m-0 font-archivo text-[26px] leading-[1.2] font-bold tracking-tight text-ink">
-          EDIT VEHICLE: {vehicle.registrationNumber}
+          {t('editTitle')} {vehicle.registrationNumber}
         </h1>
         <p className="mt-1 mb-0 font-archivo text-[14px] font-medium text-ink-muted">
-          Update vehicle specifications and availability status.
+          {vt('m47070353905a')}
         </p>
       </div>
 
       {/* ── Operation Feedback Banner ── */}
       <OperationBanner feedback={feedback} onDismiss={clearFeedback} />
 
+      <p className="rounded-lg border border-line bg-sand-canvas p-4 font-medium">
+        {t(editState?.locked ? 'lockedMode' : 'idleMode')}
+      </p>
+      {completionSaved && (
+        <p
+          role="status"
+          className="rounded-lg border border-line bg-sand-canvas p-4"
+        >
+          {t('completionSaved')}
+        </p>
+      )}
       {editState?.locked ? (
         <section className="space-y-4 rounded-card border border-line bg-white p-6">
-          <h2 className="font-bold">
-            Vehicle assigned — specifications locked
-          </h2>
-          <p>
-            General vehicle changes are unavailable during an active assignment.
-          </p>
+          <h2 className="font-bold">{vt('m5a8a5ecc70ad')}</h2>
+          <p>{vt('m1f5516b74884')}</p>
+          <p>{t('lockedHelp')}</p>
           {vehicle.maxCargoLengthM == null && editState.beforeDeparture ? (
             <>
               <label className="block" htmlFor="complete-assigned-length">
-                Usable cargo length (m)
+                {vt('mad1d5fa2660d')}
               </label>
               <input
                 id="complete-assigned-length"
+                disabled={completionBusy}
                 type="number"
+                inputMode="decimal"
+                min="0.01"
+                max="999999.99"
                 step="0.01"
                 {...register('maxCargoLengthM')}
                 className="h-11 rounded-lg border border-line px-3"
@@ -335,6 +365,8 @@ function VehicleEditForm({
                 key={`${businessId}:${vehicle.id}`}
                 vehicleId={vehicle.id}
                 businessId={businessId}
+                onBusyChange={setCompletionBusy}
+                onCompleted={() => setCompletionSaved(true)}
                 length={enteredCargoLength ?? ''}
                 onSaved={() => setRevision((r) => r + 1)}
               />
@@ -342,46 +374,49 @@ function VehicleEditForm({
           ) : (
             <p>
               {vehicle.maxCargoLengthM == null
-                ? 'The trip has started or needs operational review. Contact Fleet to recover/replan before changing specifications.'
-                : `Usable cargo length: ${vehicle.maxCargoLengthM} m. An existing measurement cannot be replaced during assignment.`}
+                ? vt('m13de0beb911c')
+                : vt('mc0b95bcc7b08', { v0: vehicle.maxCargoLengthM })}
             </p>
           )}
           <Button
             type="button"
             variant="secondary"
+            disabled={completionBusy}
             onClick={() => setRevision((r) => r + 1)}
           >
-            Reload assignment status
+            {vt('m637e228a1095')}
           </Button>
         </section>
       ) : (
         /* ── Idle vehicle form ── */
-        <form
-          onSubmit={handleSave}
-          noValidate
-          className="space-y-5 rounded-card border border-line bg-white p-6 shadow-sm"
-        >
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+        <form onSubmit={handleSave} noValidate className="space-y-6">
+          <VehicleFormSection
+            title={t('identityTitle')}
+            description={t('identityHelp')}
+          >
             {/* Registration */}
             <div>
               <div className="mb-1 flex items-center justify-between">
-                <label className="block font-mono text-[10.5px] font-bold tracking-wider text-ink-muted uppercase">
-                  Registration Number
+                <label
+                  htmlFor="edit-vehicle-registration"
+                  className="block font-archivo text-sm font-bold text-ink-muted"
+                >
+                  {vt('m7d167fa2a212')}
                 </label>
-                <span className="rounded border border-line bg-sand-canvas px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-wider text-ink-muted uppercase">
-                  IMMUTABLE
+                <span className="rounded border border-line bg-sand-canvas px-1.5 py-0.5 font-archivo text-[9px] font-bold text-ink-muted">
+                  {vt('mcb86700e7027')}
                 </span>
               </div>
               <input
                 type="text"
                 data-testid="edit-vehicle-registration"
+                id="edit-vehicle-registration"
                 value={vehicle.registrationNumber}
                 readOnly
-                className="h-11 w-full cursor-not-allowed rounded-lg border-2 border-line bg-sand-canvas/50 px-3 font-mono text-[14px] font-bold text-ink-muted uppercase outline-none select-none"
+                className="h-11 w-full cursor-not-allowed rounded-lg border-2 border-line bg-sand-canvas/50 px-3 font-archivo text-[14px] font-bold text-ink-muted outline-none select-none"
               />
-              <span className="mt-1 block font-archivo text-[11px] text-ink-muted">
-                Registration number is fixed to preserve regulatory RC and VAHAN
-                compliance records.
+              <span className="mt-1 block font-archivo text-sm text-ink-muted">
+                {vt('m93ba60db65ed')}
               </span>
             </div>
 
@@ -401,23 +436,29 @@ function VehicleEditForm({
               onFuelChange={(value) => setValue('fuelType', value)}
             />
             <label>
-              Body description *
+              {vt('m5fab910d05cd')}
               <input
-                aria-label="Body description"
+                aria-label={vt('m38951c68e8b6')}
                 data-testid="edit-vehicle-body-type"
                 {...register('bodyType')}
                 className="h-11 w-full rounded-lg border border-line px-3"
               />
               {errors.bodyType && <FieldError errors={[errors.bodyType]} />}
             </label>
+          </VehicleFormSection>
+          <VehicleFormSection
+            title={t('measuredTitle')}
+            description={t('measuredHelp')}
+          >
             {/* Payload Tonnes */}
             <Field data-invalid={!!errors.maxCargoLengthM} className="gap-0">
               <FieldLabel htmlFor="vehicle-cargo-length">
-                Usable cargo length (m)
+                {vt('mad1d5fa2660d')}
               </FieldLabel>
               <input
                 id="vehicle-cargo-length"
                 type="number"
+                inputMode="decimal"
                 min="0.01"
                 max="999999.99"
                 step="0.01"
@@ -430,12 +471,7 @@ function VehicleEditForm({
                 id="vehicle-cargo-length-help"
                 className="text-sm text-ink-muted"
               >
-                Declare the actual internal usable length, not vehicle overall
-                length. Do not infer it from tonnage or volume. Missing
-                declarations cannot match cargo with a known package length. If
-                assigned with a missing length, use Complete missing vehicle
-                details below before loading. Other specification changes
-                require unassignment/replanning.
+                {t('optionalLength')}
               </p>
               {errors.maxCargoLengthM && (
                 <FieldError errors={[errors.maxCargoLengthM]} />
@@ -444,13 +480,14 @@ function VehicleEditForm({
             <Field data-invalid={!!errors.payloadTonnes} className="gap-0">
               <FieldLabel
                 htmlFor="edit-vehicle-payload"
-                className="mb-1 block font-mono text-[10.5px] font-bold tracking-wider text-ink-muted uppercase"
+                className="mb-1 block font-archivo text-sm font-bold text-ink-muted"
               >
-                Payload Capacity (Tonnes) *
+                {vt('m9fb835e94446')}
               </FieldLabel>
               <input
                 id="edit-vehicle-payload"
                 type="number"
+                inputMode="decimal"
                 step="0.001"
                 data-testid="edit-vehicle-payload"
                 aria-invalid={!!errors.payloadTonnes}
@@ -460,9 +497,10 @@ function VehicleEditForm({
                     : undefined
                 }
                 {...register('payloadTonnes')}
-                placeholder="e.g. 19.0"
-                className="h-11 w-full rounded-lg border border-line bg-white px-3 font-mono text-[14px] font-bold text-ink outline-none focus:border-rust"
+                placeholder={vt('m88c8e5ede558')}
+                className="h-11 w-full rounded-lg border border-line bg-white px-3 font-archivo text-[14px] font-bold text-ink outline-none focus:border-rust"
               />
+              <PayloadConversion value={measuredPayload} />
               {errors.payloadTonnes && (
                 <FieldError
                   id="edit-vehicle-payload-error"
@@ -476,13 +514,14 @@ function VehicleEditForm({
             <Field data-invalid={!!errors.usableVolumeM3} className="gap-0">
               <FieldLabel
                 htmlFor="edit-vehicle-volume"
-                className="mb-1 block font-mono text-[10.5px] font-bold tracking-wider text-ink-muted uppercase"
+                className="mb-1 block font-archivo text-sm font-bold text-ink-muted"
               >
-                Usable Volume (m³) *
+                {vt('mda5ce0f8e397')}
               </FieldLabel>
               <input
                 id="edit-vehicle-volume"
                 type="number"
+                inputMode="decimal"
                 step="0.001"
                 data-testid="edit-vehicle-volume"
                 aria-invalid={!!errors.usableVolumeM3}
@@ -492,8 +531,8 @@ function VehicleEditForm({
                     : undefined
                 }
                 {...register('usableVolumeM3')}
-                placeholder="e.g. 58"
-                className="h-11 w-full rounded-lg border border-line bg-white px-3 font-mono text-[14px] font-bold text-ink outline-none focus:border-rust"
+                placeholder={vt('m885b2c2739e9')}
+                className="h-11 w-full rounded-lg border border-line bg-white px-3 font-archivo text-[14px] font-bold text-ink outline-none focus:border-rust"
               />
               {errors.usableVolumeM3 && (
                 <FieldError
@@ -503,41 +542,48 @@ function VehicleEditForm({
                 />
               )}
             </Field>
-
+          </VehicleFormSection>
+          <VehicleFormSection title={t('availabilityTitle')}>
             {/* Availability Status */}
             <div>
-              <label className="mb-1 block font-mono text-[10.5px] font-bold tracking-wider text-ink-muted uppercase">
-                Availability Status
+              <label
+                htmlFor="edit-vehicle-status"
+                className="mb-1 block font-archivo text-sm font-bold text-ink-muted"
+              >
+                {vt('m7b69c230c8d7')}
               </label>
               <select
+                id="edit-vehicle-status"
                 data-testid="edit-vehicle-status"
                 {...register('status')}
                 className="h-11 w-full cursor-pointer rounded-lg border border-line bg-white px-3 font-archivo text-[13px] font-bold text-ink outline-none focus:border-rust"
               >
-                <option value="AVAILABLE">AVAILABLE</option>
-                <option value="UNAVAILABLE">UNAVAILABLE</option>
-                <option value="MAINTENANCE">MAINTENANCE</option>
-                <option value="ON_ASSIGNMENT">ON_ASSIGNMENT</option>
+                <option value="AVAILABLE">{vt('madfe61c2ce29')}</option>
+                <option value="UNAVAILABLE">{vt('meb0be6d636d5')}</option>
+                <option value="MAINTENANCE">{vt('m7bdba5d37c1e')}</option>
+                <option value="ON_ASSIGNMENT">{vt('m851016a998b9')}</option>
               </select>
             </div>
-          </div>
+          </VehicleFormSection>
 
+          <p className="text-sm text-ink-muted">{t('draftHelp')}</p>
           {/* Action Buttons */}
           <div className="flex items-center justify-end gap-3 border-t border-line pt-4">
             <Link
               to={`/vehicles/${encodeURIComponent(vehicle.registrationNumber || vehicle.id)}`}
-              className="inline-flex h-11 cursor-pointer items-center justify-center rounded-btn border border-line bg-transparent px-6 font-archivo text-[12.5px] font-extrabold tracking-[0.04em] text-ink uppercase no-underline transition-colors hover:bg-sand-canvas"
+              className="inline-flex h-11 cursor-pointer items-center justify-center rounded-btn border border-line bg-transparent px-6 font-archivo text-[12.5px] font-extrabold tracking-[0.04em] text-ink no-underline transition-colors hover:bg-sand-canvas"
             >
-              CANCEL
+              {t('cancelAction')}
             </Link>
             <Button
               type="submit"
               variant="primary"
               data-testid="save-vehicle-edit-btn"
               isLoading={loading || isSubmitting}
-              className="h-11 px-7 text-[12.5px] uppercase"
+              disabled={loading || isSubmitting || editState?.locked !== false}
+              className="h-11 px-7 text-[12.5px]"
             >
-              SAVE CHANGES
+              {t('saveAction')}
             </Button>
           </div>
         </form>

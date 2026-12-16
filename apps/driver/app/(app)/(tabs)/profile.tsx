@@ -1,7 +1,9 @@
 import { driverStatus, driverCopy, useAppLanguage } from '@/src/i18n/copy';
+import { feedbackCopy } from '@vt/i18n';
 import { Text } from '@/src/i18n/NativeText';
 
 import { LanguageSelector } from '@/src/components/LanguageSelector';
+import { RecipientLanguagePreference } from '@/src/components/RecipientLanguagePreference';
 import React, { useEffect, useState } from 'react';
 import { View, Alert, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -10,7 +12,7 @@ import { useAuthStore } from '@/src/stores/useAuthStore';
 import type { DriverDutyStatus, KYCStatus } from '@/src/models';
 
 export default function ProfileTabScreen() {
-  useAppLanguage();
+  const feedbackText = feedbackCopy(useAppLanguage());
 
   const router = useRouter();
   const { driver, resolveSession, signOut, updateDutyStatus } = useAuthStore();
@@ -46,9 +48,9 @@ export default function ProfileTabScreen() {
       driverCopy('Sign Out Driver'),
       driverCopy('Are you sure you want to exit your active driver session?'),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: driverCopy('Cancel'), style: 'cancel' },
         {
-          text: 'Sign Out',
+          text: driverCopy('Sign Out'),
           style: 'destructive',
           onPress: async () => {
             router.replace('/(auth)/sign-in');
@@ -94,6 +96,7 @@ export default function ProfileTabScreen() {
     >
       <View className="flex-col gap-3.5">
         <LanguageSelector />
+        <RecipientLanguagePreference identity={driver?.driverId ?? ''} />
         {/* 1. Driver Identity & Fleet Operator Card */}
         <View className="bg-primary p-5 rounded-2xl border border-primary-container flex-col gap-3">
           <View className="flex-row items-center justify-between border-b border-white/15 pb-3">
@@ -288,6 +291,11 @@ export default function ProfileTabScreen() {
           title={driverCopy('Driver Controls')}
         >
           <View className="flex-col gap-2">
+            <Button
+              variant="outline"
+              title={feedbackText.title}
+              onPress={() => router.push('/(app)/feedback')}
+            />
             <Button
               variant="outline"
               size="md"

@@ -1,3 +1,4 @@
+import { apiOwnerRepository } from '@/api/repositories/apiOwner.repository';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { httpClient } from '@/api/client/httpClient';
 import { ApiVehicleRepository } from '@/api/repositories/apiVehicle.repository';
@@ -98,6 +99,7 @@ it('persists reference and canonical body/fuel codes on create and patch without
 });
 
 it('persists explicit cargo length on create/update and preserves missing legacy length as unknown', async () => {
+  vi.spyOn(apiOwnerRepository, 'getActiveBusinessId').mockReturnValue('fleet');
   const row = {
     id: vehicleId,
     registration_number: 'MH01AB1234',

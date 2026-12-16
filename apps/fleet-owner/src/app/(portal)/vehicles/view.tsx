@@ -1,9 +1,15 @@
-import React, { useState, useMemo } from 'react';
+'use client';
+import { ApiError } from '@/api/client/apiError';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@/lib/navigation';
 import { ROUTES } from '@/routes/paths';
-import { vehicleService, subscriptionService } from '@/services';
-import { type Vehicle, VehicleAvailabilityStatus } from '@/models';
+import {
+  vehicleService,
+  subscriptionService,
+  assignmentService,
+} from '@/services';
+import type { Vehicle, VehicleAvailabilityStatus } from '@/models';
 import { apiOwnerRepository } from '@/api/repositories/apiOwner.repository';
 import { useAuth } from '@/context/AuthContext';
 import { StatusBadge } from '@/components';
@@ -11,434 +17,472 @@ import {
   resolveVehicleAvailability,
   resolveVehicleVerification,
 } from '@/models/statuses';
-import { EmptyState } from '@/components/common/states';
 import { PageLoader } from '@/components/common/PageLoader';
-import { PrayaanPageBanner } from '@/components/common/PrayaanBrand';
-import { Plus, Search } from 'lucide-react';
-
+import { Plus, Search, X, RefreshCw } from 'lucide-react';
+import {
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
+import { useVehicleMessages } from '@/i18n/vehicles';
+import { VehicleCapacity } from '@/features/vehicles/VehicleCapacity';
+import {
+  effectiveAvailability,
+  matchingAssignments,
+  newestVehicles,
+} from '@/features/vehicles/model';
 type FilterKey = 'ALL' | VehicleAvailabilityStatus;
-
 const PAGE_SIZE = 6;
-const EMPTY_VEHICLES: Vehicle[] = [];
-
+const EMPTY: Vehicle[] = [];
 export const VehiclesPage: React.FC = () => {
+  const vt = useWorkflowMessages(),
+    workflowText = useWorkflowPresentation();
+  const { t, locale } = useVehicleMessages();
   const { session } = useAuth();
   const userId = session?.user?.userId ?? session?.userId ?? '';
   const businessId = apiOwnerRepository.getActiveBusinessId();
   const enabled = Boolean(userId && businessId);
   const [filter, setFilter] = useState<FilterKey>('ALL');
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [page, setPage] = useState(1);
+  useEffect(() => {
+    setFilter('ALL');
+    setSearchQuery('');
+    setPage(1);
+  }, [userId, businessId]);
   const vehiclesQuery = useQuery({
     queryKey: ['fleet', 'vehicles', userId, businessId],
     queryFn: () => vehicleService.listVehicles(),
     enabled,
     refetchOnMount: 'always',
+    refetchOnWindowFocus: false,
+  });
+  const assignmentsQuery = useQuery({
+    queryKey: ['fleet', 'vehicle-assignments', userId, businessId],
+    queryFn: () => assignmentService.listAssignments(),
+    enabled,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: false,
   });
   const subscriptionQuery = useQuery({
     queryKey: ['fleet', 'vehicle-subscription', userId, businessId],
     queryFn: () => subscriptionService.getCurrentSubscription(),
     enabled,
     refetchOnMount: 'always',
+    refetchOnWindowFocus: false,
   });
-  const vehicles = vehiclesQuery.data ?? EMPTY_VEHICLES;
-  const isSubscribed = subscriptionQuery.data?.status === 'ACTIVE';
+  const assignments = assignmentsQuery.isSuccess ? assignmentsQuery.data : null;
+  const assignmentsLimited = Boolean(assignments && assignments.length >= 100);
+  const vehicles = useMemo(
+    () => newestVehicles(vehiclesQuery.data ?? EMPTY),
+    [vehiclesQuery.data],
+  );
   const summary = useMemo(
     () => ({
       total: vehicles.length,
-      available: vehicles.filter((v) => v.status === 'AVAILABLE').length,
-      onAssignment: vehicles.filter((v) => v.status === 'ON_ASSIGNMENT').length,
-      unavailable: vehicles.filter(
-        (v) => v.status === 'UNAVAILABLE' || v.status === 'MAINTENANCE',
+      available: vehicles.filter(
+        (v) => effectiveAvailability(v, assignments) === 'AVAILABLE',
       ).length,
-      verifiedCount: vehicles.filter((v) => v.verificationStatus === 'VERIFIED')
-        .length,
+      onAssignment: vehicles.filter(
+        (v) => effectiveAvailability(v, assignments) === 'ON_ASSIGNMENT',
+      ).length,
+      unavailable: vehicles.filter((v) =>
+        ['UNAVAILABLE', 'MAINTENANCE'].includes(v.status),
+      ).length,
     }),
-    [vehicles],
+    [vehicles, assignments],
   );
-
-  // Filtered and searched vehicles
-  const filteredVehicles = useMemo(() => {
-    return vehicles.filter((v) => {
-      if (filter !== 'ALL' && v.status !== filter) {
-        return false;
-      }
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim();
-        const reg = v.registrationNumber.toLowerCase();
-        const cat = v.categoryName?.toLowerCase() || '';
-        const body = v.bodyType?.toLowerCase() || '';
-        const driver = v.associatedDriverName?.toLowerCase() || '';
-        const make = v.makeModel?.toLowerCase() || '';
-        if (
-          !reg.includes(q) &&
-          !cat.includes(q) &&
-          !body.includes(q) &&
-          !driver.includes(q) &&
-          !make.includes(q)
-        ) {
-          return false;
-        }
-      }
-      return true;
-    });
-  }, [vehicles, filter, searchQuery]);
-
-  const totalPages = Math.ceil(filteredVehicles.length / PAGE_SIZE) || 1;
-  const paginatedVehicles = useMemo(() => {
-    const start = (currentPage - 1) * PAGE_SIZE;
-    return filteredVehicles.slice(start, start + PAGE_SIZE);
-  }, [filteredVehicles, currentPage]);
-
-  const handleClearFilters = () => {
-    setFilter('ALL');
-    setSearchQuery('');
-    setCurrentPage(1);
-  };
-
-  const isFiltered = filter !== 'ALL' || searchQuery.trim().length > 0;
-
-  if (!enabled) {
+  const filtered = vehicles.filter((v) => {
+    const availability = effectiveAvailability(v, assignments);
+    if (
+      filter === 'UNAVAILABLE'
+        ? !['UNAVAILABLE', 'MAINTENANCE'].includes(v.status)
+        : filter !== 'ALL' && availability !== filter
+    )
+      return false;
+    const q = searchQuery.trim().toLocaleLowerCase();
     return (
-      <p role="alert">Select a fleet business and sign in to load vehicles.</p>
+      !q ||
+      [
+        v.registrationNumber,
+        v.categoryName,
+        v.bodyType,
+        v.associatedDriverName,
+        v.makeModel,
+        ...matchingAssignments(v, assignments).map((a) => a.driverName),
+      ].some((value) => value?.toLocaleLowerCase().includes(q))
     );
-  }
-  if (vehiclesQuery.isPending && vehiclesQuery.isFetching) {
+  });
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pages);
+  const shown = filtered.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE,
+  );
+  const subscribed = subscriptionQuery.data?.status === 'ACTIVE';
+  const busy = vehiclesQuery.isFetching || assignmentsQuery.isFetching;
+  const refresh = () => {
+    void vehiclesQuery.refetch();
+    void assignmentsQuery.refetch();
+  };
+  const n = (value: number) => new Intl.NumberFormat(locale).format(value);
+  const clear = () => {
+    setSearchQuery('');
+    setFilter('ALL');
+    setPage(1);
+  };
+  const secondary =
+    'inline-flex min-h-11 items-center text-sm font-semibold text-rust underline underline-offset-4';
+  if (!enabled) return <p role="alert">{vt('mefba1b22147e')}</p>;
+  if (vehiclesQuery.isPending && vehiclesQuery.isFetching)
     return (
       <div data-testid="vehicles-loading">
-        <PageLoader message="Loading vehicles..." />
+        <PageLoader message={vt('me3c7cfdd1417')} />
       </div>
     );
-  }
-  if (vehiclesQuery.isError && !vehiclesQuery.data) {
+  const accessDenied = [
+    vehiclesQuery.error,
+    assignmentsQuery.error,
+    subscriptionQuery.error,
+  ].some(
+    (error) => error instanceof ApiError && [401, 403].includes(error.status),
+  );
+  if (!vehiclesQuery.data || accessDenied)
     return (
-      <div role="alert">
-        Vehicles could not be loaded.{' '}
-        <button type="button" onClick={() => void vehiclesQuery.refetch()}>
-          Retry
+      <div
+        role="alert"
+        className="space-y-3 rounded-card border border-line bg-white p-5"
+      >
+        {vt('m9b8f2cc8ecd9')}
+        <button
+          type="button"
+          disabled={vehiclesQuery.isFetching}
+          onClick={() => {
+            refresh();
+            if (subscriptionQuery.isError) void subscriptionQuery.refetch();
+          }}
+          className={secondary}
+        >
+          {t('retry')}
         </button>
       </div>
     );
-  }
-
   return (
-    <div data-testid="vehicles-page" className="space-y-5">
-      {/* ── Top Header Row ── */}
-      <PrayaanPageBanner
-        eyebrow="Fleet Registry"
-        title="Fleet Vehicles"
-        subtitle={`${summary.total} total · ${summary.available} available for booking`}
-        action={
-          subscriptionQuery.data ? (
-            <Link
-              to={isSubscribed ? ROUTES.VEHICLE_ADD : ROUTES.SUBSCRIPTION}
-              data-testid="add-vehicle-btn"
-              className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-btn bg-white px-4 font-archivo text-[13px] font-bold text-[#165B33] no-underline shadow-sm transition-colors hover:bg-[#F0F6F2]"
-            >
-              <Plus size={15} />
-              <span>Add Vehicle</span>
-            </Link>
-          ) : undefined
-        }
-      />
-
-      {/* ── Subscription Paywall Warning Banner ── */}
-      {vehiclesQuery.isError && (
-        <p
-          role="alert"
-          className="rounded-btn border border-amber-delay/40 bg-alert-amber p-3 font-archivo text-xs text-[#854D0E]"
-        >
-          Vehicle refresh failed. Showing the last confirmed list.
-        </p>
-      )}
-      {subscriptionQuery.isError && (
-        <p
-          role="alert"
-          className="rounded-btn border border-red-interlock/40 bg-alert-red p-3 font-archivo text-xs text-chip-error-text"
-        >
-          Subscription status could not be loaded.{' '}
+    <div
+      lang={locale}
+      data-testid="vehicles-page"
+      className="min-w-0 space-y-5 font-archivo text-ink"
+    >
+      <header className="flex flex-col items-start justify-between gap-4 border-b border-line pb-5 sm:flex-row">
+        <div className="space-y-2">
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+            {vt('m44a5e5238d51')}
+          </h1>
+          <p className="max-w-2xl text-sm leading-relaxed text-ink-muted">
+            {t('scope')}
+          </p>
+          <p className="text-sm text-ink-muted">
+            {t('returned', { total: n(summary.total) })}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
-            onClick={() => void subscriptionQuery.refetch()}
-            className="cursor-pointer font-bold underline"
+            disabled={busy}
+            onClick={refresh}
+            className="inline-flex min-h-11 items-center gap-2 rounded-btn border border-line bg-white px-3 text-sm font-semibold disabled:opacity-50"
           >
-            Retry
+            <RefreshCw size={16} aria-hidden="true" />
+            {t('refresh')}
           </button>
-        </p>
+          {subscriptionQuery.isSuccess && (
+            <Link
+              to={subscribed ? ROUTES.VEHICLE_ADD : ROUTES.SUBSCRIPTION}
+              data-testid="add-vehicle-btn"
+              className="inline-flex min-h-11 items-center gap-2 rounded-btn bg-rust px-4 text-sm font-semibold text-white no-underline"
+            >
+              <Plus size={16} aria-hidden="true" />
+              {vt('mf10cf1da4518')}
+            </Link>
+          )}
+        </div>
+      </header>
+      {vehiclesQuery.isError && (
+        <div
+          role="alert"
+          className="rounded-btn border border-amber-delay/40 bg-alert-amber p-4 text-sm"
+        >
+          {vt('m092c21f5deb3')}{' '}
+          <button
+            type="button"
+            className={secondary}
+            onClick={refresh}
+            disabled={busy}
+          >
+            {t('retry')}
+          </button>
+        </div>
       )}
-      {subscriptionQuery.data && !isSubscribed && (
+      {subscriptionQuery.isError && (
+        <div
+          role="alert"
+          className="rounded-btn border border-amber-delay/40 bg-alert-amber p-4 text-sm"
+        >
+          {vt('ma6b90c52c06c')}{' '}
+          <button
+            type="button"
+            className={secondary}
+            onClick={() => void subscriptionQuery.refetch()}
+          >
+            {t('retry')}
+          </button>
+        </div>
+      )}
+      {subscriptionQuery.isSuccess && !subscribed && (
         <div
           data-testid="subscription-warning-banner"
-          className="flex flex-col items-start justify-between gap-3 rounded-card border border-amber-delay/40 bg-alert-amber p-4 shadow-sm sm:flex-row sm:items-center"
+          className="rounded-card border border-amber-delay/40 bg-alert-amber p-4 text-sm"
         >
-          <div className="flex items-center gap-2.5">
-            <span className="rounded-chip bg-amber-delay px-2.5 py-0.5 font-mono text-[11px] font-bold text-white uppercase">
-              Subscription Inactive
-            </span>
-            <span className="font-archivo text-xs font-semibold text-[#854D0E] sm:text-[13px]">
-              An active carrier subscription is required to add and manage fleet
-              vehicles.
-            </span>
-          </div>
-          <Link
-            to={ROUTES.SUBSCRIPTION}
-            className="shrink-0 rounded-btn bg-rust px-4 py-2 font-archivo text-xs font-bold text-white no-underline hover:bg-primary-hover"
-          >
-            Activate Subscription →
+          {vt('m1eceb14fe915')}{' '}
+          <Link className={secondary} to={ROUTES.SUBSCRIPTION}>
+            {vt('mdeddaf03ec38')}
           </Link>
         </div>
       )}
-
-      {/* ── Search & Filters Bar ── */}
-      <div className="flex flex-col justify-between gap-3 rounded-card border border-line bg-white p-3.5 shadow-sm sm:flex-row sm:items-center">
-        <div className="relative max-w-md flex-1">
+      {assignmentsLimited && (
+        <p
+          role="status"
+          className="rounded-btn border border-line bg-white p-4 text-sm"
+        >
+          {t('assignmentLimit')}
+        </p>
+      )}
+      {assignments === null && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-btn border border-line bg-white p-4 text-sm text-ink-muted"
+        >
+          <p>
+            {assignmentsQuery.isPending
+              ? t('checking')
+              : t('assignmentUnknown')}
+          </p>
+          {assignmentsQuery.isError && (
+            <button
+              type="button"
+              onClick={() => void assignmentsQuery.refetch()}
+              disabled={assignmentsQuery.isFetching}
+              className={secondary}
+            >
+              {t('retry')}
+            </button>
+          )}
+        </div>
+      )}
+      <section
+        className="space-y-4 rounded-card border border-line bg-white p-4"
+        aria-label={t('search')}
+      >
+        <div className="relative max-w-xl">
           <Search
-            size={15}
-            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-muted"
+            className="pointer-events-none absolute top-3.5 left-3 text-ink-muted"
+            size={17}
             aria-hidden="true"
           />
           <input
-            type="text"
+            aria-label={t('search')}
             data-testid="vehicle-search-input"
             value={searchQuery}
             onChange={(e) => {
               setSearchQuery(e.target.value);
-              setCurrentPage(1);
+              setPage(1);
             }}
-            placeholder="Search by registration, category, body type..."
-            className="focus:ring-brand-ring/20 h-10 w-full rounded-btn border border-line bg-white pr-8 pl-9 font-archivo text-[13px] text-ink outline-none placeholder:text-ink-muted focus:border-rust focus:ring-2"
+            placeholder={vt('md971f226ffab')}
+            className="min-h-11 w-full rounded-btn border border-line bg-white pr-14 pl-10 text-sm focus:ring-2 focus:ring-rust"
           />
           {searchQuery && (
             <button
-              onClick={() => setSearchQuery('')}
-              className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer font-mono text-xs text-ink-muted hover:text-ink"
+              type="button"
+              aria-label={t('clear')}
+              className="absolute top-0 right-1 flex min-h-11 min-w-11 items-center justify-center text-ink-muted"
+              onClick={() => {
+                setSearchQuery('');
+                setPage(1);
+              }}
             >
-              ✕
+              <X size={17} aria-hidden="true" />
             </button>
           )}
         </div>
-
-        {isFiltered && (
-          <button
-            onClick={handleClearFilters}
-            className="cursor-pointer self-start font-archivo text-[12px] font-bold text-rust hover:underline sm:self-auto"
-          >
-            Clear Filters
-          </button>
-        )}
-      </div>
-
-      {/* ── Status Filter Tabs ── */}
-      <div className="flex flex-wrap items-center gap-2">
-        {(
-          [
-            { key: 'ALL', label: 'ALL', count: summary.total },
-            { key: 'AVAILABLE', label: 'AVAILABLE', count: summary.available },
-            {
-              key: 'ON_ASSIGNMENT',
-              label: 'ON ASSIGNMENT',
-              count: summary.onAssignment,
-            },
-            {
-              key: 'UNAVAILABLE',
-              label: 'UNAVAILABLE',
-              count: summary.unavailable,
-            },
-          ] as const
-        ).map((tab) => {
-          const isActive = filter === tab.key;
-          return (
+        <div className="flex flex-wrap gap-2">
+          {(
+            [
+              { key: 'ALL', label: 'ALL', count: summary.total },
+              {
+                key: 'AVAILABLE',
+                label: 'AVAILABLE',
+                count:
+                  assignments && !assignmentsLimited ? summary.available : null,
+              },
+              {
+                key: 'ON_ASSIGNMENT',
+                label: 'ON ASSIGNMENT',
+                count:
+                  assignments && !assignmentsLimited
+                    ? summary.onAssignment
+                    : null,
+              },
+              {
+                key: 'UNAVAILABLE',
+                label: 'UNAVAILABLE',
+                count: summary.unavailable,
+              },
+            ] as const
+          ).map((tab) => (
             <button
+              type="button"
               key={tab.key}
+              aria-pressed={filter === tab.key}
               data-testid={`filter-tab-${tab.key.toLowerCase()}`}
               onClick={() => {
                 setFilter(tab.key);
-                setCurrentPage(1);
+                setPage(1);
               }}
-              className={`h-8 cursor-pointer rounded-chip border px-3.5 py-1 font-mono text-[11px] font-semibold tracking-[0.06em] uppercase transition-colors duration-150 ${
-                isActive
-                  ? 'border-rust bg-rust text-white shadow-sm'
-                  : 'border-line bg-white text-ink hover:border-rust hover:text-rust'
-              }`}
+              className={`min-h-11 rounded-btn border px-4 text-sm font-semibold ${filter === tab.key ? 'border-rust bg-rust text-white' : 'border-line bg-white text-ink'}`}
             >
-              {tab.label} · {tab.count}
+              {workflowText(tab.label)} ·{' '}
+              {tab.count === null ? '—' : n(tab.count)}
             </button>
-          );
-        })}
-      </div>
-
-      {/* ── Vehicles Table / Empty State ── */}
-      {paginatedVehicles.length === 0 ? (
-        <EmptyState
-          title={
-            isFiltered ? 'No Matching Vehicles Found' : 'No Vehicles in Fleet'
-          }
-          description={
-            isFiltered
-              ? 'No fleet vehicles match your current search and status filter criteria.'
-              : 'You have not added any vehicles to your workspace fleet yet.'
-          }
-          actionLabel={isFiltered ? 'Clear Filters' : '+ Add Vehicle'}
-          onAction={isFiltered ? handleClearFilters : undefined}
-        />
-      ) : (
-        <div className="overflow-hidden rounded-card border border-line bg-white shadow-sm">
-          <div className="overflow-x-auto">
-            <table
-              data-testid="vehicles-table"
-              className="w-full min-w-[700px] border-collapse"
-            >
-              <thead>
-                <tr className="border-b border-line bg-surface-subtle text-left">
-                  <th className="w-[20%] px-4 py-3 font-mono text-[11px] font-semibold tracking-[0.07em] text-ink-muted uppercase">
-                    Registration
-                  </th>
-                  <th className="w-[25%] px-4 py-3 font-mono text-[11px] font-semibold tracking-[0.07em] text-ink-muted uppercase">
-                    Category / Body
-                  </th>
-                  <th className="w-[20%] px-4 py-3 font-mono text-[11px] font-semibold tracking-[0.07em] text-ink-muted uppercase">
-                    Payload · Volume
-                  </th>
-                  <th className="w-[18%] px-4 py-3 font-mono text-[11px] font-semibold tracking-[0.07em] text-ink-muted uppercase">
-                    Verification
-                  </th>
-                  <th className="w-[17%] px-4 py-3 font-mono text-[11px] font-semibold tracking-[0.07em] text-ink-muted uppercase">
-                    Availability
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {paginatedVehicles.map((v, index) => {
-                  const isLast = index === paginatedVehicles.length - 1;
-                  const bodyDisplay = v.bodyType
-                    ? v.bodyType.replace(/_/g, ' ')
-                    : '';
-                  return (
-                    <tr
-                      key={v.id}
-                      data-testid={`vehicle-row-${v.registrationNumber}`}
-                      className={`h-[56px] transition-colors hover:bg-surface-subtle/50 ${isLast ? '' : 'border-b border-line/60'}`}
-                    >
-                      {/* REGISTRATION */}
-                      <td className="px-4 py-3.5 font-mono text-[14px] font-bold text-ink">
-                        <Link
-                          to={`/vehicles/${encodeURIComponent(v.registrationNumber || v.id)}`}
-                          className="text-rust no-underline hover:underline"
-                        >
-                          {v.registrationNumber}
-                        </Link>
-                      </td>
-
-                      {/* CATEGORY / BODY */}
-                      <td className="px-4 py-3.5 font-archivo text-[13.5px] font-medium text-ink">
-                        <div>{v.categoryName || 'Standard Truck'}</div>
-                        {bodyDisplay && (
-                          <div className="font-mono text-[11px] text-ink-muted uppercase">
-                            {bodyDisplay}
-                          </div>
-                        )}
-                      </td>
-
-                      {/* PAYLOAD · VOLUME */}
-                      <td className="px-4 py-3.5 font-mono text-[13px] font-bold text-ink tabular-nums">
-                        {v.capacity.payloadTonnes.toFixed(1)} t ·{' '}
-                        {v.capacity.volumeM3} m³
-                      </td>
-
-                      {/* VERIFICATION */}
-                      <td className="px-4 py-3.5">
-                        <StatusBadge
-                          status={v.verificationStatus}
-                          descriptor={resolveVehicleVerification(
-                            v.verificationStatus,
-                          )}
-                        />
-                      </td>
-
-                      {/* AVAILABILITY */}
-                      <td className="px-4 py-3.5">
-                        <StatusBadge
-                          status={v.status}
-                          descriptor={resolveVehicleAvailability(v.status)}
-                        />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Pagination Controls */}
-          {totalPages > 1 && (
-            <div className="flex items-center justify-between border-t border-line/60 px-4 py-3">
-              <span className="font-archivo text-xs text-ink-muted">
-                Showing page {currentPage} of {totalPages} (
-                {filteredVehicles.length} total)
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  disabled={currentPage === 1}
-                  className="cursor-pointer rounded-btn border border-line bg-white px-3 py-1 font-mono text-xs font-semibold uppercase hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  &larr; Prev
-                </button>
-                <button
-                  onClick={() =>
-                    setCurrentPage((p) => Math.min(totalPages, p + 1))
-                  }
-                  disabled={currentPage === totalPages}
-                  className="cursor-pointer rounded-btn border border-line bg-white px-3 py-1 font-mono text-xs font-semibold uppercase hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  Next &rarr;
-                </button>
-              </div>
-            </div>
+          ))}
+        </div>
+        <p className="text-sm text-ink-muted">{t('newest')}</p>
+      </section>
+      {shown.length === 0 ? (
+        <section className="space-y-3 rounded-card border border-line bg-white p-6">
+          <h2 className="text-lg font-bold">
+            {filter !== 'ALL' || searchQuery.trim()
+              ? vt('m5cc65ecbd458')
+              : vt('m335209f6f632')}
+          </h2>
+          <p className="text-sm text-ink-muted">
+            {filter !== 'ALL' || searchQuery.trim()
+              ? vt('m84aaafef8bc0')
+              : vt('mea96785f963d')}
+          </p>
+          {(filter !== 'ALL' || searchQuery) && (
+            <button type="button" className={secondary} onClick={clear}>
+              {vt('m5776503c1a52')}
+            </button>
           )}
-        </div>
+        </section>
+      ) : (
+        <ul data-testid="vehicles-table" className="space-y-4">
+          {shown.map((v) => {
+            const availability = effectiveAvailability(v, assignments),
+              active = matchingAssignments(v, assignments);
+            return (
+              <li
+                key={v.id}
+                data-testid={`vehicle-row-${v.registrationNumber}`}
+                className="min-w-0 space-y-4 rounded-card border border-line bg-white p-5 sm:p-6"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <Link
+                      to={`/vehicles/${encodeURIComponent(v.id)}`}
+                      className="inline-flex min-h-11 items-center text-xl font-bold break-all text-rust underline underline-offset-4"
+                    >
+                      {v.registrationNumber}
+                    </Link>
+                    <p className="text-sm text-ink-muted">
+                      {v.makeModel || v.bodyType || t('unknown')}
+                    </p>
+                  </div>
+                  <Link
+                    className={secondary}
+                    to={`/vehicles/${encodeURIComponent(v.id)}`}
+                  >
+                    {t('reviewVehicle')}
+                  </Link>
+                </div>
+                <div className="grid gap-4 border-y border-line py-4 text-sm sm:grid-cols-3">
+                  <div>
+                    <p className="mb-2 text-ink-muted">{t('approval')}</p>
+                    <StatusBadge
+                      status={v.verificationStatus}
+                      descriptor={resolveVehicleVerification(
+                        v.verificationStatus,
+                      )}
+                    />
+                  </div>
+                  <div>
+                    <p className="mb-2 text-ink-muted">{t('availability')}</p>
+                    {availability ? (
+                      <StatusBadge
+                        status={availability}
+                        descriptor={resolveVehicleAvailability(availability)}
+                      />
+                    ) : (
+                      t('statusUnknown')
+                    )}
+                  </div>
+                  <div>
+                    <p className="mb-2 text-ink-muted">{t('assignment')}</p>
+                    {assignments === null
+                      ? t('assignmentUnknown')
+                      : active.length === 0
+                        ? t('noAssignment')
+                        : active.map((a) => (
+                            <Link
+                              key={a.id}
+                              to={`/assignments/${encodeURIComponent(a.id)}`}
+                              className={secondary}
+                            >
+                              {a.publicRef || a.transportRequestRef || a.id}
+                            </Link>
+                          ))}
+                  </div>
+                </div>
+                <VehicleCapacity vehicle={v} />
+                {v.maxCargoLengthM == null && (
+                  <Link
+                    className={secondary}
+                    to={`/vehicles/${encodeURIComponent(v.id)}`}
+                  >
+                    {t('completeLength')}
+                  </Link>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       )}
-
-      {/* ── Bottom Fleet Summary Stat Cards ── */}
-      <div className="grid grid-cols-1 gap-4 pt-2 md:grid-cols-3">
-        <div className="rounded-card border border-line bg-white p-5 shadow-sm">
-          <div className="font-mono text-[11px] font-semibold tracking-[0.07em] text-ink-muted uppercase">
-            Total Vehicles
+      {pages > 1 && (
+        <nav
+          aria-label={vt('mcef5dc71ff41')}
+          className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-white p-4 text-sm"
+        >
+          <span>{t('page', { page: n(currentPage), pages: n(pages) })}</span>
+          <div className="flex gap-3">
+            <button
+              type="button"
+              disabled={currentPage === 1}
+              onClick={() => setPage(currentPage - 1)}
+              className="min-h-11 rounded-btn border border-line px-4 disabled:opacity-40"
+            >
+              {vt('m964af7caff5d')}
+            </button>
+            <button
+              type="button"
+              disabled={currentPage === pages}
+              onClick={() => setPage(currentPage + 1)}
+              className="min-h-11 rounded-btn border border-line px-4 disabled:opacity-40"
+            >
+              {vt('m0e9c493a262a')}
+            </button>
           </div>
-          <div className="my-1.5 font-archivo text-[34px] leading-tight font-extrabold text-ink tabular-nums">
-            {summary.total}
-          </div>
-          <div className="font-archivo text-[12.5px] font-medium text-ink-muted">
-            {summary.available} available for immediate booking
-          </div>
-        </div>
-
-        <div className="rounded-card border border-line bg-white p-5 shadow-sm">
-          <div className="font-mono text-[11px] font-semibold tracking-[0.07em] text-ink-muted uppercase">
-            Verified Fleet
-          </div>
-          <div className="my-1.5 font-archivo text-[34px] leading-tight font-extrabold text-sage tabular-nums">
-            {summary.verifiedCount}
-          </div>
-          <div className="font-archivo text-[12.5px] font-medium text-ink-muted">
-            RC and compliance documents approved
-          </div>
-        </div>
-
-        <div className="rounded-card border border-line bg-white p-5 shadow-sm">
-          <div className="font-mono text-[11px] font-semibold tracking-[0.07em] text-ink-muted uppercase">
-            On Assignment
-          </div>
-          <div className="my-1.5 font-archivo text-[34px] leading-tight font-extrabold text-ink tabular-nums">
-            {summary.onAssignment}
-          </div>
-          <div className="font-archivo text-[12.5px] font-medium text-ink-muted">
-            Active dispatch and transit consignments
-          </div>
-        </div>
-      </div>
+        </nav>
+      )}
     </div>
   );
 };
-
 export default VehiclesPage;

@@ -9,6 +9,10 @@ import {
   correctedGateLegs,
   type GateCargo,
 } from './corrected-trip-plan';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
 
 export function CorrectedTripPlanner({
   businessId,
@@ -25,6 +29,10 @@ export function CorrectedTripPlanner({
     stops: unknown[];
   };
 }) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   let problem = '';
   let initial: ReturnType<typeof correctedGateStops> = [];
   try {
@@ -102,26 +110,16 @@ export function CorrectedTripPlanner({
   if (problem) return <p role="status">{problem}</p>;
   return (
     <section className="space-y-3 rounded-lg border p-4">
-      <h2 className="font-semibold">
-        Rebuild and dispatch this corrected trip
-      </h2>
-      <p>
-        First have each buyer accept replacement freight and arrange current
-        e-way evidence. Server eligibility, bank-credit, document, capacity and
-        schedule checks remain mandatory.
-      </p>
+      <h2 className="font-semibold">{vt('mb77bcc2c3123')}</h2>
+      <p>{vt('m0a7116c09204')}</p>
       {error && (
         <p role="alert">
-          {error instanceof Error ? error.message : 'Could not plan this trip.'}
+          {error instanceof Error ? workflowError(error) : vt('m9c07d7a91bac')}
         </p>
       )}
       {audit.stops.length === 0 ? (
         <>
-          <p>
-            Review the stop order below. This initial order puts pickups before
-            deliveries; it is not an optimized route. No client-entered distance
-            or price is used.
-          </p>
+          <p>{vt('mfde612b00d39')}</p>
           <ol className="space-y-2">
             {stops.map((s, i) => (
               <li key={s.key}>
@@ -138,7 +136,7 @@ export function CorrectedTripPlanner({
                     setReviewed(false);
                   }}
                 >
-                  Move earlier
+                  {vt('m736612d4d0a9')}
                 </Button>
               </li>
             ))}
@@ -148,18 +146,16 @@ export function CorrectedTripPlanner({
             disabled={busy}
             onClick={() => preview.mutate()}
           >
-            Preview provider road route
+            {vt('m6f807c5b13a6')}
           </Button>
           {preview.data && (
             <p role="status">
-              Provider road preview:{' '}
-              {(preview.data.distanceM / 1000).toFixed(1)} km. Car-profile
-              estimate, not truck certification. Geoapify/ORS and OpenStreetMap
-              attribution applies. Commit recalculates and revalidates.
+              {vt('m49604f8bfcf2')} {(preview.data.distanceM / 1000).toFixed(1)}{' '}
+              {vt('ma7866e296392')}
             </p>
           )}
           <label className="block">
-            Vehicle
+            {vt('ma62394ba4acc')}
             <select
               className="block rounded border p-2"
               value={vehicleId}
@@ -168,7 +164,7 @@ export function CorrectedTripPlanner({
                 setReviewed(false);
               }}
             >
-              <option value="">Choose a vehicle</option>
+              <option value="">{vt('mca614cc6111a')}</option>
               {resources.data?.vehicles
                 .filter((v) => v.status === 'AVAILABLE')
                 .map((v) => (
@@ -179,7 +175,7 @@ export function CorrectedTripPlanner({
             </select>
           </label>
           <label className="block">
-            Physical fit and truck-road review (20–1,000 characters)
+            {vt('m6a73f82c7a54')}
             <textarea
               className="block w-full rounded border p-2"
               maxLength={1000}
@@ -193,8 +189,7 @@ export function CorrectedTripPlanner({
               checked={reviewed}
               onChange={(e) => setReviewed(e.target.checked)}
             />
-            I checked this stop order, real cargo fit, road access and the
-            planned time window.
+            {vt('m24c5c7c26c62')}
           </label>
           <Button
             disabled={
@@ -206,26 +201,26 @@ export function CorrectedTripPlanner({
             }
             onClick={() => commit.mutate()}
           >
-            Save reviewed road route
+            {vt('m1ce0146b0148')}
           </Button>
         </>
       ) : (
         <>
           <p>
-            Route saved for vehicle{' '}
+            {vt('m6c8326d7f0ab')}{' '}
             {resources.data?.vehicles.find(
               (v) => v.id === audit.trip.planned_vehicle_id,
             )?.registration_number ?? audit.trip.planned_vehicle_id}
-            . The new Driver must acknowledge a fresh assignment.
+            {vt('m6169a15fc68d')}
           </p>
           <label className="block">
-            Driver
+            {vt('m9fe4c68ec20d')}
             <select
               className="block rounded border p-2"
               value={driverId}
               onChange={(e) => setDriverId(e.target.value)}
             >
-              <option value="">Choose a driver</option>
+              <option value="">{vt('m2dbb01117ca0')}</option>
               {resources.data?.drivers.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.full_name} · {d.status}
@@ -237,7 +232,7 @@ export function CorrectedTripPlanner({
             disabled={busy || !driverId || !audit.trip.planned_vehicle_id}
             onClick={() => assign.mutate()}
           >
-            Create fresh assignment
+            {vt('m7c1b1c735ac2')}
           </Button>
         </>
       )}

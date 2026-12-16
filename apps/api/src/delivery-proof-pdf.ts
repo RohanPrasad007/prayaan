@@ -1,124 +1,90 @@
 import { config } from './config.js';
-import { readFile } from 'node:fs/promises';
-import 'regenerator-runtime/runtime.js';
-import { PDFDocument, rgb } from 'pdf-lib';
-import fontkit from '@pdf-lib/fontkit';
-
-const bundledFont = new URL('./assets/fonts/NotoSans.ttf', import.meta.url);
-const sourceFont = new URL('../assets/fonts/NotoSans.ttf', import.meta.url);
-let cachedFont: Promise<Uint8Array> | undefined;
-function fontBytes(): Promise<Uint8Array> {
-  return (cachedFont ??= readFile(bundledFont).catch(
-    (error: NodeJS.ErrnoException) => {
-      if (error.code !== 'ENOENT') throw error;
-      return readFile(sourceFont);
-    },
-  ));
-}
-
-function printable(value: unknown): string {
-  return String(value ?? '')
-    .normalize('NFC')
-    .replace(/[\x00-\x1F\x7F]/g, ' ');
-}
+import { PDFDocument } from 'pdf-lib';
+import { createPdfTextWriter, hasKannadaText } from './pdf-text.js';
+import { createDocumentTranslator } from './document-copy.js';
+import {
+  requestPresentationLanguage,
+  resolvePresentationLanguage,
+  presentationLocales,
+} from './presentation-language.js';
 
 export async function renderDeliveryProofPdf(
   snapshot: Record<string, unknown>,
   version: number,
+  language: unknown = requestPresentationLanguage.getStore(),
 ): Promise<Uint8Array> {
   const document = await PDFDocument.create();
-  document.registerFontkit(fontkit);
-  const bytes = await fontBytes();
-  const font = await document.embedFont(bytes);
-  const coverage = fontkit.create(bytes);
-  let page = document.addPage([595, 842]);
-  let y = 790;
-  const line = (value: unknown, heading = false) => {
-    const size = heading ? 14 : 10;
-    const words = [
-      ...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(
-        printable(value),
-      ),
-    ].map(({ segment }) =>
-      [...segment].every((character) =>
-        coverage.hasGlyphForCodePoint(character.codePointAt(0)!),
-      )
-        ? segment
-        : '?',
-    );
-    let row = '';
-    for (const glyph of words) {
-      if (row && font.widthOfTextAtSize(row + glyph, size) > 515) {
-        if (y < 55) {
-          page = document.addPage([595, 842]);
-          y = 790;
-        }
-        page.drawText(row, {
-          x: 40,
-          y,
-          size,
-          font,
-          color: rgb(0.12, 0.12, 0.12),
-        });
-        y -= heading ? 25 : 18;
-        row = '';
-      }
-      row += glyph;
-    }
-    if (y < 55) {
-      page = document.addPage([595, 842]);
-      y = 790;
-    }
-    page.drawText(row, { x: 40, y, size, font, color: rgb(0.12, 0.12, 0.12) });
-    y -= heading ? 28 : 19;
-  };
-  line(`${config.APP_NAME} delivery proof · version ${version}`, true);
-  line('Application record — not a government-issued document');
-  y -= 14;
-  line(`Consignment: ${snapshot.consignmentRef}`);
-  line(`Order: ${snapshot.orderRef}`);
-  line(`Trip: ${snapshot.tripRef}`);
-  line(`Buyer confirmed at: ${snapshot.buyerConfirmedAt}`);
-  line(`Handoff verified at: ${snapshot.handoffVerifiedAt}`);
-  line(`Delivery evidence: ${snapshot.deliveryEvidenceId}`);
-  line(`Unloaded net weight: ${snapshot.unloadedWeightKg} kg`);
-  line(`Unloaded packages: ${snapshot.unloadedPackageCount}`);
-  y -= 14;
-  line('Recorded order-line quantities', true);
+  document.setLanguage(
+    presentationLocales[resolvePresentationLanguage(language)],
+  );
+  const t = createDocumentTranslator(language);
+  const writer = await createPdfTextWriter(document, {
+    kannada:
+      resolvePresentationLanguage(language) === 'kn' ||
+      hasKannadaText(snapshot),
+  });
+  const line = writer.line;
+  line(t('proofTitle', { brand: config.APP_NAME, version }), true);
+  line(t('applicationRecord'));
+  writer.space(14);
+  line(t('consignment', { ref: snapshot.consignmentRef }));
+  line(t('order', { ref: snapshot.orderRef }));
+  line(t('trip', { ref: snapshot.tripRef }));
+  line(t('buyerConfirmed', { value: snapshot.buyerConfirmedAt }));
+  line(t('handoffVerified', { value: snapshot.handoffVerifiedAt }));
+  line(t('deliveryEvidence', { value: snapshot.deliveryEvidenceId }));
+  line(t('unloadedWeight', { value: snapshot.unloadedWeightKg }));
+  line(t('unloadedPackages', { value: snapshot.unloadedPackageCount }));
+  writer.space(14);
+  line(t('recordedQuantities'), true);
   for (const item of Array.isArray(snapshot.lines) ? snapshot.lines : []) {
     const row = item as Record<string, unknown>;
     line(`${row.title}: ${row.quantity} ${row.unit}`);
   }
   if (Array.isArray(snapshot.drops)) {
-    y -= 14;
-    line('Individual delivery gate receipts', true);
+    writer.space(14);
+    line(t('gateReceipts'), true);
     for (const drop of snapshot.drops as Record<string, unknown>[]) {
       const address = drop.address as Record<string, unknown> | undefined;
       line(
-        `Drop ${Number(drop.sequence) + 1}: ${address?.address ?? address?.city ?? ''}`,
+        t('drop', {
+          number: Number(drop.sequence) + 1,
+          address: address?.address ?? address?.city ?? '',
+        }),
       );
       line(
-        `Actual unload: ${drop.actual_weight_kg} kg; ${drop.actual_package_count} packages`,
+        t('actualUnload', {
+          weight: drop.actual_weight_kg,
+          packages: drop.actual_package_count,
+        }),
       );
+      line(t('receiverReceipt', { id: drop.receipt_id, at: drop.consumed_at }));
       line(
-        `Receiver receipt: ${drop.receipt_id}; verified ${drop.consumed_at}`,
-      );
-      line(
-        `Unloading evidence: ${drop.unloading_evidence_id}; delivery proof: ${drop.delivery_evidence_id}`,
+        t('unloadingEvidence', {
+          unloading: drop.unloading_evidence_id,
+          delivery: drop.delivery_evidence_id,
+        }),
       );
       for (const item of Array.isArray(drop.items) ? drop.items : [])
-        line(`Line ${item.orderItemId}: ${item.quantity}`);
+        line(
+          t('lineQuantity', { id: item.orderItemId, quantity: item.quantity }),
+        );
     }
     if (snapshot.accountedShortage) {
       const loss = snapshot.accountedShortage as Record<string, unknown>;
       line(
-        `Explicit Fleet-accounted shortage (not physically unloaded): ${loss.weightKg} kg; ${loss.packageCount} packages`,
+        t('shortage', { weight: loss.weightKg, packages: loss.packageCount }),
       );
-      line(`Reason: ${loss.reason}; recorded ${loss.accountedAt}`);
+      line(t('reasonRecorded', { reason: loss.reason, at: loss.accountedAt }));
     }
   }
-  y -= 14;
-  line(snapshot.notice);
+  writer.space(14);
+  line(
+    snapshot.notice ===
+      `${config.APP_NAME} record of verified handoff and buyer confirmation; not a government-issued document.`
+      ? t('proofSnapshotNotice', { brand: config.APP_NAME })
+      : snapshot.notice,
+  );
   return document.save();
 }
 
@@ -126,51 +92,14 @@ export async function renderPacketCoverPdf(
   lines: string[],
 ): Promise<Uint8Array> {
   const document = await PDFDocument.create();
-  document.registerFontkit(fontkit);
-  const bytes = await fontBytes();
-  const font = await document.embedFont(bytes);
-  const coverage = fontkit.create(bytes);
-  let page = document.addPage([595, 842]);
-  let y = 790;
-  for (const raw of lines) {
-    let row = '';
-    for (const { segment } of new Intl.Segmenter(undefined, {
-      granularity: 'grapheme',
-    }).segment(printable(raw))) {
-      const glyph = [...segment].every((character) =>
-        coverage.hasGlyphForCodePoint(character.codePointAt(0)!),
-      )
-        ? segment
-        : '?';
-      if (row && font.widthOfTextAtSize(row + glyph, 10) > 515) {
-        if (y < 55) {
-          page = document.addPage([595, 842]);
-          y = 790;
-        }
-        page.drawText(row, {
-          x: 40,
-          y,
-          size: 10,
-          font,
-          color: rgb(0.12, 0.12, 0.12),
-        });
-        y -= 18;
-        row = '';
-      }
-      row += glyph;
-    }
-    if (y < 55) {
-      page = document.addPage([595, 842]);
-      y = 790;
-    }
-    page.drawText(row || ' ', {
-      x: 40,
-      y,
-      size: 10,
-      font,
-      color: rgb(0.12, 0.12, 0.12),
-    });
-    y -= 19;
-  }
+  document.setLanguage(
+    presentationLocales[
+      resolvePresentationLanguage(requestPresentationLanguage.getStore())
+    ],
+  );
+  const writer = await createPdfTextWriter(document, {
+    kannada: hasKannadaText(lines),
+  });
+  for (const line of lines) writer.line(line);
   return document.save();
 }

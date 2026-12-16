@@ -295,3 +295,35 @@ describe('catalogue API MSW boundary', () => {
     expect(result.categories).not.toContain('Business services (non-physical)');
   });
 });
+
+it('projects declared pickup facts without inventing a confirmed gate or missing packing', async () => {
+  const server = setupServer(
+    http.get('*/api/v1/lots/:id', () =>
+      HttpResponse.json({
+        data: {
+          ...catalogueLot,
+          packing_profiles: undefined,
+          origin_location: {
+            city: 'Mumbai',
+            addressLine: 'Warehouse gate',
+            sourceLocationVersion: 3,
+            confirmationStatus: 'USER_CONFIRMED',
+          },
+        },
+      }),
+    ),
+  );
+  server.listen();
+  try {
+    const product = await catalogueApiService.getProductById(catalogueLot.id);
+    expect(product.pickupLocation).toEqual({
+      address: 'Warehouse gate',
+      city: 'Mumbai',
+      gateVersion: 3,
+      confirmed: true,
+    });
+    expect(product.packingProfiles).toBeUndefined();
+  } finally {
+    server.close();
+  }
+});

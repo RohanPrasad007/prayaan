@@ -10,6 +10,7 @@ import {
   requireBusiness,
 } from '../http.js';
 import { updateBusinessProfileSchema } from './business-profile-schema.js';
+import { languagePreferenceInput } from '../presentation-language.js';
 import {
   createBusinessSchema,
   selfDispatchSettingsSchema,
@@ -37,7 +38,7 @@ router.get(
     const actor = (request as AuthedRequest).actor;
     const [profile, memberships] = await Promise.all([
       pool.query(
-        'select display_name,status,created_at from app.profiles where auth_user_id=$1',
+        'select display_name,status,created_at,preferred_language from app.profiles where auth_user_id=$1',
         [actor.userId],
       ),
       pool.query(
@@ -69,6 +70,21 @@ router.get(
         businesses: memberships.rows,
       },
     });
+  }),
+);
+
+router.patch(
+  '/me/language',
+  asyncRoute(async (request, response) => {
+    const actor = (request as AuthedRequest).actor;
+    const input = parse(languagePreferenceInput, request.body);
+    const result = await pool.query(
+      "update app.profiles set preferred_language=$2 where auth_user_id=$1 and status='ACTIVE' returning preferred_language",
+      [actor.userId, input.language],
+    );
+    if (!result.rowCount)
+      throw new ApiError(404, 'PROFILE_NOT_FOUND', 'Active profile not found');
+    response.json({ data: { language: result.rows[0].preferred_language } });
   }),
 );
 

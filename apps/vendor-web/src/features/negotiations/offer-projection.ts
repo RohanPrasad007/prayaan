@@ -233,6 +233,7 @@ export function projectOffer(raw: Row): NegotiationThread {
   );
   const messages = (Array.isArray(raw.messages) ? raw.messages : []).map(
     (m: Row) => ({
+      type: 'chat',
       id: m.id,
       threadId: raw.id,
       senderId: m.sender_business_id,
@@ -256,6 +257,7 @@ export function projectOffer(raw: Row): NegotiationThread {
     )
       continue;
     messages.push({
+      type: 'commercial_response',
       id: `response:${response.id}`,
       threadId: raw.id,
       senderId: response.responder_business_id,

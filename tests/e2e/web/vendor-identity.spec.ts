@@ -224,11 +224,11 @@ test('requires the validated Vendor choice and scopes real SDK/JSON requests', a
   expect(state.authPaths).toContain('/api/auth/vendor/get-session');
   await page.goto('http://127.0.0.1:3200/dashboard?tab=buyer');
   await expect(
-    page.getByRole('button', { name: 'Selling (Supplier Hub)', exact: true }),
+    page.getByRole('heading', { name: 'Seller dashboard', exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole('button', {
-      name: 'Buying (Procurement Desk)',
+      name: 'Buying',
       exact: true,
     }),
   ).toHaveCount(0);
@@ -418,6 +418,8 @@ test('Vendor saved gates and real Leaflet map preserve state with autocomplete a
 }) => {
   await fixture(page, 'READY');
   const saved = '550e8400-e29b-41d4-a716-446655440071';
+  const created = '550e8400-e29b-41d4-a716-446655440072';
+  let confirmed = false;
   const writes: Array<{ path: string; body: Record<string, unknown> }> = [];
   await page.route('**/api/v1/reference/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -458,19 +460,36 @@ test('Vendor saved gates and real Leaflet map preserve state with autocomplete a
               latitude: '18.52',
               longitude: '73.85',
             },
+            ...(confirmed
+              ? [
+                  {
+                    id: created,
+                    business_id: buyer,
+                    kind: 'PICKUP_GATE',
+                    current_version: 2,
+                    confirmation_status: 'USER_CONFIRMED',
+                    label: 'New controlled entrance',
+                    city: 'Pune',
+                    address_line: 'Map-selected loading gate',
+                    latitude: '18.52',
+                    longitude: '73.85',
+                  },
+                ]
+              : []),
           ],
         },
       });
     writes.push({ path, body: req.postDataJSON() });
+    if (path.endsWith('/confirm')) confirmed = true;
     return route.fulfill({
       json: {
         data: path.endsWith('/confirm')
           ? {
-              location_id: saved,
+              location_id: created,
               version: 2,
               confirmation_status: 'USER_CONFIRMED',
             }
-          : { id: saved, location: { version: 1 } },
+          : { id: created, location: { version: 1 } },
       },
     });
   });
@@ -490,37 +509,27 @@ test('Vendor saved gates and real Leaflet map preserve state with autocomplete a
     exact: true,
   });
   await expect(
-    library.getByRole('option', { name: /Controlled warehouse/ }),
-  ).toBeAttached();
-  await library.getByLabel('Saved Gates / Warehouses').selectOption(saved);
-  await expect(library.getByLabel('Gate city', { exact: true })).toHaveValue(
-    'Pune',
-  );
-  await expect(library.getByLabel('Gate address', { exact: true })).toHaveValue(
-    'Saved loading gate',
-  );
+    library.getByText('Controlled warehouse', { exact: true }),
+  ).toBeVisible();
+  await library
+    .getByRole('button', { name: 'Use this location', exact: true })
+    .click();
   await expect(
-    library.getByRole('button', { name: 'Gate confirmed', exact: true }),
-  ).toBeDisabled();
+    library.getByRole('button', { name: 'Selected location', exact: true }),
+  ).toBeVisible();
   expect(writes).toHaveLength(0);
   await library
-    .getByLabel('Gate address', { exact: true })
-    .fill('Different loading entrance');
-  await expect(
-    library.getByRole('button', { name: 'I verified this gate — confirm' }),
-  ).toBeEnabled();
+    .getByRole('button', { name: 'Add location', exact: true })
+    .click();
   await library.getByLabel('Find an address').fill('Pune warehouse');
   const suggestion = library.getByRole('button', {
     name: /Pune warehouse entrance/,
   });
   await suggestion.focus();
   await page.keyboard.press('Enter');
-  await expect(library.getByLabel('Gate address', { exact: true })).toHaveValue(
-    'Pune warehouse entrance',
-  );
-  await library
-    .getByRole('button', { name: 'Choose gate on interactive map' })
-    .click();
+  await expect(
+    library.getByLabel('Entrance address', { exact: true }),
+  ).toHaveValue('Pune warehouse entrance');
   const map = library.getByRole('region', { name: 'Operational gate map' });
   await expect(map).toBeVisible();
   await expect(map.locator('img.leaflet-tile-loaded').first()).toBeVisible();
@@ -528,9 +537,9 @@ test('Vendor saved gates and real Leaflet map preserve state with autocomplete a
     map.getByRole('link', { name: 'OpenStreetMap', exact: true }),
   ).toBeVisible();
   await map.click({ position: { x: 120, y: 120 } });
-  await expect(library.getByLabel('Gate address', { exact: true })).toHaveValue(
-    'Map-selected loading gate',
-  );
+  await expect(
+    library.getByLabel('Entrance address', { exact: true }),
+  ).toHaveValue('Map-selected loading gate');
   await expect(map.locator('.leaflet-marker-icon')).toHaveCount(1);
   const pinBeforeDrag = await library.getByText(/^Selected pin:/).textContent();
   const markerBox = await map.locator('.leaflet-marker-icon').boundingBox();
@@ -543,9 +552,11 @@ test('Vendor saved gates and real Leaflet map preserve state with autocomplete a
     pinBeforeDrag!,
   );
   await library
-    .getByRole('button', { name: 'I verified this gate — confirm' })
+    .getByRole('button', { name: 'Save pickup location', exact: true })
     .click();
-  await expect(library.getByText('Gate confirmed · version 2')).toBeVisible();
+  await expect(
+    library.getByRole('status').filter({ hasText: 'Location saved' }),
+  ).toContainText('Location saved');
   expect(writes).toHaveLength(2);
   expect(writes[0].body).toMatchObject({
     kind: 'PICKUP_GATE',

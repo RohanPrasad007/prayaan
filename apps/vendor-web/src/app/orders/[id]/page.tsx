@@ -1,4 +1,13 @@
 'use client';
+import { useOrderAnchor } from '@/features/orders/use-order-anchor';
+import {
+  cargoStage,
+  orderStage,
+  orderNextAction,
+  visibleConsignments,
+  ordersBackPath,
+  preserveOrdersView,
+} from '@/features/orders/orders-list';
 import { SplitDeliveryPanel } from '@/features/orders/components/split-delivery-panel';
 import { ConsignmentFulfilment } from '@/features/orders/components/consignment-fulfilment';
 import { ConsignmentAssignment } from '@/features/orders/components/consignment-assignment';
@@ -32,7 +41,7 @@ import {
   Award,
   FileCheck,
 } from 'lucide-react';
-import { AggregateOrder, OrderStatus } from '@/types/order';
+import { AggregateOrder } from '@/types/order';
 import { orderService } from '@/services';
 import { orderApiService } from '@/services/api/order-api.service';
 import { paymentApiService } from '@/services/api/payment-api.service';
@@ -44,7 +53,6 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { toast } from 'sonner';
 import { Skeleton } from '@vt/ui/components/skeleton';
-import { OrderStatusBadge } from '@/components/shared/order-status-badge';
 import { BuyerDeliveryReceipts } from '@/features/orders/components/buyer-delivery-receipts';
 import { ConsignmentTransport } from '@/features/orders/components/consignment-transport';
 import {
@@ -61,9 +69,29 @@ import { useAuth } from '@/features/auth/auth-context';
 import { useWorkspace } from '@/features/workspace/workspace-context';
 import { vendorQueryKeys } from '@/features/query/keys';
 import { CarrierQuotePanel } from '@/features/orders/components/carrier-quote-panel';
+import {
+  useWorkflowLocale,
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
 
 interface OrderDetailPageProps {
   params: Promise<{ id: string }>;
+  searchParams?: Promise<{ returnTo?: string | string[] }>;
+}
+
+function displayMoney(minor: unknown, legacy: unknown): string {
+  if (
+    (typeof minor === 'string' && /^\d+$/.test(minor)) ||
+    (typeof minor === 'number' && Number.isSafeInteger(minor) && minor >= 0)
+  )
+    return formatPaymentMinor(String(minor));
+  return typeof legacy === 'number' && Number.isFinite(legacy) && legacy >= 0
+    ? new Intl.NumberFormat('en-IN', {
+        style: 'currency',
+        currency: 'INR',
+      }).format(legacy)
+    : 'Unavailable';
 }
 
 function isOrderNotFound(error: unknown): boolean {
@@ -72,45 +100,13 @@ function isOrderNotFound(error: unknown): boolean {
   return response.status === 404 || response.statusCode === 404;
 }
 
-function dockPhase(
-  orderStatus: OrderStatus,
-  consignmentStatus: OrderStatus | 'ready',
-  isCargoReady?: boolean,
-): 'awaiting' | 'ready' | 'picked_up' | 'delivered' | 'cancelled' {
-  if (orderStatus === 'cancelled' || consignmentStatus === 'cancelled')
-    return 'cancelled';
-  if (orderStatus === 'delivered' || consignmentStatus === 'delivered')
-    return 'delivered';
-  if (
-    consignmentStatus === 'in_transit' ||
-    consignmentStatus === 'delivery_pending_confirmation'
-  )
-    return 'picked_up';
-  if (
-    isCargoReady ||
-    consignmentStatus === 'ready' ||
-    consignmentStatus === 'ready_for_dispatch'
-  )
-    return 'ready';
-  return 'awaiting';
-}
-
-function dockLabel(phase: ReturnType<typeof dockPhase>): string {
-  switch (phase) {
-    case 'delivered':
-      return '✓ Delivered';
-    case 'picked_up':
-      return '✓ Picked Up';
-    case 'ready':
-      return '✓ Staged & Ready for Carrier Pickup';
-    case 'cancelled':
-      return 'Cancelled';
-    default:
-      return 'Awaiting Warehouse Packaging';
-  }
-}
-
-export default function OrderDetailPage({ params }: OrderDetailPageProps) {
+export default function OrderDetailPage({
+  params,
+  searchParams,
+}: OrderDetailPageProps) {
+  const returnTo = ordersBackPath(
+    searchParams ? use(searchParams).returnTo : undefined,
+  );
   const { id } = use(params);
   const { user, status } = useAuth();
   const { activeBusinessId } = useWorkspace();
@@ -118,10 +114,14 @@ export default function OrderDetailPage({ params }: OrderDetailPageProps) {
     <ScopedOrderDetail
       key={`${status === 'authenticated' ? user?.id : ''}:${activeBusinessId || user?.business?.id || ''}:${id}`}
       id={id}
+      returnTo={returnTo}
     />
   );
 }
-function ScopedOrderDetail({ id }: { id: string }) {
+function ScopedOrderDetail({ id, returnTo }: { id: string; returnTo: string }) {
+  const workflowText = useWorkflowPresentation();
+  const vt = useWorkflowMessages();
+  const workflowLocale = useWorkflowLocale();
   const { user, status } = useAuth();
   const { activeBusinessId, hasCapability } = useWorkspace();
 
@@ -134,6 +134,8 @@ function ScopedOrderDetail({ id }: { id: string }) {
     refetchOnMount: 'always',
   });
   const order: AggregateOrder | null = orderQuery.data ?? null;
+  useOrderAnchor(order?.orderId, 'consignment-');
+  useOrderAnchor(order?.orderId, 'pickup-');
   const canSell = status === 'authenticated' && hasCapability('SELLER');
   const isOrderBuyer =
     status === 'authenticated' &&
@@ -200,8 +202,10 @@ function ScopedOrderDetail({ id }: { id: string }) {
       }
       if (lifetime.current.active)
         toast.error(
-          err?.message ||
-            'Could not confirm the simulation record; review current order state.',
+          workflowText(
+            err?.message ||
+              'Could not confirm the simulation record; review current order state.',
+          ),
         );
     } finally {
       lifetime.current.paymentBusy = false;
@@ -226,12 +230,12 @@ function ScopedOrderDetail({ id }: { id: string }) {
         className="container mx-auto max-w-xl space-y-4 px-4 py-16 text-center"
       >
         <h2 className="font-space text-2xl font-bold text-[#112218]">
-          Could not load order
+          {vt('m8b7f55320d26')}
         </h2>
-        <p className="text-sm text-[#475D50]">
-          The order service is unavailable. Try again.
-        </p>
-        <Button onClick={() => void orderQuery.refetch()}>Retry</Button>
+        <p className="text-sm text-[#475D50]">{vt('m5fb19504411e')}</p>
+        <Button onClick={() => void orderQuery.refetch()}>
+          {vt('m942087cc2d41')}
+        </Button>
       </div>
     );
   }
@@ -243,13 +247,15 @@ function ScopedOrderDetail({ id }: { id: string }) {
           <Truck className="h-6 w-6" />
         </div>
         <h2 className="font-space text-2xl font-bold text-[#112218]">
-          Order Not Found
+          {vt('m08b62bea422a')}
         </h2>
         <p className="text-sm text-[#475D50]">
-          No wholesale order found with reference identifier &ldquo;{id}&rdquo;.
+          {vt('mbdd80aaeed24')}
+          {id}
+          {vt('m4039b0b4c28a')}
         </p>
         <Button asChild className="shadow-stamp font-bold">
-          <Link href="/orders">View All Orders</Link>
+          <Link href={returnTo}>{vt('m2d6ea6df9770')}</Link>
         </Button>
       </div>
     );
@@ -261,25 +267,47 @@ function ScopedOrderDetail({ id }: { id: string }) {
     ? order.advancePaymentRecord
     : undefined;
   const hasBalancePaid = buyerFinancialView && !!order.balancePaymentRecord;
+  const ownSellerCargo = order.consignments.some((c) =>
+    isSellerForConsignment(c.supplierId),
+  );
+  const hasTaskWorkspace = isOrderBuyer || ownSellerCargo;
+  const displayedCargo = visibleConsignments(order, businessId);
+  const nextAction = orderNextAction(order, businessId);
+  const nextHref =
+    !isOrderBuyer &&
+    ['Prepare pickup', 'Manage pickup'].includes(nextAction.label)
+      ? `#pickup-${displayedCargo.find((c) => nextAction.href.endsWith(encodeURIComponent(c.consignmentId)))?.consignmentId ?? ''}`
+      : nextAction.label === 'Review freight' ||
+          nextAction.label === 'Review demo advance'
+        ? '#order-freight'
+        : nextAction.label === 'Review delivery PIN'
+          ? '#order-deliveries'
+          : nextAction.label === 'View delivery summary' ||
+              nextAction.label === 'View cancelled order'
+            ? '#order-history'
+            : '#order-deliveries';
   const isDelivered = order.status === 'delivered';
 
   return (
-    <div className="container mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+    <div className="container mx-auto max-w-6xl space-y-6 px-4 py-6 text-[#112218] sm:px-6 sm:py-8">
       {/* Breadcrumb Navigation */}
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <nav
-          aria-label="Breadcrumb"
+          aria-label={vt('m2bd873d6c734')}
           className="flex items-center gap-2 font-mono text-xs text-[#526A5B]"
         >
-          <Link href="/" className="transition-colors hover:text-[#104426]">
-            Dashboard
+          <Link
+            href="/dashboard"
+            className="transition-colors hover:text-[#104426]"
+          >
+            {vt('m67b696468610')}{' '}
           </Link>
           <span>/</span>
           <Link
-            href="/orders"
+            href={returnTo}
             className="transition-colors hover:text-[#104426]"
           >
-            Orders
+            {vt('mb7e8acdd522e')}
           </Link>
           <span>/</span>
           <span className="font-bold text-[#112218]">
@@ -292,53 +320,51 @@ function ScopedOrderDetail({ id }: { id: string }) {
             asChild
             variant="outline"
             size="sm"
-            className="h-8 border border-[#D7E4DC] font-mono text-xs font-bold"
+            className="min-h-11 border border-[#D7E4DC] text-sm font-medium"
           >
-            <Link href="/orders">
-              <ArrowLeft className="mr-1.5 h-3.5 w-3.5" /> All Orders
+            <Link href={returnTo}>
+              <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />{' '}
+              {vt('mea32975230c5')}{' '}
             </Link>
           </Button>
 
           <OrderSummaryDialog order={order} businessId={businessId} />
 
-          <Button
-            asChild
-            size="sm"
-            className="shadow-stamp h-8 bg-[#165B33] font-mono text-xs font-bold hover:bg-[#104426]"
-          >
-            <Link href={`/orders/${order.orderId}/fulfilment`}>
-              <FileCheck className="mr-1 h-3.5 w-3.5" /> Delivery Progress
-            </Link>
-          </Button>
+          {!isOrderBuyer && (
+            <Button
+              asChild
+              size="sm"
+              variant="outline"
+              className="min-h-11 text-sm font-medium"
+            >
+              <Link
+                href={preserveOrdersView(
+                  `/orders/${order.orderId}/fulfilment`,
+                  returnTo,
+                )}
+              >
+                <FileCheck className="mr-1 h-3.5 w-3.5" />{' '}
+                {vt('mde6ca63b316c')}{' '}
+              </Link>
+            </Button>
+          )}
         </div>
       </div>
 
-      {(order.status === 'placed' || order.status === 'confirmed') &&
-        isOrderBuyer && (
-          <CarrierQuotePanel
-            orderId={order.orderId}
-            buyerBusinessId={order.buyerId}
-            consignmentIds={order.consignments
-              .filter((consignment) => consignment.status !== 'cancelled')
-              .map((consignment) => consignment.consignmentId)}
-            onPaid={loadOrder}
-          />
-        )}
-
-      <LandedCost order={order} />
-      <BusinessReviews
-        businessId={order.buyerId}
-        label={order.buyerBusinessName || 'Buyer business'}
-      />
       {/* Header Banner */}
-      <div className="shadow-earth-sm space-y-3 rounded-lg border border-[#D7E4DC] bg-white p-5">
+      <div
+        id="order-overview"
+        className="scroll-mt-24 space-y-4 rounded-xl border border-[#D7E4DC] bg-white p-5 sm:p-6"
+      >
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-          <div className="space-y-1">
+          <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-space text-xl font-bold text-[#112218] sm:text-2xl">
+              <h1 className="text-2xl font-semibold break-words text-[#112218] sm:text-3xl">
                 {order.orderReference}
-              </span>
-              <OrderStatusBadge status={order.status} />
+              </h1>
+              <Badge variant="outline">
+                {vt('m40d6ecf00dc3')} {workflowText(orderStage(order.status))}
+              </Badge>
               {order.contractTermsRef && (
                 <Badge
                   variant="outline"
@@ -349,49 +375,154 @@ function ScopedOrderDetail({ id }: { id: string }) {
                 </Badge>
               )}
             </div>
-            <p className="font-mono text-xs text-[#475D50]">
-              Aggregate wholesale procurement order with multi-supplier
-              consignment allocation.
+            <p className="text-sm text-[#475D50]">
+              {isOrderBuyer
+                ? vt('m99144eb4d4af', {
+                    v0: order.buyerBusinessName || 'your business',
+                    v1: order.consignments.length,
+                    v2:
+                      order.consignments.length === 1
+                        ? 'delivery'
+                        : 'deliveries',
+                  })
+                : vt('mfd2d691ba7df', {
+                    v0: order.buyerBusinessName || 'Buyer',
+                    v1: displayedCargo.length,
+                  })}
             </p>
           </div>
 
           <div className="flex shrink-0 items-center gap-2 self-start sm:self-auto">
             <Button asChild variant="outline" size="sm">
-              <Link href="/issues">Report order issue</Link>
+              <Link href="/issues">{vt('m134dd8fac98e')}</Link>
             </Button>
-
-            <SafeReorder
-              orderId={order.orderId}
-              buyerBusinessId={order.buyerId}
-            />
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4 border-t border-[#D7E4DC] pt-2 font-mono text-xs text-[#475D50]">
+        <div className="flex flex-wrap items-center gap-3 border-t border-[#D7E4DC] pt-3 text-sm text-[#475D50]">
           <div className="flex items-center gap-1.5">
             <Calendar className="h-3.5 w-3.5 text-[#165B33]" />
             <span>
-              Placed:{' '}
-              {new Date(order.createdAt).toLocaleDateString('en-IN', {
+              {vt('m69d70e6803be')}{' '}
+              {new Date(order.createdAt).toLocaleDateString(workflowLocale, {
                 dateStyle: 'medium',
               })}
             </span>
           </div>
-          <span>•</span>
-          <div className="flex items-center gap-1.5">
-            <ShieldCheck className="h-3.5 w-3.5 text-[#15803D]" />
-            <span>Buyer: {order.buyerBusinessName}</span>
-          </div>
-          <span>•</span>
-          <div className="flex items-center gap-1.5">
-            <Truck className="h-3.5 w-3.5 text-[#165B33]" />
-            <span>Consignments: {order.consignments.length}</span>
-          </div>
-          <span>•</span>
           <Badge variant="demo" className="text-[10px]">
             {APP_CONFIG.simulatedPaymentDisclaimer}
           </Badge>
         </div>
+      </div>
+
+      {hasTaskWorkspace && (
+        <>
+          <section
+            aria-label={vt('md6c92918d662')}
+            className="rounded-xl border border-[#BDD8C6] bg-[#EAF4EE] p-5"
+          >
+            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+              <div className="min-w-0 space-y-1">
+                <p className="text-xs font-semibold tracking-wide text-[#165B33]">
+                  {vt('md6c92918d662')}{' '}
+                </p>
+                <h2 className="text-lg font-semibold text-[#112218]">
+                  {workflowText(nextAction.label)}
+                </h2>
+                <p className="max-w-2xl text-sm text-[#475D50]">
+                  {nextAction.label === 'Review freight'
+                    ? vt('m71292427bb91')
+                    : workflowText(nextAction.hint)}
+                </p>
+              </div>
+              <Button asChild className="min-h-11 shrink-0">
+                <Link href={nextHref}>{workflowText(nextAction.label)}</Link>
+              </Button>
+            </div>
+            {orderQuery.isFetching && (
+              <p role="status" className="mt-3 text-sm">
+                {vt('m05d1bc031f29')}{' '}
+              </p>
+            )}
+          </section>
+          <nav
+            aria-label={vt('ma294fb69792f')}
+            className="flex flex-wrap gap-2 rounded-xl border border-[#D7E4DC] bg-white p-2"
+          >
+            {[
+              ['order-overview', 'Overview'],
+              [
+                'order-deliveries',
+                `${isOrderBuyer ? 'Deliveries' : 'Pickup & goods'} (${displayedCargo.length})`,
+              ],
+              ...(isOrderBuyer ? [['order-freight', 'Freight & advance']] : []),
+              ['order-payments', 'Payments'],
+              ['order-history', 'Documents & history'],
+            ].map(([target, label]) => (
+              <Link
+                key={target}
+                href={`#${target}`}
+                className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-[#165B33] hover:bg-[#EAF4EE] focus-visible:outline-2 focus-visible:outline-offset-2"
+              >
+                {label}
+              </Link>
+            ))}
+          </nav>
+        </>
+      )}
+      {isOrderBuyer && (
+        <dl
+          aria-label={vt('m01c22b44d35f')}
+          className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+        >
+          <div className="rounded-xl border border-[#D7E4DC] bg-white p-4">
+            <dt className="text-sm text-[#475D50]">{vt('m735935e2a82e')}</dt>
+            <dd className="mt-1 text-xl font-semibold">
+              {buyerFinancialView
+                ? displayMoney(order.goodsSubtotalMinor, undefined)
+                : vt('mca1844969742')}
+            </dd>
+          </div>
+          <div className="rounded-xl border border-[#D7E4DC] bg-white p-4">
+            <dt className="text-sm text-[#475D50]">{vt('mc1d0a806252f')}</dt>
+            <dd className="mt-1 font-semibold">
+              {order.freightView?.state === 'ACCEPTED'
+                ? vt('ma00fb0c50741')
+                : order.freightView?.state === 'ESTIMATED'
+                  ? vt('mb8df80977a59')
+                  : vt('mbc1c29a467ae')}
+            </dd>
+          </div>
+          <div className="rounded-xl border border-[#D7E4DC] bg-white p-4">
+            <dt className="text-sm text-[#475D50]">{vt('mf7790ac76812')} </dt>
+            <dd className="mt-1 font-semibold">
+              {
+                order.consignments.filter((c) =>
+                  Boolean(c.deliveryReceiptVerifiedAt),
+                ).length
+              }{' '}
+              {vt('m28391d3bc64e')} {order.consignments.length}
+            </dd>
+            <p className="mt-1 text-xs text-[#475D50]">
+              {vt('m27eaf29c82b4')}{' '}
+            </p>
+          </div>
+        </dl>
+      )}
+      <div id="order-freight" className="scroll-mt-24">
+        {(order.status === 'placed' || order.status === 'confirmed') &&
+          isOrderBuyer && (
+            <CarrierQuotePanel
+              orderId={order.orderId}
+              buyerBusinessId={order.buyerId}
+              orderLabel={order.orderReference}
+              buyerLabel={order.buyerBusinessName}
+              consignmentIds={order.consignments
+                .filter((consignment) => consignment.status !== 'cancelled')
+                .map((consignment) => consignment.consignmentId)}
+              onPaid={loadOrder}
+            />
+          )}
       </div>
 
       {/* Advance Payment Confirmation Alert */}
@@ -404,12 +535,12 @@ function ScopedOrderDetail({ id }: { id: string }) {
           <div className="flex flex-1 flex-col justify-between gap-2 sm:flex-row sm:items-center">
             <div>
               <AlertTitle className="font-mono text-xs font-bold text-[#15803D] uppercase">
-                Demo Advance Recorded
+                {vt('m0d4941de9513')}
               </AlertTitle>
               <AlertDescription className="text-xs text-[#112218]">
-                ₹{advanceRecord.amount.toLocaleString()} (
-                {advanceRecord.method.toUpperCase()}) recorded for this order.
-                No real money moved. Ref:{' '}
+                ₹{advanceRecord.amount.toLocaleString(workflowLocale)} (
+                {advanceRecord.method.toUpperCase()}
+                {vt('m562441b590e0')}{' '}
                 <strong>{advanceRecord.transactionReference}</strong>.
               </AlertDescription>
             </div>
@@ -417,7 +548,7 @@ function ScopedOrderDetail({ id }: { id: string }) {
               variant="outline"
               className="shrink-0 self-start border-[#15803D] bg-white font-mono text-[10px] text-[#15803D] sm:self-center"
             >
-              Simulation Only
+              {vt('m9fbee1fa2fcd')}
             </Badge>
           </div>
         </Alert>
@@ -433,52 +564,88 @@ function ScopedOrderDetail({ id }: { id: string }) {
           <div className="flex flex-1 flex-col justify-between gap-2 sm:flex-row sm:items-center">
             <div>
               <AlertTitle className="font-mono text-xs font-bold text-[#15803D] uppercase">
-                Demo Balance Recorded
+                {vt('mb213b3b873f1')}
               </AlertTitle>
               <AlertDescription className="text-xs text-[#112218]">
-                ₹{order.balancePaymentRecord?.amount.toLocaleString()} recorded
-                after confirmed delivery. No real money moved.
+                ₹
+                {order.balancePaymentRecord?.amount.toLocaleString(
+                  workflowLocale,
+                )}{' '}
+                {vt('m51a33b6e4c40')}
               </AlertDescription>
             </div>
             <Badge
               variant="outline"
               className="shrink-0 self-start border-[#15803D] bg-white font-mono text-[10px] text-[#15803D] sm:self-center"
             >
-              Simulation Only
+              {vt('m9fbee1fa2fcd')}
             </Badge>
           </div>
         </Alert>
       )}
 
-      {isOrderBuyer && user?.id && (
-        <BuyerDeliveryReceipts
-          order={order}
-          userId={user.id}
-          businessId={businessId}
-          readValid={!orderQuery.isError && !orderQuery.isFetching}
-          refreshing={orderQuery.isFetching}
-          onSaved={async () => {
-            const result = await orderQuery.refetch();
-            if (result.error) throw result.error;
-            if (!result.data)
-              throw new Error('Current delivery readback is unavailable.');
-          }}
-        />
-      )}
+      <section
+        id="order-deliveries"
+        aria-label={vt('m2eb75b5144e5')}
+        className="scroll-mt-24 space-y-5"
+      >
+        {isOrderBuyer && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold">{vt('m5f743a8bf342')}</h2>
+            <Button asChild variant="outline" className="min-h-11">
+              <Link
+                href={preserveOrdersView(
+                  `/orders/${order.orderId}/fulfilment`,
+                  returnTo,
+                )}
+              >
+                {vt('mde6ca63b316c')}{' '}
+              </Link>
+            </Button>
+          </div>
+        )}
+        {isOrderBuyer && user?.id && (
+          <BuyerDeliveryReceipts
+            order={order}
+            userId={user.id}
+            businessId={businessId}
+            readValid={!orderQuery.isError && !orderQuery.isFetching}
+            refreshing={orderQuery.isFetching}
+            onSaved={async () => {
+              const result = await orderQuery.refetch();
+              if (result.error) throw result.error;
+              if (!result.data)
+                throw new Error('Current delivery readback is unavailable.');
+            }}
+          />
+        )}
 
-      {isOrderBuyer && user?.id && (
-        <SplitDeliveryPanel
-          order={order}
-          userId={user.id}
-          businessId={businessId}
-          onSaved={async () => {
-            const result = await orderQuery.refetch();
-            if (result.error) throw result.error;
-          }}
-        />
-      )}
-      {/* Active Order Corridor Map Presentation */}
-      <ConsignmentTransport order={order} />
+        {isOrderBuyer && user?.id && (
+          <details className="rounded-xl border border-[#D7E4DC] bg-white p-4">
+            <summary className="min-h-11 cursor-pointer py-3 font-medium">
+              {vt('m4b8ee0f4175c')}{' '}
+            </summary>
+            <SplitDeliveryPanel
+              order={order}
+              userId={user.id}
+              businessId={businessId}
+              onSaved={async () => {
+                const result = await orderQuery.refetch();
+                if (result.error) throw result.error;
+              }}
+            />
+          </details>
+        )}
+        {/* Active Order Corridor Map Presentation */}
+        <details className="rounded-xl border border-[#D7E4DC] bg-white p-4">
+          <summary className="min-h-11 cursor-pointer py-3 font-medium">
+            {vt('m23571c7b59ed')}{' '}
+          </summary>
+          <ConsignmentTransport
+            order={{ ...order, consignments: displayedCargo }}
+          />
+        </details>
+      </section>
 
       {/* Two-Column Details */}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
@@ -486,24 +653,28 @@ function ScopedOrderDetail({ id }: { id: string }) {
         <div className="space-y-6 lg:col-span-2">
           {/* Supplier Consignments */}
           <div className="space-y-4">
-            <h3 className="font-space flex items-center justify-between text-base font-bold tracking-wide text-[#112218] uppercase">
-              <span>Consignment Allocations ({order.consignments.length})</span>
-              <span className="font-mono text-xs font-normal text-[#526A5B] lowercase">
-                multi-supplier corridor breakdown
+            <h2 className="flex flex-wrap items-center justify-between gap-2 text-lg font-semibold text-[#112218]">
+              <span>
+                {isOrderBuyer ? vt('md359f2a7710e') : vt('m8753d2524a0c')} (
+                {displayedCargo.length})
               </span>
-            </h3>
+              <span className="font-mono text-xs font-normal text-[#526A5B] lowercase">
+                {vt('m0427318d09de')}{' '}
+              </span>
+            </h2>
 
-            {order.consignments.map((consignment, idx) => (
+            {displayedCargo.map((consignment, idx) => (
               <Card
                 key={consignment.consignmentId}
-                className="shadow-earth-sm overflow-hidden border border-[#D7E4DC] bg-white"
+                id={`consignment-${consignment.consignmentId}`}
+                className="shadow-earth-sm scroll-mt-24 overflow-hidden border border-[#D7E4DC] bg-white"
               >
                 <CardHeader className="flex flex-col justify-between gap-2 border-b border-[#D7E4DC] bg-[#F0F5F2] p-4 pb-2 sm:flex-row sm:items-center">
                   <div>
                     <span className="font-mono text-[10px] font-bold text-[#165B33] uppercase">
-                      Consignment {idx + 1}
+                      {vt('mb7b3ed2060cd')} {idx + 1}
                     </span>
-                    <h4 className="font-space flex items-center gap-1.5 text-sm font-bold text-[#112218]">
+                    <h4 className="flex items-center gap-1.5 text-base font-semibold text-[#112218]">
                       <ShieldCheck className="h-4 w-4 text-[#15803D]" />
                       {consignment.supplierName}
                     </h4>
@@ -511,23 +682,32 @@ function ScopedOrderDetail({ id }: { id: string }) {
                       className="text-sm underline"
                       href={`/operations/address-changes?consignmentId=${encodeURIComponent(consignment.consignmentId)}`}
                     >
-                      Review or correct booked gate
+                      {vt('ma00701a5b494')}{' '}
                     </Link>
                   </div>
-                  <div className="flex items-center gap-1.5 font-mono text-xs text-[#475D50]">
+                  <div className="flex min-w-0 items-start gap-1.5 text-sm text-[#475D50]">
                     <MapPin className="h-3.5 w-3.5 text-[#165B33]" />
-                    <span>{consignment.originLocation}</span>
+                    <span className="min-w-0 break-words">
+                      {consignment.originLocation} →{' '}
+                      {consignment.destinationLocation}
+                    </span>
                   </div>
                 </CardHeader>
 
-                <CardContent className="space-y-3 p-4 font-mono text-xs">
+                <CardContent className="space-y-4 p-4 text-sm">
+                  {(isOrderBuyer || ownSellerCargo) && (
+                    <p className="inline-flex rounded-full bg-[#EAF4EE] px-3 py-1 text-sm font-medium text-[#165B33]">
+                      {vt('mddad51e3d7ec')}{' '}
+                      {workflowText(cargoStage(consignment))}
+                    </p>
+                  )}
                   {consignment.estimatedDeliveryAt && (
                     <p>
-                      Estimated delivery:{' '}
+                      {vt('ma0759b122401')}{' '}
                       {new Date(consignment.estimatedDeliveryAt).toLocaleString(
-                        'en-IN',
+                        workflowLocale,
                       )}{' '}
-                      · updated for the current route; not guaranteed
+                      {vt('mb780ca84fff6')}
                     </p>
                   )}
                   <ConsignmentAssignment
@@ -538,102 +718,6 @@ function ScopedOrderDetail({ id }: { id: string }) {
                     }}
                   />
 
-                  {/* Consignment Items */}
-                  <div className="space-y-1.5">
-                    {consignment.items.map((item) => (
-                      <div
-                        key={item.id}
-                        className="flex items-center justify-between border-b border-dashed border-[#D7E4DC] py-1 text-[#475D50]"
-                      >
-                        <div>
-                          <span className="font-bold text-[#112218]">
-                            {item.productTitle}
-                          </span>
-                          <SaleUnitDetails
-                            unit={item.unit}
-                            unitsPerPack={item.unitsPerPackSnapshot}
-                            quantity={item.quantityText ?? item.quantity}
-                            historical
-                          />
-                          <span className="ml-2 text-[11px] text-[#526A5B]">
-                            ({item.quantity} {item.unit} @ ₹
-                            {(item.pricePerUnit ?? 0).toLocaleString()})
-                          </span>
-                        </div>
-                        <span className="num-tabular font-bold text-[#112218]">
-                          ₹{(item.subtotal ?? 0).toLocaleString()}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Financial subtotal */}
-                  <div className="space-y-1 pt-1">
-                    <div className="flex justify-between text-[#475D50]">
-                      <span>Goods Subtotal:</span>
-                      <span className="num-tabular font-bold">
-                        ₹{(consignment.goodsSubtotal ?? 0).toLocaleString()}
-                      </span>
-                    </div>
-                    <p>
-                      {freightLabel(
-                        normalizeFreightView(
-                          consignment.freightView,
-                          isOrderBuyer ? 'BUYER_ORDER' : 'SELLER_GOODS',
-                        ),
-                      )}
-                    </p>
-                    {isOrderBuyer && (
-                      <div className="flex justify-between border-t border-[#D7E4DC] pt-1 font-bold text-[#112218]">
-                        <span>Accepted consignment total:</span>
-                        <span>
-                          {consignment.freightView?.state === 'ACCEPTED' &&
-                          consignment.consignmentTotalMinor != null
-                            ? formatPaymentMinor(
-                                String(consignment.consignmentTotalMinor),
-                              )
-                            : 'Unavailable'}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Seller Cargo Readiness Action */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#D7E4DC] pt-2">
-                    <div className="flex flex-col gap-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[10px] text-[#526A5B] uppercase">
-                          Loading Bay Staging:
-                        </span>
-                        <span
-                          className={`rounded px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${
-                            ['ready', 'picked_up', 'delivered'].includes(
-                              dockPhase(
-                                order.status,
-                                consignment.status,
-                                consignment.isCargoReady,
-                              ),
-                            )
-                              ? 'border border-[#15803D] bg-[#F4F9F4] text-[#15803D]'
-                              : 'border border-amber-600 bg-amber-50 text-amber-800'
-                          }`}
-                        >
-                          {dockLabel(
-                            dockPhase(
-                              order.status,
-                              consignment.status,
-                              consignment.isCargoReady,
-                            ),
-                          )}
-                        </span>
-                      </div>
-                      <span className="text-[10px] text-[#526A5B]">
-                        {isSellerForConsignment(consignment.supplierId)
-                          ? 'Review packing and explicitly stage cargo below. Driver pickup PIN requires fresh freight and assignment checks.'
-                          : 'The supplier is preparing and packaging this consignment at the origin loading dock for carrier pickup.'}
-                      </span>
-                    </div>
-                  </div>
                   {isSellerForConsignment(consignment.supplierId) &&
                     user?.id && (
                       <ConsignmentFulfilment
@@ -658,60 +742,150 @@ function ScopedOrderDetail({ id }: { id: string }) {
                         }}
                       />
                     )}
-                  <BusinessReviews
-                    businessId={consignment.supplierId}
-                    label={consignment.supplierName || 'Seller business'}
-                  />
-                  {(isOrderBuyer ||
-                    isSellerForConsignment(consignment.supplierId)) && (
-                    <>
-                      <ConsignmentWeight
-                        consignmentId={consignment.consignmentId}
-                        businessId={businessId}
-                        buyerBusinessId={order.buyerId}
-                        sellerBusinessId={consignment.supplierId}
-                        status={consignment.backendStatus ?? consignment.status}
+                  {/* Consignment Items */}
+                  <div className="space-y-3">
+                    {consignment.items.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex flex-wrap items-start justify-between gap-3 border-b border-[#D7E4DC] py-3 text-[#475D50]"
+                      >
+                        <div>
+                          <span className="font-bold text-[#112218]">
+                            {item.productTitle}
+                          </span>
+                          <p className="mt-1 text-sm">
+                            {item.quantityText ?? item.quantity} {item.unit} ·{' '}
+                            {displayMoney(
+                              item.unitPriceMinor,
+                              item.pricePerUnit,
+                            )}{' '}
+                            / {item.unit}
+                          </p>
+                          <details className="mt-1 text-xs">
+                            <summary className="min-h-11 cursor-pointer py-3">
+                              {vt('mcb4e622e4965')}{' '}
+                            </summary>
+                            <SaleUnitDetails
+                              unit={item.unit}
+                              unitsPerPack={item.unitsPerPackSnapshot}
+                              quantity={item.quantityText ?? item.quantity}
+                              historical
+                            />
+                          </details>
+                        </div>
+                        <span className="num-tabular font-bold text-[#112218]">
+                          {displayMoney(item.lineTotalMinor, item.subtotal)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Financial subtotal */}
+                  <div className="space-y-1 pt-1">
+                    <div className="flex justify-between text-[#475D50]">
+                      <span>{vt('m23ad43ae8390')}</span>
+                      <span className="num-tabular font-bold">
+                        {displayMoney(
+                          consignment.goodsSubtotalMinor,
+                          consignment.goodsSubtotal,
+                        )}
+                      </span>
+                    </div>
+                    <p>
+                      {workflowText(
+                        freightLabel(
+                          normalizeFreightView(
+                            consignment.freightView,
+                            isOrderBuyer ? 'BUYER_ORDER' : 'SELLER_GOODS',
+                          ),
+                        ),
+                      )}
+                    </p>
+                    {isOrderBuyer && (
+                      <div className="flex justify-between border-t border-[#D7E4DC] pt-1 font-bold text-[#112218]">
+                        <span>{vt('m9ff9d1e4fdb3')}</span>
+                        <span>
+                          {consignment.freightView?.state === 'ACCEPTED' &&
+                          consignment.consignmentTotalMinor != null
+                            ? formatPaymentMinor(
+                                String(consignment.consignmentTotalMinor),
+                              )
+                            : vt('mca1844969742')}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  <details className="rounded-lg border border-[#D7E4DC] p-3">
+                    <summary className="min-h-11 cursor-pointer py-3 font-medium">
+                      {vt('ma17bff60a0cb')}{' '}
+                    </summary>
+                    <div className="space-y-4 pt-3">
+                      <BusinessReviews
+                        businessId={consignment.supplierId}
+                        label={consignment.supplierName || vt('me4581e4d0bd9')}
                       />
-                      <ConsignmentContacts
-                        order={order}
-                        cargo={consignment}
-                        readValid={
-                          !orderQuery.isError && !orderQuery.isFetching
-                        }
-                        onSaved={async () => {
-                          const result = await orderQuery.refetch();
-                          if (result.error) throw result.error;
-                          if (!result.data)
-                            throw Error(
-                              'Current order contact readback is unavailable.',
-                            );
-                        }}
-                      />
-                      <ConsignmentEway
-                        consignmentId={consignment.consignmentId}
-                        sellerBusinessId={consignment.supplierId}
-                        buyerBusinessId={order.buyerId}
-                        status={consignment.backendStatus ?? consignment.status}
-                      />
-                      <ConsignmentDocuments
-                        tripId={consignment.tripId ?? ''}
-                        consignmentId={consignment.consignmentId}
-                        orderId={order.orderId}
-                        businessId={businessId}
-                        buyerBusinessId={order.buyerId}
-                        sellerBusinessId={consignment.supplierId}
-                      />
-                      <ConsignmentReview
-                        consignmentId={consignment.consignmentId}
-                        businessId={businessId}
-                        delivered={
-                          (
-                            consignment.backendStatus ?? consignment.status
-                          ).toUpperCase() === 'DELIVERED'
-                        }
-                      />
-                    </>
-                  )}
+                      {(isOrderBuyer ||
+                        isSellerForConsignment(consignment.supplierId)) && (
+                        <>
+                          <ConsignmentWeight
+                            consignmentId={consignment.consignmentId}
+                            businessId={businessId}
+                            buyerBusinessId={order.buyerId}
+                            sellerBusinessId={consignment.supplierId}
+                            status={
+                              consignment.backendStatus ?? consignment.status
+                            }
+                          />
+                          <ConsignmentContacts
+                            order={order}
+                            cargo={consignment}
+                            readValid={
+                              !orderQuery.isError && !orderQuery.isFetching
+                            }
+                            onSaved={async () => {
+                              const result = await orderQuery.refetch();
+                              if (result.error) throw result.error;
+                              if (!result.data)
+                                throw Error(
+                                  'Current order contact readback is unavailable.',
+                                );
+                            }}
+                          />
+                          {!isOrderBuyer && (
+                            <>
+                              <ConsignmentEway
+                                consignmentId={consignment.consignmentId}
+                                sellerBusinessId={consignment.supplierId}
+                                buyerBusinessId={order.buyerId}
+                                status={
+                                  consignment.backendStatus ??
+                                  consignment.status
+                                }
+                              />
+                              <ConsignmentDocuments
+                                tripId={consignment.tripId ?? ''}
+                                consignmentId={consignment.consignmentId}
+                                orderId={order.orderId}
+                                businessId={businessId}
+                                buyerBusinessId={order.buyerId}
+                                sellerBusinessId={consignment.supplierId}
+                              />
+                            </>
+                          )}
+                          <ConsignmentReview
+                            consignmentId={consignment.consignmentId}
+                            businessId={businessId}
+                            delivered={
+                              (
+                                consignment.backendStatus ?? consignment.status
+                              ).toUpperCase() === 'DELIVERED'
+                            }
+                          />
+                        </>
+                      )}
+                    </div>
+                  </details>
                 </CardContent>
               </Card>
             ))}
@@ -726,107 +900,155 @@ function ScopedOrderDetail({ id }: { id: string }) {
                 throw Error('Current order release readback is unavailable.');
             }}
           />
-          {/* Accepted Contract Terms Presentation per PRD §4.10 Task 6 */}
-          {order.contractTermsRef && (
-            <Card className="shadow-earth-sm border border-[#15803D] bg-[#F6F9F7]">
-              <CardHeader className="border-b border-[#D7E4DC] bg-[#F4F9F4] p-4 pb-2">
-                <CardTitle className="font-space flex items-center gap-2 text-sm font-bold tracking-wide text-[#15803D] uppercase">
-                  <ShieldCheck className="h-4 w-4" />
-                  Contracted Commercial Terms Version
+          <details
+            id="order-history"
+            className="scroll-mt-24 rounded-xl border border-[#D7E4DC] bg-white p-4"
+          >
+            <summary className="min-h-11 cursor-pointer py-3 text-base font-semibold">
+              {vt('md711d0b6f8a7')}{' '}
+            </summary>
+            <p className="mb-4 text-sm text-[#475D50]">
+              {vt('md32b46b6fd60')}{' '}
+            </p>
+            {isOrderBuyer &&
+              order.consignments.map((consignment) => (
+                <details
+                  key={consignment.consignmentId}
+                  className="mb-4 rounded-lg border border-[#D7E4DC] p-3"
+                >
+                  <summary className="min-h-11 cursor-pointer py-3 font-medium">
+                    {consignment.supplierName || vt('m01498fa31d5a')} ·{' '}
+                    {consignment.destinationLocation || vt('m730f66958d23')}{' '}
+                    {vt('m0e023d9c5bfc')}{' '}
+                  </summary>
+                  <div className="space-y-4 pt-3">
+                    <ConsignmentEway
+                      consignmentId={consignment.consignmentId}
+                      sellerBusinessId={consignment.supplierId}
+                      buyerBusinessId={order.buyerId}
+                      status={consignment.backendStatus ?? consignment.status}
+                    />
+                    <ConsignmentDocuments
+                      tripId={consignment.tripId ?? ''}
+                      consignmentId={consignment.consignmentId}
+                      orderId={order.orderId}
+                      businessId={businessId}
+                      buyerBusinessId={order.buyerId}
+                      sellerBusinessId={consignment.supplierId}
+                    />
+                  </div>
+                </details>
+              ))}
+            <LandedCost order={order} />
+            <BusinessReviews
+              businessId={order.buyerId}
+              label={order.buyerBusinessName || vt('m6e4229b26595')}
+            />
+            {/* Accepted Contract Terms Presentation per PRD §4.10 Task 6 */}
+            {order.contractTermsRef && (
+              <Card className="shadow-earth-sm border border-[#15803D] bg-[#F6F9F7]">
+                <CardHeader className="border-b border-[#D7E4DC] bg-[#F4F9F4] p-4 pb-2">
+                  <CardTitle className="font-space flex items-center gap-2 text-sm font-bold tracking-wide text-[#15803D] uppercase">
+                    <ShieldCheck className="h-4 w-4" />
+                    {vt('ma92679999954')}{' '}
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2 p-4 font-mono text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[#475D50]">
+                      {vt('mdcb5ec3aa94d')}{' '}
+                    </span>
+                    <strong className="text-[#112218]">
+                      {order.contractTermsRef}
+                    </strong>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[#475D50]">
+                      {vt('mdaf52b6e6da8')}{' '}
+                    </span>
+                    <strong className="text-[#15803D]">
+                      {vt('m45fcde5fa179')}{' '}
+                    </strong>
+                  </div>
+                  <p className="border-t border-[#D7E4DC] pt-1 text-[11px] text-[#526A5B]">
+                    {vt('mcdbc0b36055b')} {BRAND_CONFIG.protocolName}
+                    {vt('m9b57736c2bff')}{' '}
+                  </p>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Progress Timeline */}
+            <Card className="shadow-earth-sm border border-[#D7E4DC] bg-white">
+              <CardHeader className="border-b border-[#D7E4DC] bg-[#F0F5F2] p-4 pb-2">
+                <CardTitle className="font-space flex items-center gap-2 text-sm font-bold tracking-wide text-[#112218] uppercase">
+                  <Clock className="h-4 w-4 text-[#165B33]" />
+                  {vt('m928f25e77cbd')}{' '}
                 </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-2 p-4 font-mono text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-[#475D50]">
-                    Contract Version Reference:
-                  </span>
-                  <strong className="text-[#112218]">
-                    {order.contractTermsRef}
-                  </strong>
+              <CardContent className="p-4">
+                <div className="relative space-y-4 pl-6 before:absolute before:top-2 before:bottom-2 before:left-2 before:w-0.5 before:bg-[#D7E4DC]">
+                  {order.timeline.map((event, eIdx) => (
+                    <div
+                      key={event.id || eIdx}
+                      className="relative space-y-0.5 font-mono text-xs"
+                    >
+                      <div
+                        className={`absolute top-1 -left-6 h-2.5 w-2.5 rounded-full ring-4 ring-[#F0F5F2] ${
+                          event.status === 'delivered'
+                            ? 'bg-[#15803D]'
+                            : event.status === 'issue_raised'
+                              ? 'bg-[#DC2626]'
+                              : 'bg-[#165B33]'
+                        }`}
+                      />
+                      <div className="flex items-center justify-between">
+                        <strong className="font-space text-[#112218]">
+                          {event.title}
+                        </strong>
+                        <span className="text-[10px] text-[#526A5B]">
+                          {new Date(event.timestamp).toLocaleTimeString(
+                            vt('mcc1e1f612bb4'),
+                            {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            },
+                          )}{' '}
+                          •{' '}
+                          {new Date(event.timestamp).toLocaleDateString(
+                            vt('mcc1e1f612bb4'),
+                            {
+                              dateStyle: 'short',
+                            },
+                          )}
+                        </span>
+                      </div>
+                      <p className="font-sans text-[11px] leading-relaxed text-[#475D50]">
+                        {event.description}
+                      </p>
+                      {event.documentRef && (
+                        <span className="inline-block rounded border border-[#D7E4DC] bg-[#F0F5F2] px-1.5 py-0.5 text-[10px] font-bold text-[#165B33]">
+                          {vt('mb6b5802709d9')} {event.documentRef}
+                        </span>
+                      )}
+                    </div>
+                  ))}
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-[#475D50]">
-                    Agreed Advance Protocol:
-                  </span>
-                  <strong className="text-[#15803D]">
-                    Recorded order schedule is separate from direct-bank
-                    full-credit release. Review current amounts and accepted
-                    terms.
-                  </strong>
-                </div>
-                <p className="border-t border-[#D7E4DC] pt-1 text-[11px] text-[#526A5B]">
-                  Commercial reference under {BRAND_CONFIG.protocolName}. This
-                  display does not establish bank settlement, escrow or
-                  government verification.
-                </p>
               </CardContent>
             </Card>
-          )}
-
-          {/* Progress Timeline */}
-          <Card className="shadow-earth-sm border border-[#D7E4DC] bg-white">
-            <CardHeader className="border-b border-[#D7E4DC] bg-[#F0F5F2] p-4 pb-2">
-              <CardTitle className="font-space flex items-center gap-2 text-sm font-bold tracking-wide text-[#112218] uppercase">
-                <Clock className="h-4 w-4 text-[#165B33]" />
-                Consignment Milestones &amp; Dispatch Timeline
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-4">
-              <div className="relative space-y-4 pl-6 before:absolute before:top-2 before:bottom-2 before:left-2 before:w-0.5 before:bg-[#D7E4DC]">
-                {order.timeline.map((event, eIdx) => (
-                  <div
-                    key={event.id || eIdx}
-                    className="relative space-y-0.5 font-mono text-xs"
-                  >
-                    <div
-                      className={`absolute top-1 -left-6 h-2.5 w-2.5 rounded-full ring-4 ring-[#F0F5F2] ${
-                        event.status === 'delivered'
-                          ? 'bg-[#15803D]'
-                          : event.status === 'issue_raised'
-                            ? 'bg-[#DC2626]'
-                            : 'bg-[#165B33]'
-                      }`}
-                    />
-                    <div className="flex items-center justify-between">
-                      <strong className="font-space text-[#112218]">
-                        {event.title}
-                      </strong>
-                      <span className="text-[10px] text-[#526A5B]">
-                        {new Date(event.timestamp).toLocaleTimeString('en-IN', {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}{' '}
-                        •{' '}
-                        {new Date(event.timestamp).toLocaleDateString('en-IN', {
-                          dateStyle: 'short',
-                        })}
-                      </span>
-                    </div>
-                    <p className="font-sans text-[11px] leading-relaxed text-[#475D50]">
-                      {event.description}
-                    </p>
-                    {event.documentRef && (
-                      <span className="inline-block rounded border border-[#D7E4DC] bg-[#F0F5F2] px-1.5 py-0.5 text-[10px] font-bold text-[#165B33]">
-                        Doc Ref: {event.documentRef}
-                      </span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+          </details>
         </div>
 
         {/* Right Column: Financial overview */}
-        <div>
-          <Card className="shadow-earth sticky top-24 overflow-hidden border border-[#165B33] bg-white">
-            <CardHeader className="border-b-2 border-[#D7E4DC] bg-[#F0F5F2] p-4 pb-3">
-              <CardTitle className="font-space text-base font-bold tracking-wide text-[#112218] uppercase">
-                Financial overview
+        <div id="order-payments" className="min-w-0 scroll-mt-24">
+          <Card className="overflow-hidden rounded-xl border border-[#D7E4DC] bg-white shadow-sm">
+            <CardHeader className="border-b border-[#D7E4DC] bg-[#F0F5F2] p-4">
+              <CardTitle className="text-lg font-semibold text-[#112218]">
+                {vt('mf5da0e83068c')}{' '}
               </CardTitle>
             </CardHeader>
 
-            <CardContent className="space-y-3 p-4 font-mono text-xs">
+            <CardContent className="space-y-4 p-4 text-sm">
               <OrderFinancials order={order} businessId={businessId} />
             </CardContent>
 
@@ -848,36 +1070,48 @@ function ScopedOrderDetail({ id }: { id: string }) {
                   >
                     <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
                     {payingBalance
-                      ? 'Recording simulation...'
-                      : `Record simulated balance ${formatPaymentMinor(order.paymentSummary.balanceDueMinor)}`}
+                      ? vt('m97a605b6a260')
+                      : vt('m86aabcf6096d', {
+                          v0: formatPaymentMinor(
+                            order.paymentSummary.balanceDueMinor,
+                          ),
+                        })}
                   </Button>
                 )}
 
-              <OrderSummaryDialog
-                order={order}
-                businessId={businessId}
-                trigger={
-                  <Button className="shadow-stamp w-full bg-[#15803D] font-mono text-xs font-bold text-white hover:bg-[#126B33]">
-                    <FileText className="mr-1.5 h-3.5 w-3.5" />
-                    Order Summary
+              {!isOrderBuyer && (
+                <>
+                  <OrderSummaryDialog
+                    order={order}
+                    businessId={businessId}
+                    trigger={
+                      <Button className="shadow-stamp w-full bg-[#15803D] font-mono text-xs font-bold text-white hover:bg-[#126B33]">
+                        <FileText className="mr-1.5 h-3.5 w-3.5" />
+                        {vt('m46bb669f4bac')}{' '}
+                      </Button>
+                    }
+                  />
+
+                  <Button
+                    asChild
+                    className="shadow-stamp w-full bg-[#165B33] font-bold hover:bg-[#104426]"
+                  >
+                    <Link
+                      href={preserveOrdersView(
+                        `/orders/${order.orderId}/fulfilment`,
+                        returnTo,
+                      )}
+                    >
+                      <FileCheck className="mr-1.5 h-3.5 w-3.5" />
+                      {vt('mde6ca63b316c')}{' '}
+                    </Link>
                   </Button>
-                }
-              />
-
-              <Button
-                asChild
-                className="shadow-stamp w-full bg-[#165B33] font-bold hover:bg-[#104426]"
-              >
-                <Link href={`/orders/${order.orderId}/fulfilment`}>
-                  <FileCheck className="mr-1.5 h-3.5 w-3.5" />
-                  Delivery Progress
-                </Link>
-              </Button>
-
+                </>
+              )}
               <SafeReorder
                 orderId={order.orderId}
                 buyerBusinessId={order.buyerId}
-                label="Review entire order reorder"
+                label={vt('m1c4cbebbb306')}
               />
 
               <Button
@@ -885,9 +1119,9 @@ function ScopedOrderDetail({ id }: { id: string }) {
                 variant="ghost"
                 className="w-full font-mono text-xs text-[#475D50]"
               >
-                <Link href="/orders">
-                  <ArrowLeft className="mr-1 h-3 w-3" /> Back to Orders
-                  Directory
+                <Link href={returnTo}>
+                  <ArrowLeft className="mr-1 h-3 w-3" />{' '}
+                  {vt('m2ea6c89b1b24')}{' '}
                 </Link>
               </Button>
             </div>

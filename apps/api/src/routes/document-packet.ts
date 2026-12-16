@@ -1,3 +1,12 @@
+import {
+  createDocumentTranslator,
+  translateDocumentNotice,
+} from '../document-copy.js';
+import {
+  requestPresentationLanguage,
+  resolvePresentationLanguage,
+  presentationLocales,
+} from '../presentation-language.js';
 import { config } from '../config.js';
 import { tripRoadRecord, printableBookedGate } from '../trip-road-record.js';
 import { createHash } from 'node:crypto';
@@ -388,6 +397,8 @@ const packetPdf = asyncRoute(async (request, response) => {
       ? undefined
       : parse(uuid, request.params.consignmentId);
   const packet = await manifest(actor, tripId, consignmentId);
+  const language = requestPresentationLanguage.getStore();
+  const t = createDocumentTranslator(language);
   if (packet.consignments.length > 50)
     throw new ApiError(
       413,
@@ -395,39 +406,77 @@ const packetPdf = asyncRoute(async (request, response) => {
       'Print at most 50 consignments at once',
     );
   const cover = [
-    `${config.APP_NAME} trip document packet`,
-    `Trip: ${tripId}`,
-    `Revision: ${packet.revision}`,
-    'Private application record. An invoice draft is not an issued tax invoice.',
-    'Party-supplied e-way evidence is not government verified; simulated records are invalid for inspection.',
+    t('packetTitle', { brand: config.APP_NAME }),
+    t('trip', { ref: tripId }),
+    t('revision', { version: packet.revision }),
+    t('privateRecord'),
+    t('ewayNotice'),
     '',
   ];
   if (packet.road) {
     cover.push(
-      `Saved road data: ${packet.road.status}; trip version ${packet.road.tripVersion}`,
+      t('roadData', {
+        status: packet.road.status,
+        version: packet.road.tripVersion,
+      }),
     );
     cover.push(
       packet.road.distanceM == null
-        ? 'No authoritative journey distance is available.'
-        : `Directed distance: ${(packet.road.distanceM / 1000).toFixed(2)} km`,
+        ? t('noDistance')
+        : t('directedDistance', {
+            distance: (packet.road.distanceM / 1000).toFixed(2),
+          }),
     );
     for (const leg of packet.road.legs)
       cover.push(
-        `Leg ${leg.sequence + 1}: ${leg.authoritative ? `${leg.distanceM} m; ${leg.provider}/${leg.profile}; observed ${leg.observedAt}; route version ${leg.routeVersion ?? 'not supplied'}` : `${leg.source}; authoritative distance unavailable`}`,
+        leg.authoritative
+          ? t('roadLeg', {
+              number: leg.sequence + 1,
+              distance: leg.distanceM,
+              provider: leg.provider,
+              profile: leg.profile,
+              at: leg.observedAt,
+              version: leg.routeVersion ?? t('notSupplied'),
+            })
+          : t('roadLegUnavailable', {
+              number: leg.sequence + 1,
+              source: leg.source,
+            }),
       );
-    cover.push(packet.road.notice, '');
+    cover.push(
+      t('roadSafety') +
+        ' Data © Geoapify / Openrouteservice, © OpenStreetMap contributors.',
+      '',
+    );
   }
   for (const cargo of packet.consignments) {
     cover.push(
-      `Consignment: ${cargo.consignmentRef}`,
-      `Booked pickup: ${printableBookedGate(cargo.bookedOrigin)}`,
-      `Booked delivery: ${printableBookedGate(cargo.bookedDestination)}`,
+      t('consignment', { ref: cargo.consignmentRef }),
+      t('bookedPickup', {
+        address: printableBookedGate(cargo.bookedOrigin, language),
+      }),
+      t('bookedDelivery', {
+        address: printableBookedGate(cargo.bookedDestination, language),
+      }),
     );
     for (const entry of cargo.documents)
-      cover.push(`${entry.kind}: ${entry.status} — ${entry.notice}`);
+      cover.push(
+        t('entry', {
+          kind: entry.kind,
+          status: entry.status,
+          notice: translateDocumentNotice(
+            entry.notice,
+            language,
+            config.APP_NAME,
+          ),
+        }),
+      );
     cover.push('');
   }
   const bundle = await PDFDocument.create();
+  bundle.setLanguage(
+    presentationLocales[resolvePresentationLanguage(language)],
+  );
   const append = async (bytes: Uint8Array) => {
     const document = await PDFDocument.load(bytes);
     for (const page of await bundle.copyPages(

@@ -526,7 +526,13 @@ it('edits a saved pickup explicitly, retains its photo and posts an audited corr
   expect(screen.getByLabelText('Actual Rice (KG)').props.editable).toBe(false);
   await fireEvent.press(screen.getByText('EDIT SAVED PICKUP'));
   expect(screen.getByLabelText('Actual Rice (KG)').props.editable).toBe(true);
+  expect(screen.getByText('Previously saved → Your correction')).toBeTruthy();
+  expect(screen.getByLabelText('Pickup correction reason')).toHaveProp(
+    'multiline',
+    true,
+  );
   await fireEvent.changeText(screen.getByLabelText('Actual Rice (KG)'), '2.5');
+  expect(screen.getByText('Rice (KG): 1 → 2.5')).toBeTruthy();
   await fireEvent.changeText(
     screen.getByLabelText('Pickup correction reason'),
     'Correct accidental quantity entry',
@@ -719,4 +725,101 @@ it('restores each saved photo badge from its own confirmation state', async () =
   expect(
     screen.getAllByText('LOCALLY RECORDED (PENDING SERVER SYNC)'),
   ).toHaveLength(1);
+});
+
+it('separates purchased BAG quantities from outer packages and previews a typing correction before upload', async () => {
+  (mobileApi.get as jest.Mock).mockResolvedValue({
+    ...manifest,
+    consignments: [
+      {
+        ...manifest.consignments[0],
+        items: [
+          {
+            ...manifest.consignments[0].items[0],
+            unitCode: 'BAG',
+            orderedQuantity: '1000',
+          },
+        ],
+      },
+    ],
+  });
+  (shipmentRepository.getShipmentById as jest.Mock).mockResolvedValue(
+    createSuccess({
+      cargoItems: [{ expectedQuantity: 1000, unit: 'BAG', packageCount: 20 }],
+      weightKg: 1020,
+      packageCount: 20,
+      cargoMeasurementSource: 'SELLER_PROFILE_CONFIRMED',
+    }),
+  );
+  await render(<QuantityScreen />);
+  await screen.findByLabelText('Actual Rice (BAG)');
+  expect(screen.getByText('1. Actual scale weight')).toBeTruthy();
+  expect(screen.getByText('2. Purchased item quantities')).toBeTruthy();
+  expect(screen.getByText('3. Outer packages')).toBeTruthy();
+  expect(screen.getByText('20 outer packages')).toBeTruthy();
+  expect(screen.queryByText('20 BAGS')).toBeNull();
+  await fireEvent.changeText(screen.getByLabelText('Actual Rice (BAG)'), '100');
+  await fireEvent.changeText(
+    screen.getByLabelText('Actual loaded cargo weight in kilograms'),
+    '1020',
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText('Actual loaded package count'),
+    '20',
+  );
+  expect(screen.getByText(/Rice: ordered 1,000 BAG/)).toHaveTextContent(
+    /difference -900 BAG/,
+  );
+  await fireEvent.changeText(
+    screen.getByLabelText('Actual Rice (BAG)'),
+    '1000',
+  );
+  expect(screen.getByText(/Rice: ordered 1,000 BAG/)).toHaveTextContent(
+    /difference 0 BAG/,
+  );
+  expect(screen.queryByText(/difference -900 BAG/)).toBeNull();
+  expect(
+    screen.getByText(
+      'Item and package counts match their references. The server checks the remaining requirements.',
+    ),
+  ).toBeTruthy();
+  expect(screen.queryByText('SCALE VARIANCE:')).toBeNull();
+  expect(evidenceRepository.saveEvidencePhoto).not.toHaveBeenCalled();
+  expect(evidenceRepository.recordQuantity).not.toHaveBeenCalled();
+});
+
+it('keeps upload failure and retained inputs visible after the alert is dismissed', async () => {
+  (evidenceRepository.saveEvidencePhoto as jest.Mock).mockResolvedValue({
+    success: false,
+    error: { message: 'Network upload failed' },
+  });
+  await render(<QuantityScreen />);
+  await enterMatchingPickup();
+  await fireEvent.press(screen.getByText('RECORD MEASURED LOAD →'));
+  await confirmPickup();
+  expect(await screen.findByText('Photo upload failed')).toBeTruthy();
+  expect(
+    screen.getByText(
+      'Your inputs are retained. Retry recording when connected.',
+    ),
+  ).toBeTruthy();
+  expect(screen.getByLabelText('Actual Rice (KG)')).toHaveProp('value', '2.5');
+  expect(screen.queryByText('PHOTO UPLOADED')).toBeNull();
+  expect(evidenceRepository.recordQuantity).not.toHaveBeenCalled();
+});
+
+it('keeps optional gross/tare inputs behind an explicit disclosure without filling measurements', async () => {
+  await render(<QuantityScreen />);
+  await screen.findByLabelText('Actual Rice (KG)');
+  expect(screen.queryByPlaceholderText('Gross kg (optional)')).toBeNull();
+  await fireEvent.press(screen.getByText('Optional scale details'));
+  expect(screen.getByPlaceholderText('Gross kg (optional)')).toHaveProp(
+    'value',
+    '',
+  );
+  expect(screen.getByPlaceholderText('Tare kg (optional)')).toHaveProp(
+    'value',
+    '',
+  );
+  expect(evidenceRepository.recordQuantity).not.toHaveBeenCalled();
 });

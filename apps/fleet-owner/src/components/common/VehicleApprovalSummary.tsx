@@ -1,6 +1,8 @@
+'use client';
 import type { FleetDocument } from '@/models';
 import { latestDocuments } from '@/models/documentReview';
 import type { ReviewFeedback } from '@/models/reviewFeedback';
+import { useWorkflowMessages } from '@/i18n/workflow-messages';
 
 const required = [
   'REGISTRATION_CERTIFICATE',
@@ -17,6 +19,8 @@ export function VehicleApprovalSummary({
   documents: FleetDocument[];
   feedback: ReviewFeedback | null;
 }) {
+  const vt = useWorkflowMessages();
+
   const current = latestDocuments(documents);
   const submitted = required.map((type) =>
     current.find((doc) => doc.kind === type),
@@ -37,30 +41,28 @@ export function VehicleApprovalSummary({
     <div role="status" className="space-y-2">
       <p className="font-bold">
         {ready
-          ? 'Vehicle approved'
+          ? vt('m7e8f0fb0b59c')
           : status === 'REJECTED'
-            ? 'Vehicle rejected · action required'
+            ? vt('m05087533f041')
             : complete
-              ? 'Documents complete · Awaiting Admin approval'
-              : 'Pending Admin Verification'}
+              ? vt('m1db456d60c68')
+              : vt('mb9b310bddbf7')}
       </p>
       <p className="text-sm">
         {ready
-          ? 'Current document reviews and final approval are recorded.'
+          ? vt('m93d7441703ff')
           : complete
-            ? 'Your documents are reviewed. An Admin must explicitly approve the vehicle; no further document review is needed unless the evidence changes.'
-            : 'Check the requirements below. Replace rejected or expired documents; otherwise wait for Admin review and final approval.'}
+            ? vt('mb2b441e18e7d')
+            : vt('m271e8b3bb708')}
       </p>
       {status === 'REJECTED' && (
         <p className="break-words whitespace-pre-wrap">
           {feedback?.decision === 'REJECT'
             ? feedback.reason
-            : 'Rejection reason unavailable. Refresh or contact your Admin.'}
+            : vt('m15976679dcb3')}
         </p>
       )}
-      <p className="text-xs text-ink-muted">
-        Human document review, not issuer verification.
-      </p>
+      <p className="text-xs text-ink-muted">{vt('m5aa1be737918')}</p>
     </div>
   );
 }

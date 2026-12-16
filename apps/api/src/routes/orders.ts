@@ -172,8 +172,12 @@ router.post(
             line.lot.supply_mode,
           ],
         );
+        // order_items already holds the lot FK's KEY SHARE lock. Upgrading two
+        // concurrent Buyers to FOR UPDATE would deadlock those FK locks. Only
+        // stock/metadata change here, so NO KEY UPDATE serializes reservations
+        // while remaining compatible with the other order's FK check.
         const current = await client.query(
-          'select * from app.product_lots where id=$1 for update',
+          'select * from app.product_lots where id=$1 for no key update',
           [line.lot.id],
         );
         const locked = current.rows[0];
@@ -358,6 +362,7 @@ router.get(
       [identifier],
     );
     if (!order.rows[0]) throw new ApiError(404, 'NOT_FOUND', 'Order not found');
+    response.setHeader('Cache-Control', 'no-store');
     const id = order.rows[0].id as string;
     const isBuyer = await pool.query(
       "select 1 from app.business_memberships where business_id=$1 and auth_user_id=$2 and status='ACTIVE'",
@@ -371,6 +376,20 @@ router.get(
           : 'false'
       } as delivery_receipt_ready,
       ${includeBuyerFreight ? '(select max(h.consumed_at) from app.delivery_handoff_codes h where h.consignment_id=c.id)' : 'null::timestamptz'} as delivery_receipt_verified_at,
+      ${
+        includeBuyerFreight
+          ? `(select jsonb_build_object(
+        'consignmentId',c.id,'challengeId',h.id,'tripId',h.trip_id,
+        'issuedAt',h.created_at,'expiresAt',h.expires_at,
+        'reissueAt',h.created_at+interval '1 minute','serverNow',now(),
+        'codeState',case when h.consumed_at is not null then 'VERIFIED'
+          when h.revoked_at is not null then 'REVOKED'
+          when h.expires_at<=now() then 'EXPIRED'
+          when h.attempts>=5 then 'EXHAUSTED' else 'ACTIVE' end)
+        from app.delivery_handoff_codes h where h.consignment_id=c.id
+        order by h.created_at desc,h.id desc limit 1)`
+          : 'null::jsonb'
+      } as delivery_code_state,
       (select b.name from app.businesses b where b.id=c.seller_business_id) as seller_business_name,
       coalesce((select sum(i.line_total_minor) from app.order_items i
         where i.order_id=c.order_id and i.seller_business_id=c.seller_business_id),0)::text as goods_subtotal_minor,
@@ -426,6 +445,10 @@ router.get(
                   order.rows[0].advance_schedule,
                 ).toString()
               : null,
+          // Timing is Buyer-only and never contains the PIN or its hash.
+          delivery_code_state: buyer
+            ? (consignment.delivery_code_state ?? null)
+            : null,
           items: items.filter(
             (item) =>
               item.seller_business_id === consignment.seller_business_id,

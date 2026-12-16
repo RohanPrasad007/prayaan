@@ -1,3 +1,4 @@
+'use client';
 import {
   DOCUMENT_MAX_BYTES,
   packetDocumentPath,
@@ -11,6 +12,12 @@ import { Button } from '@vt/ui/components/button';
 import { useAuth } from '@/context/AuthContext';
 import { apiOwnerRepository } from '@/api/repositories/apiOwner.repository';
 import { httpClient } from '@/api/client/httpClient';
+import {
+  useWorkflowError,
+  useWorkflowLocale,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
+
 export interface PacketDocument {
   kind: string;
   status: string;
@@ -88,6 +95,12 @@ function TripPacket({
   userId: string;
   businessId: string;
 }) {
+  const workflowLocale = useWorkflowLocale();
+
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const query = useQuery({
     queryKey: ['fleet', 'document-packet', userId, businessId, tripId],
     queryFn: async () => {
@@ -220,21 +233,17 @@ function TripPacket({
       : null;
   return (
     <section
-      aria-label="Trip document packet"
+      aria-label={vt('md74c390d0249')}
       className="rounded-card border border-line bg-white p-5"
     >
-      <h2 className="text-lg font-bold">Trip document packet</h2>
-      <p className="text-sm text-ink-muted">
-        VT does not verify party-supplied e-way files with the government. Draft
-        invoices and simulations are not official transport documents. The
-        packet contains only records your workspace may access.
-      </p>
-      {query.isPending && <p role="status">Loading packet…</p>}
+      <h2 className="text-lg font-bold">{vt('md74c390d0249')}</h2>
+      <p className="text-sm text-ink-muted">{vt('m9d437d4a9635')}</p>
+      {query.isPending && <p role="status">{vt('md4db73d6b191')}</p>}
       {query.isError && (
         <p role="alert">
           {query.error instanceof Error
-            ? query.error.message
-            : 'Could not load packet.'}
+            ? workflowError(query.error)
+            : vt('mf3334df3d75c')}
         </p>
       )}
       <div className="my-3 flex flex-wrap gap-3">
@@ -246,20 +255,21 @@ function TripPacket({
             void query.refetch();
           }}
         >
-          Refresh packet
+          {vt('m761647a959c6')}
         </Button>
         <Button
           disabled={!query.data || query.isError || query.isFetching || busy}
           onClick={() => void prepare()}
         >
-          {busy ? 'Preparing file…' : 'Prepare packet PDF'}
+          {busy ? vt('m673d99fc45ab') : vt('m4698ba5cec69')}
         </Button>
       </div>
-      {!!error && <p role="alert">{error}</p>}
+      {!!error && <p role="alert">{workflowError(error)}</p>}
       {current && (
         <div role="status" className="flex flex-wrap gap-4">
           <span>
-            {current.label} {current.extension.toUpperCase()} ready.
+            {current.label} {current.extension.toUpperCase()}{' '}
+            {vt('mdc0dfabde626')}
           </span>
           <a
             href={current.url}
@@ -278,7 +288,7 @@ function TripPacket({
             download={current.filename}
             className="underline"
           >
-            Download {current.extension.toUpperCase()}
+            {vt('md6eafe823591')} {current.extension.toUpperCase()}
           </a>
           <a
             href={current.url}
@@ -298,12 +308,11 @@ function TripPacket({
             rel="noopener noreferrer"
             className="underline"
           >
-            Open {current.extension === 'pdf' ? 'PDF' : 'image'} to print
+            {vt('med077f3d8125')}{' '}
+            {current.extension === 'pdf' ? 'PDF' : vt('m6105d6cc76af')}{' '}
+            {vt('m21d415382eaf')}
           </a>
-          <span className="text-sm">
-            Use the document viewer print control. Links expire after five
-            minutes; refresh for revised records.
-          </span>
+          <span className="text-sm">{vt('m741f00353095')}</span>
         </div>
       )}
       {!query.isError &&
@@ -322,13 +331,15 @@ function TripPacket({
                   </p>
                   <p>{doc.notice}</p>
                   <p className="text-sm break-words">
-                    Source: {doc.source.replace(/_/g, ' ')} · Version:{' '}
-                    {doc.version ?? 'not issued'} · Issuer:{' '}
-                    {doc.issuerBusinessId || 'not provided'}
+                    {vt('mc707ee4ecc24')} {doc.source.replace(/_/g, ' ')}{' '}
+                    {vt('mbde4bc281c2d')} {doc.version ?? vt('m6c37935f2aea')}{' '}
+                    {vt('m091a93e732a2')}{' '}
+                    {doc.issuerBusinessId || vt('m1c9e6f54a903')}
                   </p>
                   {doc.expiresAt && (
                     <p className="text-sm">
-                      Expires: {new Date(doc.expiresAt).toLocaleString()}
+                      {vt('m8353d67bd934')}{' '}
+                      {new Date(doc.expiresAt).toLocaleString(workflowLocale)}
                     </p>
                   )}
                   {canDownloadDocument(doc, c.consignmentId) && (
@@ -338,8 +349,10 @@ function TripPacket({
                       disabled={busy || query.isFetching}
                       onClick={() => void prepare(doc.documentId!)}
                     >
-                      Prepare {doc.kind.replace(/_/g, ' ')}{' '}
-                      {doc.source === 'PARTY_SUPPLIED' ? 'file' : 'PDF'}
+                      {vt('mee820467e916')} {doc.kind.replace(/_/g, ' ')}{' '}
+                      {doc.source === 'PARTY_SUPPLIED'
+                        ? vt('m3b9c358f36f0')
+                        : 'PDF'}
                     </Button>
                   )}
                 </li>

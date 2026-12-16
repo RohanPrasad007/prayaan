@@ -1,5 +1,28 @@
 # Tooling implementation plan
 
+**Fleet Select Vehicle / Pooling follow-up (14 December):** scoped Query reads and
+shared ToggleGroup reuse the current stack; geometry/provenance and exact cargo
+facts reuse existing components. Existing idempotent preview/claim behavior gains
+current discovery/response-identity guards. [Evidence and QA boundaries](../testing/ux/fleet-vehicle-selection/verification.md).
+This closes this page’s conversion, not unrelated workflow migrations.
+
+**Fleet Request Details follow-up (14 December):** actor/business/request-keyed
+Query recovery/mutations and shared shadcn Dialog/Field with RHF/Zod replace the
+old decision modals. Current dispatch state, explicit failure readback, partial
+response retention and scope retirement protect the existing planning flow.
+Queue/detail reuse physical facts. [Evidence and independent QA](../testing/ux/fleet-request-detail/verification.md).
+This closes the Request Details page card, not unrelated workflow migrations.
+
+**Fleet request queue follow-up (14 December):** Query mutations with explicit
+readback, RHF/Zod decline validation and shared Dialog/ToggleGroup/Field primitives
+replace inert showcase dialogs. Scope/response checks, exact cargo units and
+separate acceptance/planning preserve server authority. [Verification and QA](../testing/ux/fleet-request-queue/verification.md).
+This closes the queue card; Request Details remains its own task.
+
+**Fleet Drivers follow-up (14 December):** the existing Query/RHF/Field stack now presents independent activation/KYC/duty/assignment evidence and scopes all profile/registration drafts to actor/business. Registration and activation adopt the existing shared shadcn Dialog for focus/scroll behavior; code-copy outcomes are confirmed, with no new dependency. [Evidence and independent QA](../testing/ux/fleet-drivers/verification.md). This closes this page card, not unrelated workflow migrations.
+
+**Fleet vehicle form follow-up (14 December):** Add/Edit retains the existing RHF/Zod and Query/service boundaries, adds grouped physical declarations and safe assigned-completion feedback, and removes the hidden optional-metadata validation blocker. Shared fields, numeric validation, failure retention, mobile/keyboard/axe and scope guards are covered by [focused verification and independent Rohan QA](../testing/ux/fleet-vehicle-forms/verification.md). This closes this page card, not every unrelated Fleet workflow.
+
 **Full taxonomy UI verification (12 December):** Vendor listing selectors and catalogue filters now support full-reference search/keyboard/scroll, parent-dependent product options and consistent chip clearing. Existing Query/service boundaries are retained; [full-source tests, read-only database evidence and independent QA](../testing/vendor-taxonomy-selection-2026-12-12.md) cover this slice without new packages.
 
 **Shared advance adoption (12 December):** Checkout and Order Details now reuse one existing-primitives dialog with explicit methods and bound price approval. Full Vendor/component/service tests and controlled production-browser mobile/keyboard/retry journeys verify this slice. [Architecture](../architecture/vendor-shared-advance.md) and [evidence / Rohan QA](../testing/vendor-shared-advance-2026-12-12.md); no new package or API policy.
@@ -278,8 +301,10 @@ The fleet dashboard now uses scoped Query reads for subscription entitlement
 and operational aggregates instead of an effect with page-owned loading flags.
 An invalid business still redirects before API fan-out, an inactive
 subscription still redirects before aggregate loads, and a failed entitlement
-read withholds the dashboard. A failed aggregate refresh retains the last
-confirmed metrics with a retry notice. Local tests cover loading, failed read,
+read withholds the dashboard. Operational sections now settle independently:
+a first failed section is unknown, while a failed refresh retains its scoped prior
+section with explicit recovery. Business-identity failure still withholds a first
+load and leaves an existing snapshot explicitly stale. Local tests cover loading, failed read,
 failed refresh, and account isolation; a hosted multi-business journey remains.
 The fleet driver roster now uses scoped Query reads as well. Roster failures
 are retryable, subscription failures do not hide confirmed drivers, and local
@@ -551,3 +576,94 @@ The [direct-bank workflow](../architecture/vendor-direct-bank.md) uses scoped Qu
 ## Driver localization guard — 12 December
 
 [Full-app Driver localization](../architecture/driver-app-localization.md) extends the existing typed catalogs/store without adding a provider or package. One catalog backs both semantic guidance and explicit UI copy; typed parameters, source/metadata/server-template drift checks and native Hindi route regressions guard presentation while preserving machine codes and business data. The [coverage/evidence record](../testing/driver-app-localization-2026-12-12.md) separates this implementation from Rohan's device/font/TalkBack and hosted acceptance. Run the new local guard alongside Driver tests, typecheck and lint; no GitHub Actions activation is required.
+
+## 14December isolated API gate completion
+
+All40 shared legacy race guarantees have mapped current HTTP/SQL replacements in the [migration inventory](../testing/api-race-migration.md). The complete isolated integration project passes196 tests across99 passing files,with one intentional browser-harness file/two existing skipped tests. All755 API unit tests,build,OpenAPI/generated-contract checks and373-document checks pass. The obsolete SMS/simulated-approval fixture is retired after full mapping,not hidden by a skip. Controlled providers and downstream state remain explicit; independent hosted/native/provider/bank acceptance stays on its separate QA work.
+
+### Admin localization regression enforcement (14 December)
+
+The [project localization guard](../architecture/project-localization.md) now
+checks all Admin source with exact reviewed technical/fallback exceptions, typed
+catalogue parity and injected-copy regressions. Run `npm run admin:localization:check`
+and `npm run test:admin:localization`; root tests and the lightweight pre-commit
+check include enforcement without GitHub Actions. Runtime, source/remote data,
+fluent review and other app rollout remain distinct. See the [local evidence](../testing/project-localization-2026-12-14.md).
+
+Fleet auth now adopts the shared typed localization provider and native selector without replacing its existing RHF/Zod, Query or session architecture. The focused `npm run test:e2e:fleet-auth` gate builds only Fleet and preserves independent identity/focus/accessibility regressions. Other Fleet workflows and cross-app localization remain incremental work in the [rollout contract](../architecture/project-localization.md).
+
+Fleet shared-locale adoption now includes access/identity guards and cold restore. The focused Fleet browser gate retains original account/business/focus regressions while testing language changes under blocked and ambiguous states. Normal Fleet workflow conversion remains on the same In Progress rollout; a passing guard slice does not finish the parent.
+
+Fleet onboarding now extends the shared locale/RHF/Zod path through validation, raw state preservation, creation recovery and exact actor/business-bound navigation. Tests retain backend contracts and exercise known save/unknown identity outcomes; other portal content and unknown-write replay remain separate; root metadata is now localized. The [localization evidence](../testing/project-localization-2026-12-14.md) keeps local and independent acceptance distinct.
+
+Fleet shell adoption extends typed shared locale resources into persistent navigation,
+route breadcrumbs, mobile controls, Footer and current SOS titles. Six component/
+catalogue regressions and additional actual-transport browser cases cover draft,
+route and state preservation without locale-triggered requests. Normal page content,
+full cross-app source enforcement remains separate; global metadata is now localized.
+
+### Fleet Dashboard localization continuation
+
+Fleet shared localization now reaches the complete Dashboard view and its actual Query loading/error/stale/attention states. Tests exercise retained originals, independent Query scope, bounded failures, retry and document truthfulness. This remains an incremental rollout; other page workflows/full source enforcement and fluent/device acceptance remain on the parent; root metadata is now localized.
+
+### Fleet Dashboard localization regression gate
+
+The strict shared AST inspector and exact occurrence matcher now enforce the
+converted Dashboard directory plus its registered catalogue through
+`fleet:dashboard:localization:check` and five dedicated regression cases. Husky and
+the root test chain run it locally. Only seven exact technical occurrences are
+allowed; file/text/kind/count or stale allowance drift fails. Coverage is explicitly
+bounded to Dashboard; other Fleet workflows and full cross-app coverage remain.
+
+### Shared web document presentation
+
+Fleet root document language/title/description now use the shared i18n provider.
+Admin's streamed metadata observer is reused through VtDocumentMetadata instead
+of duplicated per app. Nested Fleet document-language effects are removed; mixed
+page regions remain explicit. DOM and both production-browser app gates cover
+ownership, client navigation, streamed fallback, cleanup and unchanged originals.
+This completes the Fleet global metadata slice, not remaining app localization.
+
+### Converted Fleet localization enforcement
+
+The local Fleet source gate now registers converted auth, access, onboarding,
+navigation, root locale, Dashboard, Profile and notification surfaces:
+31current files/26exact technical
+occurrences, four new policy tests plus existing five Dashboard and12 Admin/
+inventory regressions. Husky and root tests promote the broader gate; the focused
+Dashboard command remains available. Unconverted routes/imported builders/other
+apps and runtime/fluent acceptance are explicitly outside this bounded coverage.
+
+### Fleet notification adoption
+
+Inbox controls now use the shared typed locale provider and exact original
+records, with unchanged business/user/cursor Query scope and polling interval.
+Source enforcement adds the actual notification route and namespace; exact
+diagnostic allowances stay narrow. Local checks include locale/pagination
+preservation, stale recovery, one explicit pending read action, old-scope late
+responses, keyboard opening and320px source text. The full localization parent
+and recipient-template/fluent/hosted/native work remain open.
+
+### Fleet Profile adoption
+
+Read-only Profile and its independent ratings summary now use typed locale
+resources without changing actor/business Query keys. Unknown error prose is
+bounded; stale details and uncertain logout remain explicit. The unreachable
+mock branch is removed and the summary no longer bundles trip review forms.
+Shared scope hook/public compatibility export retain existing form behavior.
+Converted-Fleet source enforcement expands to31files/26technical occurrences;
+other page forms, trip review language and cross-app/fluent acceptance remain.
+
+### Fleet Dashboard consolidation — 14 December 2026
+
+[Implementation and evidence](../testing/ux/fleet-dashboard/verification.md)
+adds decisions/exceptions hierarchy, setup, bounded trip/next-stop/GPS reads,
+explicit unknown/stale sections and actual-status summary buckets. One shared
+assignment read feeds overview/acknowledgement/conflict summaries; no auto-polling,
+new dependency, env or migration is introduced. EN/HI/KN and source guards remain
+required. Independent Rohan QA is Review, not a passed local gate.
+
+### Fleet Vehicles list/detail — 14 December 2026
+
+Fleet Vehicles list/detail now shares physical-capacity and assignment/expiry helpers, typed EN/HI/KN presentation, scoped Query reads, bounded private previews and complete recovery states. Existing length/reference/edit/approval consumers remain covered. One feature PR includes both views and their verification; independent Rohan QA is separate.
+[Implementation contract, local evidence and independent QA](../testing/ux/fleet-vehicles/verification.md).

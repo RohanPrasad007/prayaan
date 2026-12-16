@@ -11,6 +11,7 @@ import { verifyEmailOtpTurnstile } from './turnstile.js';
 import { authRateLimitForScope } from './auth-rate-limit.js';
 import { emailOtpDeliveryContext } from './email-otp-delivery-context.js';
 import { contextualLogger } from './logging.js';
+import { judgeDemoAuth } from './judge-demo-auth.js';
 
 export type AppAuthScope = 'legacy' | 'vendor' | 'fleet' | 'driver';
 
@@ -35,6 +36,18 @@ const createAppAuth = (scope: AppAuthScope) =>
     },
     databaseHooks: {
       session: {
+        update: {
+          before: async (data, ctx) => {
+            const current = ctx?.context.session;
+            // Native bearer restoration has no dont_remember cookie. Keep only
+            // judge sessions at their issued expiry; ordinary refresh is unchanged.
+            if (current?.user.id.startsWith('judge-demo:') && data.expiresAt)
+              return {
+                data: { ...data, expiresAt: current.session.expiresAt },
+              };
+            return { data };
+          },
+        },
         create: {
           before: async () => ({ data: { appScope: scope } }),
         },
@@ -76,6 +89,11 @@ const createAppAuth = (scope: AppAuthScope) =>
       // Connected integration suites create many distinct fixture users in one process.
       max: config.NODE_ENV === 'test' ? 1000 : 10,
       customRules: {
+        ...(config.JUDGE_DEMO_ENABLED
+          ? {
+              '/judge-sign-in': { window: 60, max: 30 },
+            }
+          : {}),
         '/get-session': { window: 60, max: config.AUTH_SESSION_RATE_MAX },
         ...(config.NODE_ENV === 'test'
           ? { '/phone-number/*': { window: 60, max: 1000 } }
@@ -116,6 +134,7 @@ const createAppAuth = (scope: AppAuthScope) =>
     },
 
     plugins: [
+      judgeDemoAuth(scope),
       // Enable Bearer token authentication.
       // Better Auth still creates and manages sessions.
       bearer(),

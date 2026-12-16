@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { useWorkflowMessages } from '@vt/ui/lib/workflow-messages';
 import { Command as CommandPrimitive } from 'cmdk';
 import { cn } from '@vt/ui/lib/utils';
 import { SearchIcon } from 'lucide-react';
@@ -30,8 +31,8 @@ function Command({
 }
 
 function CommandDialog({
-  title = 'Command Palette',
-  description = 'Search for a command to run...',
+  title,
+  description,
   children,
   className,
   showCloseButton = true,
@@ -42,11 +43,14 @@ function CommandDialog({
   className?: string;
   showCloseButton?: boolean;
 }) {
+  const vt = useWorkflowMessages();
   return (
     <Dialog {...props}>
       <DialogHeader className="sr-only">
-        <DialogTitle>{title}</DialogTitle>
-        <DialogDescription>{description}</DialogDescription>
+        <DialogTitle>{title ?? vt('m56d80c4bb94d')}</DialogTitle>
+        <DialogDescription>
+          {description ?? vt('mb090608ceb3d')}
+        </DialogDescription>
       </DialogHeader>
       <DialogContent
         className={cn('overflow-hidden p-0', className)}

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import { BRAND_NAME } from '@/config/brand';
+import { AdminLanguageProvider } from './language-provider';
 export const metadata: Metadata = {
   title: `${BRAND_NAME} Operations`,
   description: `Internal ${BRAND_NAME} operations dashboard`,
@@ -11,7 +12,9 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <AdminLanguageProvider>{children}</AdminLanguageProvider>
+      </body>
     </html>
   );
 }

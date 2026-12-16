@@ -4,10 +4,11 @@ import { useMemo } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { Field, FieldError, FieldLabel } from '@vt/ui/components/field';
+import { Field, FieldError, FieldLabel } from '@/i18n/field';
 import { Input } from '@vt/ui/components/input';
 import { Textarea } from '@vt/ui/components/textarea';
 import { Button } from '@vt/ui/components/button';
+import { useWorkflowMessages } from '@/i18n/workflow-messages';
 
 const MAX_QUOTE_MINOR = 999_999_999_999n;
 
@@ -71,6 +72,8 @@ export function CarrierQuoteForm({
   revisingAccepted: boolean;
   onSubmit: (input: CarrierQuoteInput) => Promise<void>;
 }) {
+  const vt = useWorkflowMessages();
+
   const schema = useMemo(
     () => quoteSchema(revisingAccepted),
     [revisingAccepted],
@@ -93,7 +96,7 @@ export function CarrierQuoteForm({
     <form onSubmit={submit} noValidate className="grid gap-2 sm:grid-cols-2">
       <Field data-invalid={Boolean(errors.amount)}>
         <FieldLabel htmlFor={`quote-amount-${invitationId}`}>
-          Price in rupees
+          {vt('m803137a6140c')}
         </FieldLabel>
         <Input
           id={`quote-amount-${invitationId}`}
@@ -114,7 +117,7 @@ export function CarrierQuoteForm({
       </Field>
       <Field data-invalid={Boolean(errors.expiry)}>
         <FieldLabel htmlFor={`quote-expiry-${invitationId}`}>
-          Expires at
+          {vt('mb613b9ece0d4')}
         </FieldLabel>
         <Input
           id={`quote-expiry-${invitationId}`}
@@ -135,7 +138,7 @@ export function CarrierQuoteForm({
       </Field>
       <Field className="sm:col-span-2" data-invalid={Boolean(errors.terms)}>
         <FieldLabel htmlFor={`quote-terms-${invitationId}`}>
-          Included services and terms
+          {vt('mb0ba64b8d9a4')}
         </FieldLabel>
         <Textarea
           id={`quote-terms-${invitationId}`}
@@ -156,7 +159,7 @@ export function CarrierQuoteForm({
       {revisingAccepted && (
         <Field className="sm:col-span-2" data-invalid={Boolean(errors.reason)}>
           <FieldLabel htmlFor={`quote-reason-${invitationId}`}>
-            Revision reason
+            {vt('mdd8f96c5a65b')}
           </FieldLabel>
           <Input
             id={`quote-reason-${invitationId}`}
@@ -181,8 +184,8 @@ export function CarrierQuoteForm({
         className="min-h-11 w-full rounded-sm border border-ink bg-rust text-white hover:bg-rust/90 sm:w-auto"
       >
         {form.formState.isSubmitting
-          ? 'Sending quote…'
-          : 'Submit carrier quote'}
+          ? vt('m0a610a31b162')
+          : vt('me912982702af')}
       </Button>
     </form>
   );

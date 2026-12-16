@@ -4,22 +4,20 @@ import { StatusReconciler } from './statusReconciler';
 export function mapDriverFromDb(row: any): Driver {
   return {
     id: row.id,
-    publicRef:
-      row.public_ref ||
-      row.publicRef ||
-      `DRV-${String(row.id || '').slice(-3)}`,
+    publicRef: row.public_ref || row.publicRef || '',
     ownerBusinessId: row.owner_business_id || row.ownerBusinessId || '',
-    fullName: row.full_name || row.fullName || 'Fleet Driver',
+    activationStatus: row.status ?? null,
+    recordedKycStatus: row.kyc_status ?? row.kycStatus ?? null,
+    fullName: row.full_name || row.fullName || '',
     phoneE164:
       row.phone_e164 ||
       row.phoneE164 ||
       row.phoneNumber ||
       row.phone_number ||
-      '+91 98230 44812',
+      '',
     email: row.email || row.driver_email || undefined,
     dutyStatus: row.duty_status || row.dutyStatus || undefined,
-    licenseNumber:
-      row.license_number || row.licenseNumber || 'OD-0220200000000',
+    licenseNumber: row.license_number || row.licenseNumber || undefined,
     status: StatusReconciler.reconcileDriverStatus(
       row.duty_status === 'off_duty'
         ? 'OFF_DUTY'
@@ -49,7 +47,7 @@ export function mapDriverFromDb(row: any): Driver {
       row.standingVehicleRegistration ||
       null,
     activeJobRef: row.active_job_ref || row.activeJobRef || '—',
-    createdAt: row.created_at || row.createdAt || new Date().toISOString(),
+    createdAt: row.created_at || row.createdAt || '',
   };
 }
 

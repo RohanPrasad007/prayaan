@@ -19,7 +19,7 @@ it('brands the native app and permission prompts without changing its linked EAS
   expect(result.extra?.eas.projectId).toBe(
     '8c33a3ea-db96-4233-b618-6110e81cd7c3',
   );
-  expect(result.owner).toBe('lakshay5280');
+  expect(result.owner).toBe('lakshay52800');
   expect(result.slug).toBe('vt-driver');
   expect(result.plugins).toContainEqual([
     'expo-location',

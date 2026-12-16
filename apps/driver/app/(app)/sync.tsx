@@ -9,7 +9,13 @@ import {
 
 import { Text } from '@/src/i18n/NativeText';
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, {
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  useRef,
+} from 'react';
 import { View, ScrollView, TouchableOpacity, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import {
@@ -36,6 +42,9 @@ import { syncRepository } from '@/src/repositories';
 import { loadSyncQueue, syncQueueStatus } from '@/src/services/loadSyncQueue';
 import type { SyncOperation, SyncSummary, SyncActionType } from '@/src/models';
 import type { SyncStatus } from '@/src/models/common';
+import { useAuthStore } from '@/src/stores/useAuthStore';
+import { GpsStatus } from '@/src/components/trip/GpsStatus';
+import { queuedGpsPoint } from '@/src/services/gpsPresentation';
 
 type FilterTab = 'ALL' | 'LOCAL' | 'FAILED' | 'CONFIRMED' | 'CONFLICT';
 
@@ -57,6 +66,16 @@ function formatDateTime(isoString?: string): string {
 }
 
 export default function OfflineSyncScreen() {
+  const driverId = useAuthStore((state) => state.driver?.driverId);
+  return driverId ? (
+    <ScopedSyncQueue key={driverId} driverId={driverId} />
+  ) : (
+    <ErrorState
+      message={driverCopy('Sign in to review this device’s sync queue.')}
+    />
+  );
+}
+function ScopedSyncQueue({ driverId }: { driverId: string }) {
   useAppLanguage();
 
   const router = useRouter();
@@ -68,23 +87,42 @@ export default function OfflineSyncScreen() {
   const [retryingOpId, setRetryingOpId] = useState<string | null>(null);
   const [isBatchReplaying, setIsBatchReplaying] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const alive = useRef(true),
+    readGeneration = useRef(0),
+    replayLock = useRef(false);
+  const isCurrent = useCallback(
+    () =>
+      alive.current && useAuthStore.getState().driver?.driverId === driverId,
+    [driverId],
+  );
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   const loadData = useCallback(async () => {
+    if (!isCurrent()) return;
+    const run = ++readGeneration.current;
     setError(null);
     try {
       const result = await loadSyncQueue(syncRepository);
+      if (!isCurrent() || run !== readGeneration.current) return;
       setQueue(result.queue);
       setSummary(result.summary);
     } catch (err: any) {
-      setError(err?.message || 'Failed to query local sync queue.');
+      if (isCurrent() && run === readGeneration.current)
+        setError(err?.message || 'Failed to query local sync queue.');
     } finally {
-      setIsLoading(false);
+      if (isCurrent() && run === readGeneration.current) setIsLoading(false);
     }
-  }, []);
+  }, [isCurrent]);
 
   useEffect(() => {
-    void syncRepository.batchReplayRetryable().finally(loadData);
-  }, [loadData]);
+    if (isCurrent())
+      void syncRepository.batchReplayRetryable().then(loadData, loadData);
+  }, [loadData, isCurrent]);
 
   const handleRefresh = () => {
     loadData();
@@ -96,6 +134,7 @@ export default function OfflineSyncScreen() {
   };
 
   const handleRetrySingle = async (op: SyncOperation) => {
+    if (!isCurrent() || replayLock.current) return;
     if (op.status === 'conflict' || op.isRetryable === false) {
       Alert.alert(
         driverCopy('Unsafe to Replay'),
@@ -105,9 +144,11 @@ export default function OfflineSyncScreen() {
       return;
     }
 
+    replayLock.current = true;
     setRetryingOpId(op.operationId);
     try {
       const res = await syncRepository.retryOperation(op.operationId);
+      if (!isCurrent()) return;
       if (res.success && res.data) {
         Alert.alert(
           res.data.status === 'confirmed'
@@ -127,12 +168,14 @@ export default function OfflineSyncScreen() {
         Alert.alert(driverCopy('Sync Failed'), driverError(errorMsg));
       }
     } catch (err: any) {
+      if (!isCurrent()) return;
       Alert.alert(
         driverCopy('Error'),
         driverError(err?.message || 'Could not retry operation.'),
       );
     } finally {
-      setRetryingOpId(null);
+      replayLock.current = false;
+      if (isCurrent()) setRetryingOpId(null);
     }
   };
 
@@ -144,12 +187,14 @@ export default function OfflineSyncScreen() {
         { value0: op.title, value1: op.operationId },
       ),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: driverCopy('Cancel'), style: 'cancel' },
         {
-          text: 'Discard',
+          text: driverCopy('Discard'),
           style: 'destructive',
           onPress: async () => {
+            if (!isCurrent()) return;
             const res = await syncRepository.discardOperation(op.operationId);
+            if (!isCurrent()) return;
             if (res.success) {
               await loadData();
             } else {
@@ -162,9 +207,12 @@ export default function OfflineSyncScreen() {
   };
 
   const handleBatchReplay = async () => {
+    if (!isCurrent() || replayLock.current) return;
+    replayLock.current = true;
     setIsBatchReplaying(true);
     try {
       const res = await syncRepository.batchReplayRetryable();
+      if (!isCurrent()) return;
       if (res.success) {
         const { attempted, succeeded, failed, conflictsSkipped } = res.data;
         Alert.alert(
@@ -184,12 +232,14 @@ export default function OfflineSyncScreen() {
         Alert.alert(driverCopy('Batch Failed'), driverError(res.error));
       }
     } catch (err: any) {
+      if (!isCurrent()) return;
       Alert.alert(
         driverCopy('Error'),
         driverError(err?.message || 'Batch replay failed.'),
       );
     } finally {
-      setIsBatchReplaying(false);
+      replayLock.current = false;
+      if (isCurrent()) setIsBatchReplaying(false);
     }
   };
 
@@ -200,11 +250,13 @@ export default function OfflineSyncScreen() {
         'Remove all server-acknowledged records from the local queue? Locally pending and failed actions will be preserved.',
       ),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: driverCopy('Cancel'), style: 'cancel' },
         {
-          text: 'Clear Confirmed',
+          text: driverCopy('Clear Confirmed'),
           onPress: async () => {
+            if (!isCurrent()) return;
             const res = await syncRepository.clearCompletedOperations();
+            if (!isCurrent()) return;
             if (res.success) {
               await loadData();
             } else {
@@ -555,6 +607,20 @@ export default function OfflineSyncScreen() {
                   </View>
 
                   {/* Idempotency & Operation Details */}
+                  {op.actionType === 'location_telematics' && (
+                    <GpsStatus
+                      point={queuedGpsPoint(op)}
+                      phase={
+                        op.status === 'confirmed'
+                          ? 'uploaded'
+                          : op.status === 'syncing'
+                            ? 'uploading'
+                            : op.status === 'conflict' || op.status === 'failed'
+                              ? 'failed'
+                              : 'queued'
+                      }
+                    />
+                  )}
                   <View className="py-1.5 border-y border-outline-variant/30 flex-col gap-1">
                     <View className="flex-row items-center justify-between">
                       <Text className="text-[10px] font-mono text-outline">

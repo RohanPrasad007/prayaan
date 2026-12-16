@@ -2,6 +2,10 @@
 import type { RequestForQuote } from '@/types/negotiation';
 import { Button } from '@/components/ui/button';
 import { rfqMoney } from '../amounts';
+import {
+  useWorkflowLocale,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
 
 export function MultiItemComparison({
   rfq,
@@ -16,6 +20,10 @@ export function MultiItemComparison({
   onConvert: (id: string) => void;
   acceptingId?: string | null;
 }) {
+  const workflowLocale = useWorkflowLocale();
+
+  const vt = useWorkflowMessages();
+
   const comparable = rfq.bids.filter(
     (b) =>
       b.isDirectlyComparable &&
@@ -32,16 +40,8 @@ export function MultiItemComparison({
     null,
   );
   return (
-    <div
-      className="space-y-4"
-      aria-label="Complete multi-item quotation comparison"
-    >
-      {!rfq.bids.length && (
-        <p>
-          No Supplier Quotes Received Yet. Suppliers must quote every requested
-          item.
-        </p>
-      )}
+    <div className="space-y-4" aria-label={vt('m7b6307135ecf')}>
+      {!rfq.bids.length && <p>{vt('m982b5992665c')}</p>}
       {rfq.bids.map((bid) => {
         const complete =
           bid.items?.length === rfq.items?.length &&
@@ -55,26 +55,28 @@ export function MultiItemComparison({
           <section
             key={bid.id}
             className="space-y-3 rounded border p-4"
-            aria-label={`Quotation from ${bid.sellerBusinessName}`}
+            aria-label={vt('m43f8c84754eb', { v0: bid.sellerBusinessName })}
           >
             <h4 className="font-semibold">{bid.sellerBusinessName}</h4>
             <p>
               {bid.originLocation} · {bid.status}
               {expired
-                ? ' · Expired/unavailable validity'
-                : ` · Valid until ${new Date(bid.validUntil!).toLocaleString('en-IN')}`}
+                ? vt('m90e553556aed')
+                : vt('mebaa6a56adc2', {
+                    v0: new Date(bid.validUntil!).toLocaleString(
+                      workflowLocale,
+                    ),
+                  })}
             </p>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <caption className="text-left">
-                  Every requested item with its original unit
-                </caption>
+                <caption className="text-left">{vt('m7136ee3b6cd7')}</caption>
                 <thead>
                   <tr>
-                    <th>Item</th>
-                    <th>Offered / requested</th>
-                    <th>Unit price</th>
-                    <th>Line total</th>
+                    <th>{vt('m652bcc3a4784')}</th>
+                    <th>{vt('m464f75127d64')}</th>
+                    <th>{vt('me5018fc94505')}</th>
+                    <th>{vt('mab8055a39c03')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -88,15 +90,17 @@ export function MultiItemComparison({
                         <td>
                           {line
                             ? `${line.quantity} / ${item.quantity} ${item.unit}`
-                            : 'Missing quotation line'}
+                            : vt('mf78f033e24e2')}
                         </td>
                         <td>
                           {line
                             ? `${rfqMoney(line.unitPriceMinor)} / ${line.unit}`
-                            : 'Unavailable'}
+                            : vt('mca1844969742')}
                         </td>
                         <td>
-                          {line ? rfqMoney(line.lineTotalMinor) : 'Unavailable'}
+                          {line
+                            ? rfqMoney(line.lineTotalMinor)
+                            : vt('mca1844969742')}
                         </td>
                       </tr>
                     );
@@ -105,35 +109,30 @@ export function MultiItemComparison({
               </table>
             </div>
             <p className="font-semibold">
-              Commercial total:{' '}
-              {bid.totalMinor ? rfqMoney(bid.totalMinor) : 'Unavailable'}
+              {vt('m65a63e1eccba')}{' '}
+              {bid.totalMinor ? rfqMoney(bid.totalMinor) : vt('mca1844969742')}
             </p>
             <p>
               {bid.isDirectlyComparable
-                ? 'Full request — directly comparable'
-                : 'Partial quantities — compare each item; totals are not like-for-like.'}
+                ? vt('m22274333f90e')
+                : vt('m34cd09a51fd2')}
             </p>
             {bid.isDirectlyComparable &&
               !expired &&
               bid.status === 'submitted' &&
               lowest !== null &&
               bid.totalMinor &&
-              BigInt(bid.totalMinor) === lowest && (
-                <p>Lowest comparable commercial total</p>
-              )}
+              BigInt(bid.totalMinor) === lowest && <p>{vt('m7cb73a8bdec3')}</p>}
             {awarded ? (
               <>
-                <p>Awarded quotation</p>
+                <p>{vt('md27832f324be')}</p>
                 {canAward &&
                   (rfq.canConvertToOrder ? (
                     <Button onClick={() => onConvert(bid.id)}>
-                      Open awarded order
+                      {vt('m69cca77ad2ae')}
                     </Button>
                   ) : (
-                    <p>
-                      Generic request: no listing-linked order conversion is
-                      available.
-                    </p>
+                    <p>{vt('m45e52d363e89')}</p>
                   ))}
               </>
             ) : canAward &&
@@ -151,10 +150,12 @@ export function MultiItemComparison({
                     onAccept(bid.id);
                 }}
               >
-                {acceptingId === bid.id ? 'Accepting...' : 'Accept Quote'}
+                {acceptingId === bid.id
+                  ? vt('m31409c77894f')
+                  : vt('mcd3b346cfa07')}
               </Button>
             ) : (
-              <p>Awaiting buyer decision</p>
+              <p>{vt('mb409d300da22')}</p>
             )}
           </section>
         );

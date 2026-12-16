@@ -1,6 +1,8 @@
 'use client';
 import type { AggregateOrder, SupplierConsignment } from '@/types/order';
 import { BookingContactEditor, useContactScope } from './contacts';
+import { useWorkflowMessages } from '@/i18n/workflow-messages';
+
 export function ConsignmentContacts({
   order,
   cargo,
@@ -12,6 +14,8 @@ export function ConsignmentContacts({
   readValid: boolean;
   onSaved: () => Promise<void>;
 }) {
+  const vt = useWorkflowMessages();
+
   const { viewer, businessId, owner } = useContactScope();
   if (
     !viewer ||
@@ -21,15 +25,11 @@ export function ConsignmentContacts({
     return null;
   const active = !['delivered', 'cancelled'].includes(cargo.status);
   return (
-    <section
-      aria-label="Shipment operational contacts"
-      className="flex flex-col gap-3"
-    >
+    <section aria-label={vt('m0545d0093fda')} className="flex flex-col gap-3">
       <p>
-        Pickup business: {cargo.supplierName} · Delivery business:{' '}
-        {order.buyerBusinessName}. These private contacts belong to this
-        consignment, including seller self-dispatch; Driver calling follows the
-        assigned trip’s own stop/consignment.
+        {vt('m2324bbfcfdb2')} {cargo.supplierName} {vt('mcddf55390af6')}{' '}
+        {order.buyerBusinessName}
+        {vt('m3501c7481bdf')}
       </p>
       <BookingContactEditor
         key={`${viewer}:${businessId}:${cargo.consignmentId}:PICKUP`}
@@ -51,9 +51,7 @@ export function ConsignmentContacts({
         readValid={readValid}
         onSaved={onSaved}
       />
-      {!active && (
-        <p>Delivered/cancelled shipment contact history is locked.</p>
-      )}
+      {!active && <p>{vt('m698864d69c85')}</p>}
     </section>
   );
 }

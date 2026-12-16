@@ -13,15 +13,17 @@ import {
   type Beneficiary,
   type BeneficiaryFields,
 } from './service';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
+
 export function BankBeneficiary() {
+  const vt = useWorkflowMessages();
+
   const s = useContactScope();
   if (!s.viewer || !s.businessId) return null;
-  if (!s.owner)
-    return (
-      <p>
-        Only this business owner can manage private bank beneficiary details.
-      </p>
-    );
+  if (!s.owner) return <p>{vt('m97a4f850d719')}</p>;
   return (
     <ScopedBeneficiary
       key={`${s.viewer}:${s.businessId}`}
@@ -37,6 +39,10 @@ function ScopedBeneficiary({
   viewer: string;
   businessId: string;
 }) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const query = useQuery({
     queryKey: ['vendor', 'bank-beneficiary', viewer, businessId],
     queryFn: () => bankService.beneficiary(businessId),
@@ -46,14 +52,12 @@ function ScopedBeneficiary({
   const [generation, setGeneration] = useState(0);
   return (
     <section
-      aria-label="Private bank beneficiary"
+      aria-label={vt('m3634b7b7f4df')}
       className="flex flex-col gap-3 rounded border p-4"
     >
-      <h2 className="font-semibold">Private bank beneficiary</h2>
+      <h2 className="font-semibold">{vt('m3634b7b7f4df')}</h2>
       <p>
-        For direct bank payment records only. {BRAND_CONFIG.name} does not move
-        money or verify this bank account. A bank change voids unclaimed
-        instructions; unresolved claims/disputes must be reconciled first.
+        {vt('m93d3a81a3b78')} {BRAND_CONFIG.name} {vt('mbcea9080d422')}
       </p>
       <Button
         variant="outline"
@@ -63,12 +67,12 @@ function ScopedBeneficiary({
           if (!result.error) setGeneration((v) => v + 1);
         }}
       >
-        Refresh bank beneficiary
+        {vt('mea7cd3cb4418')}
       </Button>
       {query.isPending ? (
-        <p role="status">Loading owner-only beneficiary…</p>
+        <p role="status">{vt('m18560db49e76')}</p>
       ) : query.isError ? (
-        <p role="alert">{query.error.message}</p>
+        <p role="alert">{workflowError(query.error.message)}</p>
       ) : (
         <BeneficiaryForm
           key={generation}
@@ -95,6 +99,10 @@ function BeneficiaryForm({
   disabled: boolean;
   reload: () => Promise<void>;
 }) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const [version] = useState(current?.version ?? 0),
     [open, setOpen] = useState(false),
     [confirmed, setConfirmed] = useState(false),
@@ -123,16 +131,22 @@ function BeneficiaryForm({
     <>
       <p>
         {current
-          ? `Version ${current.version}: ${current.accountHolder} · IFSC ${current.ifsc} · account ending ${current.accountNumber.slice(-4)}. Updated ${current.updatedAt}.`
-          : 'No beneficiary configured.'}
+          ? vt('mb51a70226998', {
+              v0: current.version,
+              v1: current.accountHolder,
+              v2: current.ifsc,
+              v3: current.accountNumber.slice(-4),
+              v4: current.updatedAt,
+            })
+          : vt('m4d66d147338f')}
       </p>
       {!open ? (
         <Button variant="outline" onClick={() => setOpen(true)}>
-          {current ? 'Replace bank beneficiary' : 'Configure bank beneficiary'}
+          {current ? vt('m5a9ee6f95b4d') : vt('m34ee1e48b040')}
         </Button>
       ) : (
         <form
-          aria-label="Save business bank beneficiary"
+          aria-label={vt('mb54289dfeca4')}
           onChange={(event) => {
             if (!(
               event.target instanceof HTMLInputElement &&
@@ -216,8 +230,7 @@ function BeneficiaryForm({
                 disabled || uncertain || stale || form.formState.isSubmitting
               }
             />
-            I am authorized to record these beneficiary details and understand
-            unclaimed instructions will be voided.
+            {vt('m4890c486b443')}
           </label>
           <Button
             type="submit"
@@ -229,27 +242,17 @@ function BeneficiaryForm({
               form.formState.isSubmitting
             }
           >
-            Save and read back bank beneficiary
+            {vt('m45b233ba99d7')}
           </Button>
         </form>
       )}
-      {stale && open && (
-        <p role="alert">
-          Bank details changed. Refresh explicitly before replacing them.
-        </p>
-      )}
+      {stale && open && <p role="alert">{vt('m32db45abd89b')}</p>}
       {error && (
         <p role="alert">
-          {error} Refresh and inspect the beneficiary before another write; the
-          draft is retained until refresh.
+          {workflowError(error)} {vt('mdae7d47debc1')}
         </p>
       )}
-      {success && (
-        <p role="status">
-          Beneficiary version confirmed by private API readback. This is not
-          bank verification.
-        </p>
-      )}
+      {success && <p role="status">{vt('m70253fb819dc')}</p>}
     </>
   );
 }

@@ -10,6 +10,24 @@ const point = {
   accuracyMeters: 8,
   capturedAt: '2026-12-08T00:00:00Z',
 };
+it('reports separate permission, acquisition and upload phases; success still depends on record confirmation', async () => {
+  const phases: string[] = [];
+  const result = await refreshTripLocationWithPermission('trip', {
+    checkPermission: async () => true,
+    requestPermission: jest.fn(),
+    capture: async () => {
+      expect(phases).toEqual(['permission', 'acquiring']);
+      return createSuccess(point);
+    },
+    record: async () => {
+      expect(phases).toEqual(['permission', 'acquiring', 'uploading']);
+      return createError('LOCATION_REJECTED', 'Server rejected this fix');
+    },
+    onPhase: (phase) => phases.push(phase),
+  });
+  expect(result.error?.code).toBe('LOCATION_REJECTED');
+  expect(result.point).toBeUndefined();
+});
 it('keeps a durably queued fix available with offline feedback', async () => {
   const capture = jest.fn().mockResolvedValue(createSuccess(point));
   const record = jest

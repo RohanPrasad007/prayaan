@@ -160,3 +160,15 @@ preserves drafts while hiding private content until identity is confirmed. See
 [Vendor identity](../architecture/vendor-workspace-identity.md).
 
 Run `npm run test -w apps/vendor-web`, `npm run typecheck -w apps/vendor-web`, `npm run lint -w apps/vendor-web`, and `npm run build -w apps/vendor-web` after changing this path. The current migration covers owned listings, price edits, catalogue products and detail, buyer order lists and detail, RFQ list and detail, dispute list and detail, notifications, and subscription reads; other vendor reads and mutations still use their existing services and are follow-up query slices.
+
+## Buyer and Seller dashboards
+
+Dashboard reads are keyed by authenticated user, business and workspace mode. The dashboard selects the Buyer or Seller summary list before hydrating at most 15 recent orders; partial failures and additional records remain explicit. Metrics describe loaded records rather than complete business totals. Per-consignment lifecycle distinguishes awaiting pickup from cargo actually in transit, including mixed-stage pooled orders. Unknown money stays unavailable, and stale or failed reads cannot imply readiness. Actions link to the authorized order, consignment, offer or listing; financial and handover writes remain on their existing screens. See [dashboard verification](../testing/ux/vendor-dashboard/verification.md) for scoped evidence and remaining acceptance.
+
+## Seller inventory workspace
+
+Listings keep publication and stock as separate server facts, distinguish genuine inventory emptiness from filtered results, and show the linked packing declaration version rather than assuming the latest library version. Inventory remains readable if subscription or price-allowance reads fail; dependent writes stay blocked until their checks succeed. Publication locks duplicate actions, verifies the exact returned published lot and business, and requires a successful refresh after uncertain outcomes. The selected listing alone opens packing review. Account/business changes retire scoped inventory and action state. See [Listings verification](../testing/ux/listings/verification.md) for evidence and acceptance limits.
+
+## Listing creation and sectioned management
+
+Create collects Product,Price/stock,Packing,Pickup and Review before submitting. Step navigation retains mounted drafts; success supports a complete Create another reset. The endpoint has no create idempotency contract,so an ambiguous response stops resubmission until the Seller reconciles My listings. Publication blockers remain visible when creation saved a draft. Management separates Stock,Price,Packing,Pickup and read-only Product; independently saved sections preserve other drafts and booked snapshots. Stock/price outcomes require exact record,business and value readback; ambiguous outcomes require a section refresh. Price allowances reuse the authenticated-user/business Query key. Scope changes retire previous drafts/actions. See [workspace verification](../testing/ux/listing-workspaces/verification.md).

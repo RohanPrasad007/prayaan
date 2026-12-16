@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useDriverLanguage } from './driverLanguage';
 import { hindiCopy, type DriverCopyKey } from './catalog';
+import { kannadaCopy } from './kannada';
 
 import { translateDriverCopy, type Values } from './translate';
 
@@ -37,13 +38,18 @@ export function useAppLanguage() {
   }, [hydrate]);
   return language;
 }
-export function driverLocale(): 'en-IN' | 'hi-IN' {
-  return useDriverLanguage.getState().language === 'hi' ? 'hi-IN' : 'en-IN';
+export function driverLocale(): 'en-IN' | 'hi-IN' | 'kn-IN' {
+  return { en: 'en-IN', hi: 'hi-IN', kn: 'kn-IN' }[
+    useDriverLanguage.getState().language
+  ] as 'en-IN' | 'hi-IN' | 'kn-IN';
 }
 /** Only for reviewed app-owned metadata, never names/addresses/incident statements. */
 const keys = Object.keys(hindiCopy) as DriverCopyKey[];
 const reverse = new Map<string, DriverCopyKey>(
-  keys.map((key) => [hindiCopy[key], key]),
+  keys.flatMap((key): [string, DriverCopyKey][] => [
+    [hindiCopy[key], key],
+    [kannadaCopy[key], key],
+  ]),
 );
 function escapePattern(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -74,7 +80,10 @@ const templates = keys
       key.replace(/\{\w+\}/g, '').replace(/[^A-Za-z]/g, '').length > 8,
   )
   .flatMap((key) =>
-    [key, hindiCopy[key]].map((text) => ({ key, ...pattern(text) })),
+    [key, hindiCopy[key], kannadaCopy[key]].map((text) => ({
+      key,
+      ...pattern(text),
+    })),
   );
 export function driverLabel(
   value: string,

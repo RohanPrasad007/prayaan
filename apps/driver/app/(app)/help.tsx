@@ -166,9 +166,9 @@ export default function HelpScreen() {
         value1: contact.contactPerson || contact.subtitle,
       }),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: driverCopy('Cancel'), style: 'cancel' },
         {
-          text: 'Call Now',
+          text: driverCopy('Call Now'),
           onPress: () => {
             const url = `tel:${contact.phoneNumber}`;
             Linking.canOpenURL(url)

@@ -297,3 +297,95 @@ it('preserves a long provider line and refuses unsafe aggregate road shapes', ()
     ),
   ).toBe(true);
 });
+
+it('binds place suggestions to the entered address and requires confirmation again after choosing a pin', async () => {
+  const get = vi
+    .spyOn(httpClient, 'get')
+    .mockResolvedValue([
+      { label: 'Actual Jaipur gate', latitude: 26.91, longitude: 75.81 },
+    ]);
+  withQuery(
+    <OperatingBaseEditor
+      businessId="business-a"
+      base={base}
+      onSaved={vi.fn().mockResolvedValue(undefined)}
+      onCancel={vi.fn()}
+    />,
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Search place suggestions' }),
+  );
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Actual Jaipur gate' }),
+  );
+  expect(screen.getByLabelText('Gate latitude')).toHaveValue('26.910000');
+  expect(screen.getByLabelText('Gate longitude')).toHaveValue('75.810000');
+  expect(screen.getByRole('checkbox')).not.toBeChecked();
+  expect(
+    screen.getByRole('button', { name: 'Save and confirm operational base' }),
+  ).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('Exact operating gate address'), {
+    target: { value: 'A different warehouse gate' },
+  });
+  expect(
+    screen.queryByRole('button', { name: 'Actual Jaipur gate' }),
+  ).not.toBeInTheDocument();
+  expect(get).toHaveBeenCalledTimes(1);
+});
+it('does not display a late suggestion response for a previous gate address', async () => {
+  let resolve!: (value: unknown) => void;
+  const get = vi.spyOn(httpClient, 'get').mockImplementationOnce(
+    () =>
+      new Promise((done) => {
+        resolve = done;
+      }),
+  );
+  withQuery(
+    <OperatingBaseEditor
+      businessId="business-a"
+      base={base}
+      onSaved={vi.fn().mockResolvedValue(undefined)}
+      onCancel={vi.fn()}
+    />,
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Search place suggestions' }),
+  );
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+  fireEvent.change(screen.getByLabelText('Exact operating gate address'), {
+    target: { value: 'New gate address' },
+  });
+  resolve([{ label: 'Old address result', latitude: 26.9, longitude: 75.8 }]);
+  await waitFor(() =>
+    expect(
+      screen.getByRole('button', { name: 'Search place suggestions' }),
+    ).toBeEnabled(),
+  );
+  expect(
+    screen.queryByRole('button', { name: 'Old address result' }),
+  ).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Gate latitude')).toHaveValue('26.9');
+});
+it('shows invalid provider suggestions as an error without replacing the confirmed gate fields', async () => {
+  vi.spyOn(httpClient, 'get').mockResolvedValue([
+    { label: 'Invalid gate', latitude: null, longitude: 75.8 },
+  ]);
+  withQuery(
+    <OperatingBaseEditor
+      businessId="business-a"
+      base={base}
+      onSaved={vi.fn().mockResolvedValue(undefined)}
+      onCancel={vi.fn()}
+    />,
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Search place suggestions' }),
+  );
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Place suggestions are unavailable or invalid',
+  );
+  expect(
+    screen.queryByRole('button', { name: 'Invalid gate' }),
+  ).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Gate latitude')).toHaveValue('26.9');
+});

@@ -319,3 +319,60 @@ it('retries a lost confirmation response with the same key and prevents concurre
     post.mock.calls[1]![2]!.idempotencyKey,
   );
 });
+
+it('keeps beneficiary drafts after a failed save and never reports the write confirmed', async () => {
+  vi.mocked(httpClient.get).mockImplementation(async (path) => {
+    if (path.endsWith('/bank-beneficiary'))
+      throw Object.assign(new Error('Missing'), {
+        code: 'BANK_BENEFICIARY_MISSING',
+      });
+    return requests(path) as never;
+  });
+  const put = vi
+    .spyOn(httpClient, 'put')
+    .mockRejectedValue(new TypeError('Lost response'));
+  mount(<FleetBankBeneficiary />);
+  fireEvent.change(await screen.findByLabelText('Account holder'), {
+    target: { value: 'New Carrier' },
+  });
+  fireEvent.change(screen.getByLabelText('Account number'), {
+    target: { value: '0000005678' },
+  });
+  fireEvent.change(screen.getByLabelText('IFSC'), {
+    target: { value: 'SBIN0001234' },
+  });
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Save carrier beneficiary' }),
+  );
+  expect(await screen.findByText('Lost response')).toBeInTheDocument();
+  expect(put).toHaveBeenCalledTimes(1);
+  expect(screen.getByLabelText('Account holder')).toHaveValue('New Carrier');
+  expect(screen.getByLabelText('Account number')).toHaveValue('0000005678');
+  expect(
+    screen.queryByText(/Beneficiary version .* saved/),
+  ).not.toBeInTheDocument();
+});
+it('masks saved accounts and clears drafts when the selected Fleet business changes', async () => {
+  const view = mount(<FleetBankBeneficiary />);
+  const holder = await screen.findByLabelText('Account holder');
+  expect(screen.getByText('•••• 1234')).toBeInTheDocument();
+  expect(screen.queryByText('0000001234')).not.toBeInTheDocument();
+  fireEvent.change(holder, { target: { value: 'Unsaved Fleet one draft' } });
+  scope.business = 'fleet-two';
+  vi.mocked(httpClient.get).mockImplementation(async (path) =>
+    path.endsWith('/bank-beneficiary')
+      ? ({
+          businessId: scope.business,
+          version: 1,
+          accountHolder: 'Fleet Two',
+          accountNumber: '1234567890',
+          ifsc: 'SBIN0001234',
+        } as never)
+      : (requests(path) as never),
+  );
+  view.rerender(view.wrap(<FleetBankBeneficiary />));
+  expect(await screen.findByText('Fleet Two')).toBeInTheDocument();
+  expect(screen.getByLabelText('Account holder')).toHaveValue('');
+  expect(screen.queryByText('Carrier Transport')).not.toBeInTheDocument();
+  expect(screen.queryByText('•••• 1234')).not.toBeInTheDocument();
+});

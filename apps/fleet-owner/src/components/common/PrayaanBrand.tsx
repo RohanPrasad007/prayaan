@@ -1,5 +1,7 @@
+'use client';
 import { BRAND_CONFIG } from '@/config/brand';
 import React from 'react';
+import { useWorkflowPresentation } from '@/i18n/workflow-messages';
 
 export function PrayaanLeafLogo({ size = 28 }: { size?: number }) {
   return (
@@ -39,6 +41,8 @@ export function PrayaanPageBanner({
   eyebrow = `${BRAND_CONFIG.name} Fleet Operations`,
   action,
 }: PrayaanPageBannerProps) {
+  const workflowText = useWorkflowPresentation();
+
   return (
     <div className="relative overflow-hidden rounded-xl border border-[#104426]/20 bg-gradient-to-r from-[#165B33] via-[#1A6B3C] to-[#1E7A45] px-6 py-5 text-white shadow-[0_4px_16px_-4px_rgba(22,91,51,0.28)]">
       {/* Subtle illustrated highway & agri horizon motif */}
@@ -56,7 +60,7 @@ export function PrayaanPageBanner({
       <div className="relative z-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div className="space-y-1">
           <div className="font-mono text-[11px] font-bold tracking-[0.08em] text-[#BBF7D0] uppercase">
-            {eyebrow}
+            {workflowText(eyebrow)}
           </div>
           <h1 className="m-0 font-archivo text-[24px] leading-tight font-extrabold tracking-tight text-white sm:text-[26px]">
             {title}

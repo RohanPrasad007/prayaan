@@ -12,7 +12,7 @@ test('connected catalogue shows API failure and recovers on retry at mobile widt
       headers: {
         'access-control-allow-origin': 'http://127.0.0.1:3200',
         'access-control-allow-credentials': 'true',
-        'access-control-allow-headers': 'content-type,x-vt-app',
+        'access-control-allow-headers': 'content-type,x-vt-app,x-vt-language',
         'access-control-allow-methods': 'GET,OPTIONS',
       },
       body: JSON.stringify(
@@ -36,7 +36,7 @@ test('connected catalogue shows API failure and recovers on retry at mobile widt
         headers: {
           'access-control-allow-origin': 'http://127.0.0.1:3200',
           'access-control-allow-credentials': 'true',
-          'access-control-allow-headers': 'content-type,x-vt-app',
+          'access-control-allow-headers': 'content-type,x-vt-app,x-vt-language',
           'access-control-allow-methods': 'GET,OPTIONS',
         },
         body: JSON.stringify({ data: [] }),
@@ -45,14 +45,12 @@ test('connected catalogue shows API failure and recovers on retry at mobile widt
   );
 
   await page.goto('http://127.0.0.1:3200/catalogue');
-  await expect(page.getByText('Failed to load catalogue')).toBeVisible();
+  await expect(page.getByText('Could not refresh listings')).toBeVisible();
   await expect(page.getByText('Catalogue service unavailable')).toBeVisible();
   fail = false;
   await page.getByRole('button', { name: 'Try Again' }).click();
-  await expect(
-    page.getByText('No commodities match your current filters'),
-  ).toBeVisible();
-  await expect(page.getByText('Failed to load catalogue')).toBeHidden();
+  await expect(page.getByText('No listings are available yet')).toBeVisible();
+  await expect(page.getByText('Could not refresh listings')).toBeHidden();
   await expect(page.locator('body')).not.toContainText(
     'Verified Wholesale Seller',
   );
@@ -64,7 +62,7 @@ test('connected catalogue searches API results without inventing seller details'
   const headers = {
     'access-control-allow-origin': 'http://127.0.0.1:3200',
     'access-control-allow-credentials': 'true',
-    'access-control-allow-headers': 'content-type,x-vt-app',
+    'access-control-allow-headers': 'content-type,x-vt-app,x-vt-language',
     'access-control-allow-methods': 'GET,OPTIONS',
   };
   const lot = {
@@ -111,7 +109,7 @@ test('connected catalogue searches API results without inventing seller details'
   await expect(page.getByText('Seller name not provided')).toBeVisible();
   await expect(page.getByText('Origin not provided').first()).toBeVisible();
 
-  await page.getByPlaceholder(/Search commodities/).fill('Rice');
+  await page.getByRole('searchbox', { name: 'Search products' }).fill('Rice');
   await expect(page.getByText('No listings found for "Rice"')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Test Wheat Lot' })).toBeHidden();
 });

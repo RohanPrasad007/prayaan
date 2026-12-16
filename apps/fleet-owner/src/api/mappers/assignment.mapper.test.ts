@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mapAssignmentFromDb } from './assignment.mapper';
+import { mapAssignmentFromDb, mapLoadEventFromDb } from './assignment.mapper';
 
 describe('connected assignment timing', () => {
   it('does not fabricate an acknowledgement deadline or update time', () => {
@@ -63,4 +63,69 @@ describe('connected assignment timing', () => {
       createdAt: '',
     });
   });
+});
+
+it('groups terminal, waiting and exception assignments from real status when category is absent', () => {
+  expect(mapAssignmentFromDb({ status: 'COMPLETED' }).category).toBe(
+    'COMPLETED',
+  );
+  expect(
+    mapAssignmentFromDb({ status: 'COMPLETED', category: 'ACTIVE' }).category,
+  ).toBe('COMPLETED');
+  expect(mapAssignmentFromDb({ status: 'PENDING_ACK' }).category).toBe(
+    'AWAITING ACK',
+  );
+  expect(mapAssignmentFromDb({ status: 'ACK_OVERDUE' }).category).toBe(
+    'EXCEPTIONS',
+  );
+  expect(mapAssignmentFromDb({ status: 'DISCREPANCY' }).category).toBe(
+    'EXCEPTIONS',
+  );
+  expect(mapAssignmentFromDb({ status: 'CANCELLED' }).category).toBe('ALL');
+  expect(mapAssignmentFromDb({ status: 'REASSIGNED' }).category).toBe('ALL');
+  expect(
+    mapAssignmentFromDb({ status: 'COMPLETED' }).milestoneDescription,
+  ).toBe('Completed');
+});
+it('preserves optional booked route endpoint cities and trip state without inferring missing stops or resource release', () => {
+  const mapped = mapAssignmentFromDb({
+    status: 'ACKNOWLEDGED',
+    trip_status: 'COMPLETED',
+    route_origin_city: 'Sachin',
+    route_destination_city: 'Vadodara',
+  });
+  expect(mapped).toMatchObject({
+    status: 'ACKNOWLEDGED',
+    category: 'ACTIVE',
+    tripStatus: 'COMPLETED',
+    routeOriginCity: 'Sachin',
+    routeDestinationCity: 'Vadodara',
+  });
+  expect(
+    mapAssignmentFromDb({ status: 'ACKNOWLEDGED' }).routeOriginCity,
+  ).toBeUndefined();
+});
+
+describe('recorded load measurements', () => {
+  it('preserves explicit zero and decimal strings without inventing missing quantities', () => {
+    const mapped = mapLoadEventFromDb({
+      actual_weight_kg: '0',
+      actual_package_count: '0',
+    });
+    expect(mapped.actualWeightKg).toBe(0);
+    expect(mapped.actualPackageCount).toBe(0);
+    expect(mapped.plannedWeightKg).toBeUndefined();
+    expect(mapped.plannedPackageCount).toBeUndefined();
+    expect(
+      mapLoadEventFromDb({ actual_weight_kg: '1020.5' }).actualWeightKg,
+    ).toBe(1020.5);
+  });
+  it.each([null, '', '  ', 'bad', Infinity, false])(
+    'keeps invalid measurement %s unknown',
+    (value) => {
+      expect(
+        mapLoadEventFromDb({ actual_weight_kg: value }).actualWeightKg,
+      ).toBeUndefined();
+    },
+  );
 });

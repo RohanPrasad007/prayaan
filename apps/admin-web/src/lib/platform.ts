@@ -4,6 +4,7 @@ import {
   assertAdminGeneration,
   retireAdminSession,
 } from './admin-session';
+import { readWebPresentationLanguage } from '@vt/i18n';
 export type Staff = {
   userId: string;
   email: string | null;
@@ -18,6 +19,7 @@ export type CaseRow = {
   business_id: string;
   business_ref: string;
   assigned_to: string | null;
+  internal_state?: string;
 };
 export type CaseDetail = CaseRow & {
   internalState?: string;
@@ -56,6 +58,7 @@ export async function platformFetch<T>(
       AbortSignal.timeout(30000),
     ]),
     headers: {
+      'X-VT-Language': readWebPresentationLanguage(),
       ...(init?.body ? { 'content-type': 'application/json' } : {}),
       ...init?.headers,
     },
@@ -65,7 +68,7 @@ export async function platformFetch<T>(
   if (!response.ok) {
     if (
       response.status === 401 ||
-      body?.error?.code === 'PLATFORM_ACCESS_REQUIRED'
+      (path !== '/me' && body?.error?.code === 'PLATFORM_ACCESS_REQUIRED')
     )
       retireAdminSession('expired');
     throw new PlatformError(
@@ -75,12 +78,4 @@ export async function platformFetch<T>(
     );
   }
   return body as T;
-}
-export function shortDate(value?: string | null) {
-  return value
-    ? new Intl.DateTimeFormat('en-IN', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      }).format(new Date(value))
-    : 'No update';
 }

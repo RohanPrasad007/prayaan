@@ -9,6 +9,9 @@ import {
 } from '@testing-library/react-native';
 import NavigationScreen from '../../app/(app)/trip/navigation';
 import { tripRepository } from '@/src/repositories';
+jest.mock('@/src/services/serverGps', () => ({
+  readServerGps: jest.fn(async () => null),
+}));
 const mockAssert = jest.fn(),
   mockCurrent = jest.fn(() => true);
 jest.mock('expo-router', () => ({

@@ -51,3 +51,22 @@ describe('OTPInput', () => {
     expect(screen.getByText('Invalid verification code')).toBeTruthy();
   });
 });
+
+it('allows six native characters for opted-in paste while preserving single-box defaults', async () => {
+  const onChange = jest.fn();
+  const view = await render(
+    <OTPInput
+      value=""
+      onChange={onChange}
+      accessibilityLabel="Buyer PIN"
+      pasteEnabled
+    />,
+  );
+  expect(screen.getByLabelText('Buyer PIN')).toHaveProp('maxLength', 6);
+  await fireEvent.changeText(screen.getByLabelText('Buyer PIN'), '654321');
+  expect(onChange).toHaveBeenCalledWith('654321');
+  await view.rerender(
+    <OTPInput value="" onChange={onChange} accessibilityLabel="Buyer PIN" />,
+  );
+  expect(screen.getByLabelText('Buyer PIN')).toHaveProp('maxLength', 1);
+});

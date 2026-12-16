@@ -1,9 +1,13 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import { Search, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import {
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
 
 interface CatalogueSearchBarProps {
   value: string;
@@ -16,18 +20,19 @@ export function CatalogueSearchBar({
   value,
   onChange,
   onSearch,
-  placeholder = 'Search commodities (e.g. Paddy, Turmeric, Bargarh Mandi)...',
+  placeholder = 'Search products or listing descriptions',
 }: CatalogueSearchBarProps) {
-  const [localValue, setLocalValue] = useState(value);
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onChange(localValue);
+    onChange(value);
     onSearch?.();
   };
 
   const handleClear = () => {
-    setLocalValue('');
     onChange('');
   };
 
@@ -38,22 +43,22 @@ export function CatalogueSearchBar({
     >
       <div className="relative flex-1">
         <Input
-          type="text"
-          value={localValue}
+          type="search"
+          aria-label={vt('mc65cb6b210b9')}
+          value={value}
           onChange={(e) => {
-            setLocalValue(e.target.value);
             // Instant update on typing
             onChange(e.target.value);
           }}
-          placeholder={placeholder}
+          placeholder={workflowText(placeholder)}
           className="h-12 border border-[#D7E4DC] bg-white pr-10 pl-11 font-sans text-base font-medium focus-visible:border-[#165B33]"
         />
         <Search className="absolute top-3.5 left-3.5 h-5 w-5 text-[#526A5B]" />
-        {localValue && (
+        {value && (
           <button
             type="button"
             onClick={handleClear}
-            aria-label="Clear search query"
+            aria-label={vt('me35d6b7af522')}
             className="absolute top-3.5 right-3 rounded p-1 text-[#526A5B] transition-colors hover:text-[#104426]"
           >
             <X className="h-4 w-4" />
@@ -65,7 +70,7 @@ export function CatalogueSearchBar({
         type="submit"
         className="hidden h-12 shrink-0 px-5 font-bold sm:inline-flex"
       >
-        <span>Search</span>
+        <span>{vt('m49c266baaaa7')}</span>
       </Button>
     </form>
   );

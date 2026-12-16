@@ -123,6 +123,9 @@ test('Fleet fit preview exposes volume/window blockers and retries without reser
     return reply({ data: [] });
   });
   await page.goto(`/transport-requests/${requestId}/select-vehicle`);
+  await page
+    .getByText('Vehicle fit and planning window', { exact: true })
+    .click();
   const panel = page.getByRole('region', { name: 'Advisory vehicle fit' });
   await expect(
     panel.getByText('Packed volume exceeds cargo capacity (m³).'),

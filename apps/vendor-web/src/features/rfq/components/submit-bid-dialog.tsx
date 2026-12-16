@@ -17,7 +17,7 @@ import { useAuth } from '@/features/auth/auth-context';
 import { useWorkspace } from '@/features/workspace/workspace-context';
 import { vendorQueryKeys } from '@/features/query/keys';
 import { rupeesToMinor } from '@/lib/money-adapter';
-import { Field, FieldError, FieldLabel } from '@vt/ui/components/field';
+import { Field, FieldError, FieldLabel } from '@/i18n/field';
 import {
   Dialog,
   DialogContent,
@@ -32,6 +32,11 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { TradeMandiReference } from '@/features/catalogue/components/trade-mandi-reference';
 import { MultiItemQuoteDialog } from './multi-item-quote-dialog';
+import {
+  useWorkflowError,
+  useWorkflowLocale,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
 
 interface SubmitBidDialogProps {
   rfq: RequestForQuote;
@@ -76,6 +81,12 @@ function SingleItemBidDialog({
   onQuoteSubmitted,
   trigger,
 }: SubmitBidDialogProps) {
+  const workflowLocale = useWorkflowLocale();
+
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const [open, setOpen] = useState(false);
   const [gate, setGate] = useState<GateAddress>({ city: '', address: '' });
   const { user } = useAuth();
@@ -179,7 +190,7 @@ function SingleItemBidDialog({
             disabled={isClosed}
           >
             <Send className="mr-1 h-3.5 w-3.5" />
-            Submit Supplier Quote
+            {vt('m2da19c26a2f3')}
           </Button>
         )}
       </DialogTrigger>
@@ -189,10 +200,10 @@ function SingleItemBidDialog({
           <DialogTitle className="font-space flex items-center justify-between text-lg font-bold text-[#112218]">
             <span className="flex items-center gap-2">
               <Building2 className="h-5 w-5 text-[#165B33]" />
-              Submit Commercial Quotation on RFQ
+              {vt('mb85962f5a45f')}
             </span>
             <Badge variant="outline" className="font-mono text-[10px]">
-              Ref: {rfq.id}
+              {vt('m823960a09c43')} {rfq.id}
             </Badge>
           </DialogTitle>
         </DialogHeader>
@@ -200,19 +211,19 @@ function SingleItemBidDialog({
         {/* Target Request Overview */}
         <div className="space-y-1 rounded border border-[#D7E4DC] bg-white p-3 font-mono text-xs">
           <div className="flex justify-between">
-            <span className="text-[#526A5B]">Requested Commodity:</span>
+            <span className="text-[#526A5B]">{vt('md5286f248d85')}</span>
             <strong className="text-[#112218]">
               {rfq.commodity} {rfq.variety ? `(${rfq.variety})` : ''}
             </strong>
           </div>
           <div className="flex justify-between">
-            <span className="text-[#526A5B]">Target Volume:</span>
+            <span className="text-[#526A5B]">{vt('mb2db6ea97ad5')}</span>
             <strong className="text-[#104426]">
               {rfq.targetQuantity} {rfq.unit}
             </strong>
           </div>
           <div className="flex justify-between">
-            <span className="text-[#526A5B]">Destination:</span>
+            <span className="text-[#526A5B]">{vt('m0c109e62332e')}</span>
             <span>{rfq.deliveryDestination}</span>
           </div>
         </div>
@@ -221,9 +232,11 @@ function SingleItemBidDialog({
           <Alert variant="destructive">
             <AlertCircle className="h-4 w-4" />
             <AlertTitle className="text-xs font-bold uppercase">
-              Validation Error
+              {vt('m142762b3bdf8')}
             </AlertTitle>
-            <AlertDescription className="text-xs">{error}</AlertDescription>
+            <AlertDescription className="text-xs">
+              {workflowError(error)}
+            </AlertDescription>
           </Alert>
         )}
 
@@ -251,7 +264,7 @@ function SingleItemBidDialog({
                 htmlFor="rfq-offered-price"
                 className="block font-bold text-[#475D50] uppercase"
               >
-                Offered Price (₹ / {rfq.unit})
+                {vt('md24421be588a')} {rfq.unit})
               </FieldLabel>
               <Input
                 id="rfq-offered-price"
@@ -277,7 +290,8 @@ function SingleItemBidDialog({
                 htmlFor="rfq-offered-quantity"
                 className="block font-bold text-[#475D50] uppercase"
               >
-                Offered Volume ({rfq.unit})
+                {vt('m1582bdd6a2cf')}
+                {rfq.unit})
               </FieldLabel>
               <Input
                 id="rfq-offered-quantity"
@@ -299,7 +313,7 @@ function SingleItemBidDialog({
 
           {/* Comparability Notice */}
           <label className="block text-sm">
-            Pickup gate city
+            {vt('m7704f7404ef6')}
             <Input
               value={gate.city}
               onChange={(e) =>
@@ -308,7 +322,7 @@ function SingleItemBidDialog({
             />
           </label>
           <label className="block text-sm">
-            Pickup gate address
+            {vt('m933ff0a395c3')}
             <Input
               {...form.register('originLocation', {
                 onChange: () => setGate({ ...gate, pin: undefined }),
@@ -330,25 +344,24 @@ function SingleItemBidDialog({
           />
           {isPartial ? (
             <div className="space-y-0.5 rounded border border-[#D97706] bg-[#FFFBEB] p-2.5 font-mono text-xs text-[#B45309]">
-              <strong className="block">Partial Quantity Notice:</strong>
+              <strong className="block">{vt('m29a1cfff0957')}</strong>
               <span>
-                Offering {offeredQuantity} {rfq.unit} of {rfq.targetQuantity}{' '}
-                {rfq.unit} requested. This quotation will be explicitly flagged
-                as &ldquo;Material Difference (Partial Quantity)&rdquo; in the
-                buyer matrix.
+                {vt('m300e2bef4a7a')} {offeredQuantity} {rfq.unit}{' '}
+                {vt('m28391d3bc64e')} {rfq.targetQuantity} {rfq.unit}{' '}
+                {vt('m13d6dd020bc8')}
               </span>
             </div>
           ) : (
             <div className="flex items-center gap-1.5 rounded border border-[#15803D] bg-[#F4F9F4] p-2 font-mono text-[11px] text-[#15803D]">
               <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-              <span>Full lot offered — Marked as Directly Comparable</span>
+              <span>{vt('mc7accec3cb0f')}</span>
             </div>
           )}
 
           <div className="flex items-center justify-between rounded border border-[#D7E4DC] bg-[#F0F5F2] p-2.5 font-mono text-xs">
-            <span className="text-[#526A5B]">Calculated Commercial Total:</span>
+            <span className="text-[#526A5B]">{vt('m2882f5deeaa8')}</span>
             <span className="num-tabular text-base font-bold text-[#104426]">
-              ₹{calculatedTotal.toLocaleString()}
+              ₹{calculatedTotal.toLocaleString(workflowLocale)}
             </span>
           </div>
 
@@ -358,7 +371,7 @@ function SingleItemBidDialog({
                 htmlFor="rfq-validity"
                 className="block font-bold text-[#475D50] uppercase"
               >
-                Quote Validity (Days)
+                {vt('m4c833ea91379')}
               </FieldLabel>
               <Input
                 id="rfq-validity"
@@ -380,11 +393,7 @@ function SingleItemBidDialog({
 
           <div className="flex items-start gap-1.5 rounded border border-[#D7E4DC] bg-white p-2 font-mono text-[10px] text-[#526A5B]">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#165B33]" />
-            <span>
-              PRD §4.8 Rule: RFQ quotations do not consume your daily manual
-              2-edits/day listing price allowance and do not modify your
-              published catalogue asking prices.
-            </span>
+            <span>{vt('m95b9d0196438')}</span>
           </div>
 
           <div className="flex gap-2 pt-2">
@@ -393,9 +402,7 @@ function SingleItemBidDialog({
               disabled={form.formState.isSubmitting || submitBid.isPending}
               className="shadow-stamp flex-1 font-bold"
             >
-              {submitBid.isPending
-                ? 'Transmitting Quotation...'
-                : 'Submit Commercial Quotation'}
+              {submitBid.isPending ? vt('m4657d0db4cb9') : vt('m0ce0b20ed7d4')}
             </Button>
             <Button
               type="button"
@@ -403,7 +410,7 @@ function SingleItemBidDialog({
               onClick={() => setOpen(false)}
               disabled={form.formState.isSubmitting || submitBid.isPending}
             >
-              Cancel
+              {vt('m19766ed6ccb2')}
             </Button>
           </div>
         </form>

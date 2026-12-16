@@ -2468,6 +2468,70 @@ export interface paths {
         readonly patch: operations["patch_api_v1_drivers_driverId_standing_vehicle"];
         readonly trace?: never;
     };
+    readonly "/api/v1/feedback": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Vendor/Fleet require `businessId`. Optional `source`, `category`, `status`, `since` (ISO timestamp), `offset` (0–10000) and `limit` (1–50, default 25)
+         * @description | `GET /feedback` | Authenticated submitter, scoped app/business | Vendor/Fleet require `businessId`. Optional `source`, `category`, `status`, `since` (ISO timestamp), `offset` (0–10000) and `limit` (1–50, default 25). Returns `{ data: { items, nextOffset } }`; no private notes. |
+         */
+        readonly get: operations["get_api_v1_feedback"];
+        readonly put?: never;
+        /**
+         * `clientRequestId` UUID, `businessId` (required for Vendor/Fleet; omitted for Driver), `category` BUG/SUGGESTION/GENERAL, trimmed `subject` (5–160), `d
+         * @description | `POST /feedback` | Authenticated submitter, scoped app/business | `clientRequestId` UUID, `businessId` (required for Vendor/Fleet; omitted for Driver), `category` BUG/SUGGESTION/GENERAL, trimmed `subject` (5–160), `description` (10–4000), optional `contextPath` (path only, no query/fragment, ≤200) and `reference` (≤160). Returns 201 with `{ data: { record, events } }`. Context/reference are user context, not proof of resource access. |
+         */
+        readonly post: operations["post_api_v1_feedback"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/feedback/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Returns `{ data: { record, events } }`; filters all private Admin events even for a submitter who is also Admin.
+         * @description | `GET /feedback/:id` | Original submitter with current app and business access | Returns `{ data: { record, events } }`; filters all private Admin events even for a submitter who is also Admin. |
+         */
+        readonly get: operations["get_api_v1_feedback_id"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/feedback/{id}/actions": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * `clientRequestId`, `expectedVersion`, `body` (2–4000). Cannot set status, assignee or private visibility. Reply sets IN_PROGRESS, reopening a resolved
+         * @description | `POST /feedback/:id/actions` | Original submitter with current app and business access | `clientRequestId`, `expectedVersion`, `body` (2–4000). Cannot set status, assignee or private visibility. Reply sets IN_PROGRESS, reopening a resolved submission. |
+         */
+        readonly post: operations["post_api_v1_feedback_id_actions"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/v1/fleet-businesses/{businessId}/notifications": {
         readonly parameters: {
             readonly query?: never;
@@ -3282,6 +3346,26 @@ export interface paths {
         readonly options?: never;
         readonly head?: never;
         readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/me/language": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        /**
+         * PATCH /api/v1/me/language
+         * @description See docs/api/endpoint-reference.md and the route handler for payload and state rules.
+         */
+        readonly patch: operations["patch_api_v1_me_language"];
         readonly trace?: never;
     };
     readonly "/api/v1/me/profile": {
@@ -4264,6 +4348,66 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/v1/platform/feedback": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Same paginated filters; optional `businessId` filters the inbox. Uses existing platform access audit.
+         * @description | `GET /platform/feedback` | Active verified platform Admin | Same paginated filters; optional `businessId` filters the inbox. Uses existing platform access audit. |
+         */
+        readonly get: operations["get_api_v1_platform_feedback"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/platform/feedback/{id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Full thread including explicitly private Admin notes.
+         * @description | `GET /platform/feedback/:id` | Active verified platform Admin | Full thread including explicitly private Admin notes. |
+         */
+        readonly get: operations["get_api_v1_platform_feedback_id"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/v1/platform/feedback/{id}/actions": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * `clientRequestId`, `expectedVersion`, optional `body`, `internal` (default false), `status` NEW/IN_PROGRESS/AWAITING_RESPONSE/RESOLVED, `assignedTo` a
+         * @description | `POST /platform/feedback/:id/actions` | Active verified platform Admin | `clientRequestId`, `expectedVersion`, optional `body`, `internal` (default false), `status` NEW/IN_PROGRESS/AWAITING_RESPONSE/RESOLVED, `assignedTo` active Admin user ID or null. At least one message/status/assignment change is required. Mutations append an event and platform audit; existing `/platform/assignees` supplies the roster. |
+         */
+        readonly post: operations["post_api_v1_platform_feedback_id_actions"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/v1/platform/lookup": {
         readonly parameters: {
             readonly query?: never;
@@ -5047,7 +5191,7 @@ export interface paths {
         readonly put?: never;
         /**
          * `201` order at awarded bid prices with booked origin, destination, contact snapshots and provisional dates. Saved destination must be this buyer's cur
-         * @description | `POST /rfqs/:rfqId/convert-to-order` **I** | RFQ buyer; `{destination:{city,...}|{locationId,version},deliveryContact?:{contactName,contactPhone?}}`. | `201` order at awarded bid prices with booked origin, destination, contact snapshots and provisional dates. Saved destination must be this buyer's current, confirmed `DELIVERY_GATE`. Every lot needs a seller pickup location. A new conversion returns `201` with `conversionReused:false`; a retry after conversion returns the same order with `200` and `conversionReused:true`, including cancelled/paid orders. Buyer authorization and agreement locking apply first. Reuse changes no delivery snapshot, stock, payment or events. |
+         * @description | `POST /rfqs/:rfqId/convert-to-order` **I** | RFQ buyer; `{destination:{city,...}|{locationId,version},deliveryContact?:{contactName,contactPhone?}}`. | `201` order at awarded bid prices with booked origin, destination, contact snapshots and provisional dates. Saved destination must be this buyer's current, confirmed `DELIVERY_GATE`. Every lot needs a seller pickup location. An awarded bid pickup override supplies the same current saved gate to freight preflight and booked cargo; stale gates fail closed and a missing override keeps listing origin. A new conversion returns `201` with `conversionReused:false`; a retry after conversion returns the same order with `200` and `conversionReused:true`, including cancelled/paid orders. Buyer authorization and agreement locking apply first. Reuse changes no delivery snapshot, stock, payment or events. |
          */
         readonly post: operations["post_api_v1_rfqs_rfqId_convert_to_order"];
         readonly delete?: never;
@@ -14001,6 +14145,298 @@ export interface operations {
             readonly 503: components["responses"]["ApiError"];
         };
     };
+    readonly get_api_v1_feedback: {
+        readonly parameters: {
+            readonly query?: {
+                readonly businessId?: string;
+                readonly source?: "vendor" | "fleet" | "driver";
+                readonly category?: "BUG" | "SUGGESTION" | "GENERAL";
+                readonly status?: "NEW" | "IN_PROGRESS" | "AWAITING_RESPONSE" | "RESOLVED";
+                readonly since?: string;
+                readonly offset?: number;
+                readonly limit?: number;
+            };
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Successful application response */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly data: {
+                            readonly items: readonly {
+                                /** Format: uuid */
+                                readonly id: string;
+                                /** @enum {string} */
+                                readonly source: "vendor" | "fleet" | "driver";
+                                readonly reporter_name: string;
+                                readonly business_name: string | null;
+                                readonly business_id: string | null;
+                                /** @enum {string} */
+                                readonly category: "BUG" | "SUGGESTION" | "GENERAL";
+                                readonly subject: string;
+                                readonly description: string;
+                                readonly context_path: string;
+                                readonly reference: string;
+                                /** @enum {string} */
+                                readonly status: "NEW" | "IN_PROGRESS" | "AWAITING_RESPONSE" | "RESOLVED";
+                                readonly assigned_to: string | null;
+                                readonly version: number;
+                                /** Format: date-time */
+                                readonly created_at: string;
+                                /** Format: date-time */
+                                readonly updated_at: string;
+                            }[];
+                            readonly nextOffset: number | null;
+                        };
+                    };
+                };
+            };
+            readonly 400: components["responses"]["ApiError"];
+            readonly 401: components["responses"]["ApiError"];
+            readonly 403: components["responses"]["ApiError"];
+            readonly 404: components["responses"]["ApiError"];
+            readonly 409: components["responses"]["ApiError"];
+            readonly 429: components["responses"]["ApiError"];
+            readonly 503: components["responses"]["ApiError"];
+        };
+    };
+    readonly post_api_v1_feedback: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": {
+                    /** Format: uuid */
+                    readonly clientRequestId: string;
+                    /** Format: uuid */
+                    readonly businessId?: string;
+                    /** @enum {string} */
+                    readonly category: "BUG" | "SUGGESTION" | "GENERAL";
+                    readonly subject: string;
+                    readonly description: string;
+                    /** @default  */
+                    readonly contextPath?: string;
+                    /** @default  */
+                    readonly reference?: string;
+                };
+            };
+        };
+        readonly responses: {
+            /** @description Successful application response */
+            readonly 201: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly data: {
+                            readonly record: {
+                                /** Format: uuid */
+                                readonly id: string;
+                                /** @enum {string} */
+                                readonly source: "vendor" | "fleet" | "driver";
+                                readonly reporter_name: string;
+                                readonly business_name: string | null;
+                                readonly business_id: string | null;
+                                /** @enum {string} */
+                                readonly category: "BUG" | "SUGGESTION" | "GENERAL";
+                                readonly subject: string;
+                                readonly description: string;
+                                readonly context_path: string;
+                                readonly reference: string;
+                                /** @enum {string} */
+                                readonly status: "NEW" | "IN_PROGRESS" | "AWAITING_RESPONSE" | "RESOLVED";
+                                readonly assigned_to: string | null;
+                                readonly version: number;
+                                /** Format: date-time */
+                                readonly created_at: string;
+                                /** Format: date-time */
+                                readonly updated_at: string;
+                            };
+                            readonly events: readonly {
+                                /** Format: uuid */
+                                readonly id: string;
+                                readonly body: string;
+                                readonly internal: boolean;
+                                /** @enum {string} */
+                                readonly author_kind: "USER" | "ADMIN";
+                                /** @enum {string} */
+                                readonly status: "NEW" | "IN_PROGRESS" | "AWAITING_RESPONSE" | "RESOLVED";
+                                /** Format: date-time */
+                                readonly created_at: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+            readonly 400: components["responses"]["ApiError"];
+            readonly 401: components["responses"]["ApiError"];
+            readonly 403: components["responses"]["ApiError"];
+            readonly 404: components["responses"]["ApiError"];
+            readonly 409: components["responses"]["ApiError"];
+            readonly 429: components["responses"]["ApiError"];
+            readonly 503: components["responses"]["ApiError"];
+        };
+    };
+    readonly get_api_v1_feedback_id: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly id: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Successful application response */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly data: {
+                            readonly record: {
+                                /** Format: uuid */
+                                readonly id: string;
+                                /** @enum {string} */
+                                readonly source: "vendor" | "fleet" | "driver";
+                                readonly reporter_name: string;
+                                readonly business_name: string | null;
+                                readonly business_id: string | null;
+                                /** @enum {string} */
+                                readonly category: "BUG" | "SUGGESTION" | "GENERAL";
+                                readonly subject: string;
+                                readonly description: string;
+                                readonly context_path: string;
+                                readonly reference: string;
+                                /** @enum {string} */
+                                readonly status: "NEW" | "IN_PROGRESS" | "AWAITING_RESPONSE" | "RESOLVED";
+                                readonly assigned_to: string | null;
+                                readonly version: number;
+                                /** Format: date-time */
+                                readonly created_at: string;
+                                /** Format: date-time */
+                                readonly updated_at: string;
+                            };
+                            readonly events: readonly {
+                                /** Format: uuid */
+                                readonly id: string;
+                                readonly body: string;
+                                readonly internal: boolean;
+                                /** @enum {string} */
+                                readonly author_kind: "USER" | "ADMIN";
+                                /** @enum {string} */
+                                readonly status: "NEW" | "IN_PROGRESS" | "AWAITING_RESPONSE" | "RESOLVED";
+                                /** Format: date-time */
+                                readonly created_at: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+            readonly 400: components["responses"]["ApiError"];
+            readonly 401: components["responses"]["ApiError"];
+            readonly 403: components["responses"]["ApiError"];
+            readonly 404: components["responses"]["ApiError"];
+            readonly 409: components["responses"]["ApiError"];
+            readonly 429: components["responses"]["ApiError"];
+            readonly 503: components["responses"]["ApiError"];
+        };
+    };
+    readonly post_api_v1_feedback_id_actions: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly id: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": {
+                    /** Format: uuid */
+                    readonly clientRequestId: string;
+                    readonly expectedVersion: number;
+                    readonly body?: string;
+                    /** @default false */
+                    readonly internal?: boolean;
+                    /** @enum {string} */
+                    readonly status?: "NEW" | "IN_PROGRESS" | "AWAITING_RESPONSE" | "RESOLVED";
+                    readonly assignedTo?: string | null;
+                };
+            };
+        };
+        readonly responses: {
+            /** @description Successful application response */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly data: {
+                            readonly record: {
+                                /** Format: uuid */
+                                readonly id: string;
+                                /** @enum {string} */
+                                readonly source: "vendor" | "fleet" | "driver";
+                                readonly reporter_name: string;
+                                readonly business_name: string | null;
+                                readonly business_id: string | null;
+                                /** @enum {string} */
+                                readonly category: "BUG" | "SUGGESTION" | "GENERAL";
+                                readonly subject: string;
+                                readonly description: string;
+                                readonly context_path: string;
+                                readonly reference: string;
+                                /** @enum {string} */
+                                readonly status: "NEW" | "IN_PROGRESS" | "AWAITING_RESPONSE" | "RESOLVED";
+                                readonly assigned_to: string | null;
+                                readonly version: number;
+                                /** Format: date-time */
+                                readonly created_at: string;
+                                /** Format: date-time */
+                                readonly updated_at: string;
+                            };
+                            readonly events: readonly {
+                                /** Format: uuid */
+                                readonly id: string;
+                                readonly body: string;
+                                readonly internal: boolean;
+                                /** @enum {string} */
+                                readonly author_kind: "USER" | "ADMIN";
+                                /** @enum {string} */
+                                readonly status: "NEW" | "IN_PROGRESS" | "AWAITING_RESPONSE" | "RESOLVED";
+                                /** Format: date-time */
+                                readonly created_at: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+            readonly 400: components["responses"]["ApiError"];
+            readonly 401: components["responses"]["ApiError"];
+            readonly 403: components["responses"]["ApiError"];
+            readonly 404: components["responses"]["ApiError"];
+            readonly 409: components["responses"]["ApiError"];
+            readonly 429: components["responses"]["ApiError"];
+            readonly 503: components["responses"]["ApiError"];
+        };
+    };
     readonly get_api_v1_fleet_businesses_businessId_notifications: {
         readonly parameters: {
             readonly query?: {
@@ -17375,6 +17811,45 @@ export interface operations {
                                 readonly role: string;
                                 readonly capabilities: readonly string[];
                             }[];
+                        };
+                    };
+                };
+            };
+            readonly 400: components["responses"]["ApiError"];
+            readonly 401: components["responses"]["ApiError"];
+            readonly 403: components["responses"]["ApiError"];
+            readonly 404: components["responses"]["ApiError"];
+            readonly 409: components["responses"]["ApiError"];
+            readonly 429: components["responses"]["ApiError"];
+            readonly 503: components["responses"]["ApiError"];
+        };
+    };
+    readonly patch_api_v1_me_language: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": {
+                    /** @enum {string} */
+                    readonly language: "en" | "hi" | "kn";
+                };
+            };
+        };
+        readonly responses: {
+            /** @description Successful application response */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly data: {
+                            /** @enum {string} */
+                            readonly language: "en" | "hi" | "kn";
                         };
                     };
                 };
@@ -21250,6 +21725,216 @@ export interface operations {
                             /** @enum {string} */
                             readonly status: "MANUALLY_REVIEWED" | "REJECTED";
                             readonly officiallyVerified: boolean;
+                        };
+                    };
+                };
+            };
+            readonly 400: components["responses"]["ApiError"];
+            readonly 401: components["responses"]["ApiError"];
+            readonly 403: components["responses"]["ApiError"];
+            readonly 404: components["responses"]["ApiError"];
+            readonly 409: components["responses"]["ApiError"];
+            readonly 429: components["responses"]["ApiError"];
+            readonly 503: components["responses"]["ApiError"];
+        };
+    };
+    readonly get_api_v1_platform_feedback: {
+        readonly parameters: {
+            readonly query?: {
+                readonly businessId?: string;
+                readonly source?: "vendor" | "fleet" | "driver";
+                readonly category?: "BUG" | "SUGGESTION" | "GENERAL";
+                readonly status?: "NEW" | "IN_PROGRESS" | "AWAITING_RESPONSE" | "RESOLVED";
+                readonly since?: string;
+                readonly offset?: number;
+                readonly limit?: number;
+            };
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Successful application response */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly data: {
+                            readonly items: readonly {
+                                /** Format: uuid */
+                                readonly id: string;
+                                /** @enum {string} */
+                                readonly source: "vendor" | "fleet" | "driver";
+                                readonly reporter_name: string;
+                                readonly business_name: string | null;
+                                readonly business_id: string | null;
+                                /** @enum {string} */
+                                readonly category: "BUG" | "SUGGESTION" | "GENERAL";
+                                readonly subject: string;
+                                readonly description: string;
+                                readonly context_path: string;
+                                readonly reference: string;
+                                /** @enum {string} */
+                                readonly status: "NEW" | "IN_PROGRESS" | "AWAITING_RESPONSE" | "RESOLVED";
+                                readonly assigned_to: string | null;
+                                readonly version: number;
+                                /** Format: date-time */
+                                readonly created_at: string;
+                                /** Format: date-time */
+                                readonly updated_at: string;
+                            }[];
+                            readonly nextOffset: number | null;
+                        };
+                    };
+                };
+            };
+            readonly 400: components["responses"]["ApiError"];
+            readonly 401: components["responses"]["ApiError"];
+            readonly 403: components["responses"]["ApiError"];
+            readonly 404: components["responses"]["ApiError"];
+            readonly 409: components["responses"]["ApiError"];
+            readonly 429: components["responses"]["ApiError"];
+            readonly 503: components["responses"]["ApiError"];
+        };
+    };
+    readonly get_api_v1_platform_feedback_id: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly id: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description Successful application response */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly data: {
+                            readonly record: {
+                                /** Format: uuid */
+                                readonly id: string;
+                                /** @enum {string} */
+                                readonly source: "vendor" | "fleet" | "driver";
+                                readonly reporter_name: string;
+                                readonly business_name: string | null;
+                                readonly business_id: string | null;
+                                /** @enum {string} */
+                                readonly category: "BUG" | "SUGGESTION" | "GENERAL";
+                                readonly subject: string;
+                                readonly description: string;
+                                readonly context_path: string;
+                                readonly reference: string;
+                                /** @enum {string} */
+                                readonly status: "NEW" | "IN_PROGRESS" | "AWAITING_RESPONSE" | "RESOLVED";
+                                readonly assigned_to: string | null;
+                                readonly version: number;
+                                /** Format: date-time */
+                                readonly created_at: string;
+                                /** Format: date-time */
+                                readonly updated_at: string;
+                            };
+                            readonly events: readonly {
+                                /** Format: uuid */
+                                readonly id: string;
+                                readonly body: string;
+                                readonly internal: boolean;
+                                /** @enum {string} */
+                                readonly author_kind: "USER" | "ADMIN";
+                                /** @enum {string} */
+                                readonly status: "NEW" | "IN_PROGRESS" | "AWAITING_RESPONSE" | "RESOLVED";
+                                /** Format: date-time */
+                                readonly created_at: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+            readonly 400: components["responses"]["ApiError"];
+            readonly 401: components["responses"]["ApiError"];
+            readonly 403: components["responses"]["ApiError"];
+            readonly 404: components["responses"]["ApiError"];
+            readonly 409: components["responses"]["ApiError"];
+            readonly 429: components["responses"]["ApiError"];
+            readonly 503: components["responses"]["ApiError"];
+        };
+    };
+    readonly post_api_v1_platform_feedback_id_actions: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly id: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": {
+                    /** Format: uuid */
+                    readonly clientRequestId: string;
+                    readonly expectedVersion: number;
+                    readonly body?: string;
+                    /** @default false */
+                    readonly internal?: boolean;
+                    /** @enum {string} */
+                    readonly status?: "NEW" | "IN_PROGRESS" | "AWAITING_RESPONSE" | "RESOLVED";
+                    readonly assignedTo?: string | null;
+                };
+            };
+        };
+        readonly responses: {
+            /** @description Successful application response */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly data: {
+                            readonly record: {
+                                /** Format: uuid */
+                                readonly id: string;
+                                /** @enum {string} */
+                                readonly source: "vendor" | "fleet" | "driver";
+                                readonly reporter_name: string;
+                                readonly business_name: string | null;
+                                readonly business_id: string | null;
+                                /** @enum {string} */
+                                readonly category: "BUG" | "SUGGESTION" | "GENERAL";
+                                readonly subject: string;
+                                readonly description: string;
+                                readonly context_path: string;
+                                readonly reference: string;
+                                /** @enum {string} */
+                                readonly status: "NEW" | "IN_PROGRESS" | "AWAITING_RESPONSE" | "RESOLVED";
+                                readonly assigned_to: string | null;
+                                readonly version: number;
+                                /** Format: date-time */
+                                readonly created_at: string;
+                                /** Format: date-time */
+                                readonly updated_at: string;
+                            };
+                            readonly events: readonly {
+                                /** Format: uuid */
+                                readonly id: string;
+                                readonly body: string;
+                                readonly internal: boolean;
+                                /** @enum {string} */
+                                readonly author_kind: "USER" | "ADMIN";
+                                /** @enum {string} */
+                                readonly status: "NEW" | "IN_PROGRESS" | "AWAITING_RESPONSE" | "RESOLVED";
+                                /** Format: date-time */
+                                readonly created_at: string;
+                            }[];
                         };
                     };
                 };

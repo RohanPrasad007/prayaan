@@ -54,3 +54,23 @@ it('shows missing or invalid schedules honestly in either language', () => {
   );
   expect(formatSchedule('2026-12-07T12:00:00Z', 'en', m)).toContain('2026');
 });
+it('prevents work actions for an ended assignment without hiding a completed delivery summary', () => {
+  for (const assignmentStatus of ['completed', 'cancelled'] as const) {
+    expect(
+      shipmentAction({
+        shipmentId: 'cargo',
+        tripId: 'trip',
+        status: 'allocated',
+        assignmentStatus,
+      } as Shipment),
+    ).toBeNull();
+    expect(
+      shipmentAction({
+        shipmentId: 'cargo',
+        tripId: 'trip',
+        status: 'delivered',
+        assignmentStatus,
+      } as Shipment)?.params.consignmentId,
+    ).toBe('cargo');
+  }
+});

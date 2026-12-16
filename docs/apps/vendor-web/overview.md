@@ -52,6 +52,14 @@ shadcn components from `@vt/ui`, Better Auth sessions, TanStack
 Query for selected server data, and person/business-scoped mode preferences validated against current capabilities. See [identity and scoped sessions](../../architecture/vendor-workspace-identity.md).
 See [project status](../../status.md) for verified and open journeys.
 
+The sign-in entry welcomes new and returning accounts. OTP actions are locked
+while pending and display server-provided cooldowns. New businesses enter a
+labelled business/contact form and then focused location setup at
+`/profile?setup=gates`; returning members keep their validated intended route.
+Saved location selection and entrance confirmation retain the existing booking
+rules. See the [auth/client contract](../../development/vendor-auth-client.md)
+for implementation and the remaining controlled-inbox/device QA boundaries.
+
 ## User routes
 
 | Area                 | Routes                                                                                                  |

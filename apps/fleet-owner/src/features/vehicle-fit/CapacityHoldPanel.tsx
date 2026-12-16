@@ -1,3 +1,4 @@
+'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { httpClient, generateIdempotencyKey } from '@/api/client/httpClient';
@@ -7,6 +8,11 @@ import type {
   RouteStopPayload,
   RouteLegPayload,
 } from '@/api/repositories/apiAssignment.repository';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
 
 type HoldState = import('@vt/api-contract').FleetCapacityHoldState;
 export function CapacityHoldPanel(p: {
@@ -25,6 +31,11 @@ export function CapacityHoldPanel(p: {
   onRestoreWindow?: (v: { start: string; end: string }) => void;
   onChange: (v: { id?: string; blocked: boolean }) => void;
 }) {
+  const workflowError = useWorkflowError();
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const [busy, setBusy] = useState(false),
     [notice, setNotice] = useState(''),
     [now, setNow] = useState(Date.now());
@@ -142,62 +153,52 @@ export function CapacityHoldPanel(p: {
   };
   return (
     <section
-      aria-label="Vehicle capacity hold"
+      aria-label={vt('me4d78b318d8e')}
       className="space-y-2 rounded border border-line bg-white p-4 break-words"
     >
-      <h3 className="font-bold">
-        Reserve this vehicle while finishing dispatch
-      </h3>
-      <p>
-        A temporary hold reserves this vehicle’s entire selected window for up
-        to 15 minutes. It is not a Driver assignment, payment or physical
-        pickup. Booking rechecks cargo, vehicle documents and scheduling; Driver
-        availability is checked at assignment.
-      </p>
-      {query.isPending && <p role="status">Checking saved vehicle hold…</p>}
+      <h3 className="font-bold">{vt('mf1bd71cea485')}</h3>
+      <p>{vt('m5f0d4419fe73')}</p>
+      {query.isPending && <p role="status">{vt('m97f861f22bf3')}</p>}
       {query.isError && (
         <p role="alert">
-          Could not verify the saved hold: {query.error.message}
+          {vt('m4518fa19dc6f')} {workflowError(query.error.message)}
         </p>
       )}
       {h && (
         <p role="status">
-          Hold {h.id} ·{' '}
-          {live ? 'ACTIVE' : h.state === 'ACTIVE' ? 'EXPIRED' : h.state} ·
-          Vehicle {h.vehicleId} · {h.plannedStartAt} to {h.plannedEndAt} ·
-          Expires {h.expiresAt}
+          {vt('m8e685d5409b3')} {h.id} ·{' '}
           {live
-            ? ` (${Math.min(900, Math.max(0, Math.ceil((deadline - now) / 1000)))} seconds)`
+            ? vt('m630c2f1c0ee1')
+            : h.state === 'ACTIVE'
+              ? vt('mb0055e6950e4')
+              : h.state}{' '}
+          {vt('m987b131e4aa3')} {h.vehicleId} · {h.plannedStartAt}{' '}
+          {vt('m663ea1bfffe5')} {h.plannedEndAt} {vt('mf871602befd8')}{' '}
+          {h.expiresAt}
+          {live
+            ? vt('me17948d7f95f', {
+                v0: Math.min(
+                  900,
+                  Math.max(0, Math.ceil((deadline - now) / 1000)),
+                ),
+              })
             : ''}
         </p>
       )}
       {h && (live || h.state === 'STALE') && !matches && (
-        <p role="alert">
-          This hold does not match the selected vehicle/window or a combined
-          dispatch. Release it explicitly before changing the plan.
-        </p>
+        <p role="alert">{vt('m7c8e27a10002')}</p>
       )}
       {h?.state === 'CONSUMED' && (
         <p role="status">
-          Capacity was booked on trip {h.tripId}. Reload dispatch to resume that
-          recorded trip; do not create another booking.
+          {vt('mb94bafec6e6f')} {h.tripId}
+          {vt('medbccde81e22')}
         </p>
       )}
       {h && !live && h.state !== 'CONSUMED' && (
-        <p role="status">
-          Capacity is no longer held. Refresh, release an old hold if needed,
-          then reserve again, or continue explicitly without reserved capacity.
-          Direct dispatch rechecks availability. The accepted request has not
-          disappeared.
-        </p>
+        <p role="status">{vt('mefd0b8333449')}</p>
       )}
-      {!h && query.isSuccess && (
-        <p>
-          No capacity is reserved yet. The existing direct dispatch path still
-          rechecks availability atomically.
-        </p>
-      )}
-      {notice && <p role="status">{notice}</p>}
+      {!h && query.isSuccess && <p>{vt('m0acc48ba92f4')}</p>}
+      {notice && <p role="status">{workflowText(notice)}</p>}
       <div className="flex flex-wrap gap-2">
         {h &&
           live &&
@@ -215,7 +216,7 @@ export function CapacityHoldPanel(p: {
                 })
               }
             >
-              Use held schedule
+              {vt('mda79cb702d1e')}
             </Button>
           )}
         <Button
@@ -223,7 +224,7 @@ export function CapacityHoldPanel(p: {
           disabled={busy || p.disabled}
           onClick={() => void query.refetch()}
         >
-          Refresh hold status
+          {vt('m79a3dbb08476')}
         </Button>
         <Button
           type="button"
@@ -244,7 +245,7 @@ export function CapacityHoldPanel(p: {
           }
           onClick={() => void act(false)}
         >
-          Reserve vehicle for 15 minutes
+          {vt('md319630908ea')}
         </Button>
         {h && h.state !== 'CONSUMED' && (
           <Button
@@ -252,16 +253,11 @@ export function CapacityHoldPanel(p: {
             disabled={busy || p.disabled}
             onClick={() => void act(true)}
           >
-            Release temporary hold
+            {vt('m21949297edc1')}
           </Button>
         )}
       </div>
-      {p.pooling && (
-        <p>
-          Combined and travelling-trip pooling keeps its existing locked claim.
-          Release any single-request hold before using that flow.
-        </p>
-      )}
+      {p.pooling && <p>{vt('m3aa91c88365c')}</p>}
     </section>
   );
 }

@@ -25,6 +25,11 @@ import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useWorkspace } from '@/features/workspace/workspace-context';
 import { TradeMandiReference } from './trade-mandi-reference';
+import {
+  useWorkflowError,
+  useWorkflowLocale,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
 
 interface NegotiationModalProps {
   product: ProductListing;
@@ -37,6 +42,12 @@ export function NegotiationModal({
   initialQuantity,
   trigger,
 }: NegotiationModalProps) {
+  const workflowLocale = useWorkflowLocale();
+
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const { activeBusinessId } = useWorkspace();
   const isOwnListing =
     Boolean(activeBusinessId) && activeBusinessId === product.sellerId;
@@ -130,7 +141,7 @@ export function NegotiationModal({
             disabled={isOutOfStock || isOwnListing || !activeBusinessId}
           >
             <Handshake className="mr-2 h-4 w-4 text-[#165B33]" />
-            Start Commercial Counteroffer / RFQ
+            {vt('mcc8dbe873af8')}
           </Button>
         )}
       </DialogTrigger>
@@ -139,7 +150,7 @@ export function NegotiationModal({
         <DialogHeader>
           <DialogTitle className="font-space flex items-center gap-2 text-lg font-bold text-[#112218]">
             <Handshake className="h-5 w-5 text-[#165B33]" />
-            Submit Commercial Counteroffer
+            {vt('mff37357dcb49')}
           </DialogTitle>
         </DialogHeader>
 
@@ -152,33 +163,34 @@ export function NegotiationModal({
               <CheckCircle2 className="h-5 w-5 text-[#15803D]" />
               <div>
                 <AlertTitle className="font-space text-xs font-bold uppercase">
-                  Counteroffer Submitted Successfully
+                  {vt('m067cdf26b6bf')}
                 </AlertTitle>
                 <AlertDescription className="text-xs text-[#112218]">
-                  Thread <strong>{createdThreadId}</strong> has been transmitted
-                  to {product.sellerBusinessName}. The supplier will be notified
-                  to review or counter.
+                  {vt('m5373c7f8a5a6')} <strong>{createdThreadId}</strong>{' '}
+                  {vt('m9d201fbd6f47')} {product.sellerBusinessName}
+                  {vt('ma994c70ceb54')}
                 </AlertDescription>
               </div>
             </Alert>
 
             <div className="space-y-1 rounded border border-[#D7E4DC] bg-white p-3 font-mono text-xs">
               <div className="flex justify-between">
-                <span className="text-[#526A5B]">Proposed Price:</span>
+                <span className="text-[#526A5B]">{vt('m8e51617434c9')}</span>
                 <span className="font-bold text-[#112218]">
-                  ₹{proposedPrice.toLocaleString()} / {product.unit}
+                  ₹{proposedPrice.toLocaleString(workflowLocale)} /{' '}
+                  {product.unit}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#526A5B]">Volume:</span>
+                <span className="text-[#526A5B]">{vt('mb2c7cfd6f22f')}</span>
                 <span className="font-bold text-[#112218]">
                   {proposedQuantity} {product.unit}
                 </span>
               </div>
               <div className="flex justify-between border-t border-[#D7E4DC] pt-1">
-                <span className="text-[#526A5B]">Commercial Value:</span>
+                <span className="text-[#526A5B]">{vt('m2662a26f83e2')}</span>
                 <span className="font-bold text-[#104426]">
-                  ₹{calculatedTotal.toLocaleString()}
+                  ₹{calculatedTotal.toLocaleString(workflowLocale)}
                 </span>
               </div>
             </div>
@@ -186,12 +198,12 @@ export function NegotiationModal({
             <div className="flex gap-2 pt-2">
               <Button asChild className="flex-1 font-bold">
                 <Link href="/negotiations">
-                  Open in Trade Chat
+                  {vt('mc73bb5b44a43')}
                   <ArrowRight className="ml-1.5 h-4 w-4" />
                 </Link>
               </Button>
               <Button variant="outline" onClick={() => setOpen(false)}>
-                Stay on Listing
+                {vt('m5b79a4b329ce')}
               </Button>
             </div>
           </div>
@@ -201,24 +213,32 @@ export function NegotiationModal({
               <Alert variant="destructive">
                 <AlertCircle className="h-4 w-4" />
                 <AlertTitle className="text-xs font-bold uppercase">
-                  Validation Error
+                  {vt('m142762b3bdf8')}
                 </AlertTitle>
-                <AlertDescription className="text-xs">{error}</AlertDescription>
+                <AlertDescription className="text-xs">
+                  {workflowError(error)}
+                </AlertDescription>
               </Alert>
             )}
 
             <div className="space-y-1 rounded border border-[#D7E4DC] bg-[#F0F5F2] p-3 text-xs">
               <div className="flex justify-between font-mono">
-                <span className="text-[#526A5B]">Listing Asking Price:</span>
+                <span className="text-[#526A5B]">{vt('m546c32713085')}</span>
                 <span className="font-bold text-[#112218]">
-                  ₹{product.sellerAskingPricePerUnit.toLocaleString()} /{' '}
-                  {product.unit}
+                  ₹
+                  {product.sellerAskingPricePerUnit.toLocaleString(
+                    workflowLocale,
+                  )}{' '}
+                  / {product.unit}
                 </span>
               </div>
               <div className="flex justify-between font-mono text-[11px] text-[#526A5B]">
-                <span>Supplier: {product.sellerBusinessName}</span>
                 <span>
-                  MOQ: {product.minimumOrderQuantity} {product.unit}
+                  {vt('m52b9cd454dc7')} {product.sellerBusinessName}
+                </span>
+                <span>
+                  {vt('m492f5a49ed02')} {product.minimumOrderQuantity}{' '}
+                  {product.unit}
                 </span>
               </div>
             </div>
@@ -233,7 +253,7 @@ export function NegotiationModal({
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <label className="block font-mono text-xs font-bold text-[#475D50] uppercase">
-                  Proposed Price (₹ / {product.unit})
+                  {vt('m9ddadeb7375c')} {product.unit})
                 </label>
                 <Input
                   type="number"
@@ -247,7 +267,8 @@ export function NegotiationModal({
 
               <div className="space-y-1">
                 <label className="block font-mono text-xs font-bold text-[#475D50] uppercase">
-                  Quantity ({product.unit})
+                  {vt('m08a3be84c286')}
+                  {product.unit})
                 </label>
                 <Input
                   type="number"
@@ -266,26 +287,25 @@ export function NegotiationModal({
               <div className="flex items-center gap-1.5 rounded border border-[#16A34A]/30 bg-[#E6F4EC] p-2 font-mono text-[11px] text-[#165B33]">
                 <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#165B33]" />
                 <span>
-                  Bulk Volume Request ({proposedQuantity} {product.unit}):
-                  Exceeds on-hand stock ({product.availableQuantity}{' '}
-                  {product.unit}). Supplier will supply via multi-lot/on-demand
-                  delivery.
+                  {vt('m6601b38724fe')}
+                  {proposedQuantity} {product.unit}
+                  {vt('m3d936bb36bcb')}
+                  {product.availableQuantity} {product.unit}
+                  {vt('m5d6f8da00025')}
                 </span>
               </div>
             )}
 
             <div className="flex items-center justify-between rounded border border-[#D7E4DC] bg-white p-2.5 font-mono text-xs">
-              <span className="text-[#526A5B]">
-                Calculated Commercial Total:
-              </span>
+              <span className="text-[#526A5B]">{vt('m2882f5deeaa8')}</span>
               <span className="num-tabular text-base font-bold text-[#104426]">
-                ₹{calculatedTotal.toLocaleString()}
+                ₹{calculatedTotal.toLocaleString(workflowLocale)}
               </span>
             </div>
 
             <div className="space-y-1">
               <label className="block font-mono text-xs font-bold text-[#475D50] uppercase">
-                Payment &amp; Advance Terms
+                {vt('m213c3d002c53')}
               </label>
               <Input
                 type="text"
@@ -297,11 +317,11 @@ export function NegotiationModal({
 
             <div className="space-y-1">
               <label className="block font-mono text-xs font-bold text-[#475D50] uppercase">
-                Notes for Supplier (Optional)
+                {vt('m95b16b050f42')}
               </label>
               <Textarea
                 rows={2}
-                placeholder="e.g. Can dispatch truck from Bargarh tomorrow if price is agreed."
+                placeholder={vt('me39e22f3481d')}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 className="border-[#D7E4DC] text-xs"
@@ -314,9 +334,7 @@ export function NegotiationModal({
                 className="shadow-stamp flex-1 font-bold"
                 disabled={submitting || isOwnListing || !activeBusinessId}
               >
-                {submitting
-                  ? 'Submitting Counteroffer...'
-                  : 'Transmit Counteroffer'}
+                {submitting ? vt('m22d2afe092b3') : vt('m651e2b59dea3')}
               </Button>
               <Button
                 type="button"
@@ -324,7 +342,7 @@ export function NegotiationModal({
                 onClick={() => setOpen(false)}
                 disabled={submitting}
               >
-                Cancel
+                {vt('m19766ed6ccb2')}
               </Button>
             </div>
           </form>

@@ -1,5 +1,6 @@
 import {
   DriverAssignment,
+  resolveAssignmentStatus,
   TripMilestone,
   MilestoneKind,
   MilestoneProgressStatus,
@@ -56,6 +57,19 @@ export function mapTripMilestoneFromDb(row: any): TripMilestone {
   };
 }
 
+function recordedNumber(value: unknown): number | undefined {
+  if (
+    value === null ||
+    value === undefined ||
+    value === '' ||
+    (typeof value !== 'number' && typeof value !== 'string') ||
+    (typeof value === 'string' && !value.trim())
+  )
+    return undefined;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : undefined;
+}
+
 export function mapLoadEventFromDb(row: any): LoadEvent {
   return {
     id: row.id,
@@ -63,10 +77,16 @@ export function mapLoadEventFromDb(row: any): LoadEvent {
     consignmentId: row.consignment_id || row.consignmentId || '',
     driverId: row.driver_id || row.driverId || '',
     kind: (row.kind || 'LOAD').toUpperCase() as 'LOAD' | 'UNLOAD',
-    plannedWeightKg: Number(row.planned_weight_kg ?? row.plannedWeightKg ?? 0),
-    actualWeightKg: Number(row.actual_weight_kg ?? row.actualWeightKg ?? 0),
-    plannedPackageCount: row.planned_package_count ?? row.plannedPackageCount,
-    actualPackageCount: row.actual_package_count ?? row.actualPackageCount,
+    plannedWeightKg: recordedNumber(
+      row.planned_weight_kg ?? row.plannedWeightKg,
+    ),
+    actualWeightKg: recordedNumber(row.actual_weight_kg ?? row.actualWeightKg),
+    plannedPackageCount: recordedNumber(
+      row.planned_package_count ?? row.plannedPackageCount,
+    ),
+    actualPackageCount: recordedNumber(
+      row.actual_package_count ?? row.actualPackageCount,
+    ),
     status: (row.status || 'MATCHED').toUpperCase() as
       'MATCHED' | 'DISCREPANCY' | 'OVERLOAD',
     discrepancyNote: row.discrepancy_note || row.discrepancyNote || undefined,
@@ -124,6 +144,19 @@ export function mapIncidentFromDb(row: any): TripIncident {
 }
 
 export function mapAssignmentFromDb(row: any): DriverAssignment {
+  const status = StatusReconciler.reconcileAssignmentStatus(row.status);
+  const category: DriverAssignment['category'] =
+    status === 'COMPLETED'
+      ? 'COMPLETED'
+      : ['CANCELLED', 'REASSIGNED'].includes(status)
+        ? 'ALL'
+        : ['ACK_OVERDUE', 'DISCREPANCY'].includes(status) ||
+            row.category === 'EXCEPTIONS'
+          ? 'EXCEPTIONS'
+          : status === 'AWAITING_ACK'
+            ? 'AWAITING ACK'
+            : 'ACTIVE';
+
   const tripId = row.trip_id || row.tripId || '';
   const milestones = Array.isArray(row.milestones)
     ? row.milestones.map(mapTripMilestoneFromDb)
@@ -149,6 +182,10 @@ export function mapAssignmentFromDb(row: any): DriverAssignment {
       row.publicRef ||
       `ASN-${String(row.id || '').slice(-4)}`,
     tripId,
+    tripStatus: row.trip_status || row.tripStatus || undefined,
+    routeOriginCity: row.route_origin_city || row.routeOriginCity || undefined,
+    routeDestinationCity:
+      row.route_destination_city || row.routeDestinationCity || undefined,
     transportRequestId: rawReqId || '',
     transportRequestRef: rawReqRef || dynamicRef || '',
     ownerBusinessId: row.owner_business_id || row.ownerBusinessId || '',
@@ -157,8 +194,8 @@ export function mapAssignmentFromDb(row: any): DriverAssignment {
       row.vehicle_registration || row.vehicleRegistration || 'Not supplied',
     driverId: row.driver_id || row.driverId || '',
     driverName: row.driver_name || row.driverName || 'Not supplied',
-    status: StatusReconciler.reconcileAssignmentStatus(row.status),
-    category: row.category || 'ACTIVE',
+    status,
+    category,
     assignedAt: row.assigned_at || row.assignedAt || row.created_at || '',
     assignedBy: row.assigned_by || row.assignedBy || '',
     acknowledgementDueAt:
@@ -167,7 +204,7 @@ export function mapAssignmentFromDb(row: any): DriverAssignment {
     milestoneDescription:
       row.milestone_description ||
       row.milestoneDescription ||
-      'Awaiting acknowledgement',
+      resolveAssignmentStatus(status).label,
     lastUpdateDisplay: row.last_update_display || row.lastUpdateDisplay || '',
     milestones,
     reassignmentHistory: Array.isArray(

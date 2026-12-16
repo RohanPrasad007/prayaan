@@ -2,6 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { Expo } from 'expo-server-sdk';
 import { config } from './config.js';
 import { adminPool, adminTransaction } from './db.js';
+import {
+  localizeSystemNotification,
+  pushNotificationFallback,
+} from '@vt/api-contract/notification-localization';
+import { resolvePresentationLanguage } from './presentation-language.js';
 
 const expo = new Expo(
   config.EXPO_ACCESS_TOKEN
@@ -18,6 +23,8 @@ type Claimed = {
   receipt_checks: number;
   leaseId: string;
   payload: { title?: string; message?: string; actionUrl?: string };
+  kind: string;
+  preferred_language?: string;
 };
 
 export function pushRetryDelaySeconds(previousAttempts: number): number {
@@ -44,9 +51,10 @@ async function claim(targetDeliveryId?: string): Promise<Claimed | null> {
       [targetDeliveryId ?? null],
     );
     const found = await client.query<Omit<Claimed, 'leaseId'>>(
-      `select p.id,p.token_id,t.expo_token,p.status,p.expo_receipt_id,p.attempts,p.receipt_checks,n.payload
+      `select p.id,p.token_id,t.expo_token,p.status,p.expo_receipt_id,p.attempts,p.receipt_checks,n.payload,n.kind,profile.preferred_language
        from app.driver_push_deliveries p join app.driver_push_tokens t on t.id=p.token_id
        join app.notifications n on n.id=p.notification_id
+       left join app.profiles profile on profile.auth_user_id=n.auth_user_id
        where ($1::uuid is null or p.id=$1) and ((p.status='PENDING' and p.attempts<5 and p.next_attempt_at<=now())
           or (p.status='WAITING_RECEIPT' and p.expo_receipt_id is not null
             and p.receipt_checks<5 and p.next_attempt_at<=now())
@@ -128,11 +136,21 @@ export async function processPushOne(
       }
       return true;
     }
+    const language = resolvePresentationLanguage(row.preferred_language);
+    const fallback = pushNotificationFallback(language, config.APP_NAME);
+    const copy = localizeSystemNotification(
+      {
+        kind: row.kind,
+        title: row.payload.title ?? fallback.title,
+        body: row.payload.message ?? fallback.body,
+      },
+      language,
+    );
     const [ticket] = await expo.sendPushNotificationsAsync([
       {
         to: row.expo_token,
-        title: row.payload.title ?? `${config.APP_NAME} update`,
-        body: row.payload.message ?? `Open ${config.APP_NAME} for details.`,
+        title: copy.title,
+        body: copy.body,
         data: { actionUrl: row.payload.actionUrl ?? '/notifications' },
         ttl: 3600,
       },

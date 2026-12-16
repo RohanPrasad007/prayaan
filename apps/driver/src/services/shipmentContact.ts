@@ -1,3 +1,4 @@
+import { driverCopy } from '@/src/i18n/copy';
 import { Alert, Linking } from 'react-native';
 import type { Trip } from '@/src/models/trip';
 import type { StopAddress } from '@/src/models/shipment';
@@ -35,8 +36,11 @@ export async function openContactDialer(contact?: StopAddress): Promise<void> {
     await Linking.openURL(`tel:${phone}`);
   } catch {
     Alert.alert(
-      'Dialer unavailable',
-      `Dial ${phone} manually on a phone. No call was placed by this app.`,
+      driverCopy('Dialer unavailable'),
+      driverCopy(
+        'Dial {value0} manually on a phone. No call was placed by this app.',
+        { value0: phone },
+      ),
     );
   }
 }

@@ -2,6 +2,14 @@
 
 Physical arrival, seller handover, loading, and departure are separate events. The driver may record arrival after acknowledging an assignment, even if the buyer has not accepted freight or the seller has not marked cargo ready. Arrival does not change trip status, issue or verify a code, or transfer custody.
 
+New arrival observations are accepted in `ACKNOWLEDGED` or `IN_PROGRESS`; the
+latter supports on-route pickups introduced by the pooling workflow. A pooled
+arrival must identify a consignment at the current pickup stop. New observations
+outside those trip states are refused. An identical saved event can still replay
+after the trip state or capture-time window changes, provided the current Driver
+still has the required acknowledged assignment; changed payloads conflict and
+never create an extra event. Arrival never advances custody or the trip state.
+
 ## Client sequence
 
 1. After assignment acknowledgement, send `POST /api/v1/driver/trips/:tripId/arrival` with a stable `clientEventId`, `capturedAt` and optional GPS/consignment. Persist the same payload for an offline retry. A first write returns `201`; an identical replay returns `200` and the original event ID. The current driver may retrieve the event through `GET /api/v1/trips/:tripId`.

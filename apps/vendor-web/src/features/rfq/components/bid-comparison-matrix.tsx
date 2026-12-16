@@ -1,4 +1,5 @@
 'use client';
+import { useWorkflowCounts } from '@vt/i18n/react';
 
 import React from 'react';
 import Link from 'next/link';
@@ -26,6 +27,10 @@ import {
 } from '@/components/ui/table';
 import { EmptyState } from '@/components/ui/empty-state';
 import { MultiItemComparison } from './multi-item-comparison';
+import {
+  useWorkflowLocale,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
 
 interface BidComparisonMatrixProps {
   rfq: RequestForQuote;
@@ -48,6 +53,12 @@ export function BidComparisonMatrix({
   convertingBidId,
   acceptingQuoteId,
 }: BidComparisonMatrixProps) {
+  const workflowLocale = useWorkflowLocale();
+
+  const workflowCount = useWorkflowCounts();
+
+  const vt = useWorkflowMessages();
+
   const handleAccept = (id: string) => {
     if (onAcceptQuote) onAcceptQuote(id);
     else if (onAcceptBid) onAcceptBid(id);
@@ -71,15 +82,14 @@ export function BidComparisonMatrix({
       <div className="space-y-2 rounded-lg border border-dashed border-[#D7E4DC] bg-white p-8 text-center">
         <Clock className="mx-auto h-8 w-8 text-[#165B33] opacity-75" />
         <h4 className="font-space text-sm font-bold text-[#112218]">
-          No Supplier Quotes Received Yet
+          {vt('mda13df600600')}
         </h4>
         <p className="mx-auto max-w-md font-sans text-xs text-[#475D50]">
-          This RFQ is open in the marketplace. Mandi suppliers will review the
-          target volume of{' '}
+          {vt('me595ee36b4f4')}{' '}
           <strong>
             {rfq.targetQuantity} {rfq.unit}
           </strong>{' '}
-          and submit competitive quotations.
+          {vt('m2f0a3aac9588')}
         </p>
       </div>
     );
@@ -99,12 +109,11 @@ export function BidComparisonMatrix({
         <div className="flex items-center gap-1.5 text-[#475D50]">
           <Info className="h-4 w-4 shrink-0 text-[#165B33]" />
           <span>
-            Quotations are evaluated side-by-side. Quotes offering partial
-            quantities are flagged as <strong>Material Difference</strong>.
+            {vt('mb0f5721950e1')} <strong>{vt('mf783f9030536')}</strong>.
           </span>
         </div>
         <span className="text-[11px] text-[#526A5B]">
-          {rfq.bids.length} Submitted Quote{rfq.bids.length === 1 ? '' : 's'}
+          {workflowCount('submittedQuotes', rfq.bids.length)}
         </span>
       </div>
 
@@ -113,19 +122,19 @@ export function BidComparisonMatrix({
         <TableHeader>
           <TableRow>
             <TableHead className="font-mono text-xs font-bold text-[#526A5B] uppercase">
-              Quoting Supplier &amp; Mandi
+              {vt('mf39cc7309b28')}
             </TableHead>
             <TableHead className="font-mono text-xs font-bold text-[#526A5B] uppercase">
-              Offered Price
+              {vt('mf41d42113e81')}
             </TableHead>
             <TableHead className="font-mono text-xs font-bold text-[#526A5B] uppercase">
-              Volume &amp; Comparability
+              {vt('me50b6849f85a')}
             </TableHead>
             <TableHead className="font-mono text-xs font-bold text-[#526A5B] uppercase">
-              Commercial Value
+              {vt('m9b3ea371332b')}
             </TableHead>
             <TableHead className="text-right font-mono text-xs font-bold text-[#526A5B] uppercase">
-              Action / Award
+              {vt('m47ca59d1039b')}
             </TableHead>
           </TableRow>
         </TableHeader>
@@ -165,7 +174,9 @@ export function BidComparisonMatrix({
                     </div>
                     {bid.notes && (
                       <p className="font-sans text-[11px] text-[#526A5B] italic">
-                        &ldquo;{bid.notes}&rdquo;
+                        {vt('mc2dcdc8db2cd')}
+                        {bid.notes}
+                        {vt('md1fc8381e22d')}
                       </p>
                     )}
                   </div>
@@ -176,7 +187,8 @@ export function BidComparisonMatrix({
                   <div className="space-y-0.5">
                     <div className="flex items-baseline gap-1">
                       <span className="font-space num-tabular text-base font-bold text-[#112218]">
-                        ₹{bid.offeredPricePerUnit.toLocaleString()}
+                        ₹
+                        {bid.offeredPricePerUnit.toLocaleString(workflowLocale)}
                       </span>
                       <span className="text-[10px] text-[#475D50]">
                         / {bid.unit}
@@ -187,7 +199,7 @@ export function BidComparisonMatrix({
                         variant="outline"
                         className="border-[#15803D] bg-white font-mono text-[9px] text-[#15803D]"
                       >
-                        Lowest Comparable
+                        {vt('ma7f008d790d2')}
                       </Badge>
                     )}
                   </div>
@@ -197,7 +209,8 @@ export function BidComparisonMatrix({
                 <TableCell className="py-3 align-top">
                   <div className="space-y-1">
                     <div className="font-bold text-[#112218]">
-                      {bid.offeredQuantity} of {rfq.targetQuantity} {bid.unit}
+                      {bid.offeredQuantity} {vt('m28391d3bc64e')}{' '}
+                      {rfq.targetQuantity} {bid.unit}
                     </div>
 
                     {bid.isDirectlyComparable ? (
@@ -206,7 +219,7 @@ export function BidComparisonMatrix({
                         className="flex items-center gap-1 border-[#15803D] bg-white font-mono text-[10px] font-bold text-[#15803D]"
                       >
                         <CheckCircle2 className="h-3 w-3" />
-                        Directly Comparable
+                        {vt('ma3a4effa663f')}
                       </Badge>
                     ) : (
                       <Badge
@@ -214,7 +227,7 @@ export function BidComparisonMatrix({
                         className="flex items-center gap-1 border-[#D97706] bg-[#FFFBEB] font-mono text-[10px] font-bold text-[#B45309]"
                       >
                         <AlertTriangle className="h-3 w-3 text-[#D97706]" />
-                        Material Difference (Partial Lot)
+                        {vt('m65263b4efb63')}
                       </Badge>
                     )}
                   </div>
@@ -224,10 +237,11 @@ export function BidComparisonMatrix({
                 <TableCell className="py-3 align-top">
                   <div className="space-y-0.5">
                     <span className="font-space num-tabular block text-sm font-bold text-[#104426]">
-                      ₹{commercialSubtotal.toLocaleString()}
+                      ₹{commercialSubtotal.toLocaleString(workflowLocale)}
                     </span>
                     <span className="text-[10px] text-[#526A5B]">
-                      Valid: {bid.validityDays} Days
+                      {vt('mfa7a4706f700')} {bid.validityDays}{' '}
+                      {vt('me08c0aa8f558')}
                     </span>
                   </div>
                 </TableCell>
@@ -237,11 +251,11 @@ export function BidComparisonMatrix({
                   {isAwarded ? (
                     <div className="flex flex-col items-end gap-1.5">
                       <Badge className="bg-[#15803D] font-mono text-[10px] font-bold text-white">
-                        <Award className="mr-1 h-3 w-3" /> Awarded
+                        <Award className="mr-1 h-3 w-3" /> {vt('m2a70b0b82afb')}
                       </Badge>
                       {!canAward ? null : rfq.canConvertToOrder === false ? (
                         <span className="text-[10px] text-[#526A5B]">
-                          No linked listing for order conversion
+                          {vt('m822f5d5c351e')}
                         </span>
                       ) : (
                         <Button
@@ -252,10 +266,10 @@ export function BidComparisonMatrix({
                         >
                           <ShoppingCart className="mr-1 h-3 w-3" />
                           {convertingBidId === bid.id
-                            ? 'Converting...'
+                            ? vt('m3299f31668b8')
                             : rfq.canConvertToOrder
-                              ? 'Create Order'
-                              : 'Add to Cart'}
+                              ? vt('m55c2f975beb8')
+                              : vt('mcd77718c9af3')}
                         </Button>
                       )}
                     </div>
@@ -264,15 +278,15 @@ export function BidComparisonMatrix({
                       variant="secondary"
                       className="font-mono text-[10px] text-[#526A5B]"
                     >
-                      Rejected
+                      {vt('maea4a04a8042')}
                     </Badge>
                   ) : rfq.status === 'awarded' ? (
                     <span className="text-[10px] text-[#526A5B]">
-                      Not Awarded
+                      {vt('m35e4b3e2cfa9')}
                     </span>
                   ) : !canAward ? (
                     <span className="text-[10px] text-[#526A5B]">
-                      Awaiting buyer decision
+                      {vt('mb409d300da22')}
                     </span>
                   ) : (
                     <Button
@@ -282,7 +296,9 @@ export function BidComparisonMatrix({
                       className="shadow-stamp h-8 bg-[#165B33] text-xs font-bold hover:bg-[#104426]"
                     >
                       <Award className="mr-1 h-3.5 w-3.5" />
-                      {isAccepting(bid.id) ? 'Accepting...' : 'Accept Quote'}
+                      {isAccepting(bid.id)
+                        ? vt('m31409c77894f')
+                        : vt('mcd3b346cfa07')}
                     </Button>
                   )}
                 </TableCell>

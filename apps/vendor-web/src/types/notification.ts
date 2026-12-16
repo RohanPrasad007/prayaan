@@ -1,17 +1,18 @@
-export type NotificationContext = "INBOUND_PROCUREMENT" | "OUTBOUND_SALE";
+export type NotificationContext = 'INBOUND_PROCUREMENT' | 'OUTBOUND_SALE';
 
-export type NotificationCategory = 
-  | "order_update"
-  | "price_rule"
-  | "negotiation_offer"
-  | "rfq_bid"
-  | "subscription"
-  | "system";
+export type NotificationCategory =
+  | 'order_update'
+  | 'price_rule'
+  | 'negotiation_offer'
+  | 'rfq_bid'
+  | 'subscription'
+  | 'system';
 
 export interface NotificationItem {
   id: string; // e.g. notif-01
   vendorId: string;
   category: NotificationCategory;
+  eventKind?: string;
   context?: NotificationContext; // INBOUND_PROCUREMENT or OUTBOUND_SALE
   badgeLabel?: string; // e.g. '[Inbound Freight]' or '[Order Received]'
   title: string;
@@ -26,9 +27,13 @@ export interface SupportTicket {
   vendorId: string;
   vendorEmail: string;
   subject: string;
-  category: "order_help" | "freight_inquiry" | "subscription_billing" | "technical_issue";
+  category:
+    | 'order_help'
+    | 'freight_inquiry'
+    | 'subscription_billing'
+    | 'technical_issue';
   message: string;
-  status: "open" | "assigned" | "resolved";
+  status: 'open' | 'assigned' | 'resolved';
   responseTargetHours: 24;
   createdAt: string;
 }
@@ -41,4 +46,3 @@ export interface UserPreferences {
   negotiationAlertsEnabled: boolean;
   preferredMandiMktLocations: string[];
 }
-

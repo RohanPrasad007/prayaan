@@ -10,6 +10,9 @@ import ActiveTripScreen from '../../app/(app)/trip/active';
 import NavigationScreen from '../../app/(app)/trip/navigation';
 import { tripRepository } from '@/src/repositories';
 import { getPoolExecution } from './api/poolExecution';
+jest.mock('@/src/services/serverGps', () => ({
+  readServerGps: jest.fn(async () => null),
+}));
 const mockPush = jest.fn();
 let mockRouteParams: { tripId?: string } = { tripId: 'trip' };
 const mockAssertCurrent = jest.fn(),
@@ -107,7 +110,7 @@ const execution = {
     kind: 'DROP',
     address: {
       name: 'Controlled drop gate',
-      addressLine: 'QA gate',
+      address: 'Controlled drop gate',
       city: 'Vadodara',
       latitude: 22.3072,
       longitude: 73.1812,
@@ -134,12 +137,12 @@ beforeEach(() => {
   (getPoolExecution as jest.Mock).mockResolvedValue(execution);
 });
 afterEach(() => jest.restoreAllMocks());
-it.each(['HANDOFF SHEET →'])(
+it.each(['Navigate to current stop'])(
   'hands the actual trip from %s into current-stop navigation',
   async (label) => {
     const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
     const active = await render(<ActiveTripScreen />);
-    await screen.findByText('Current delivery · Vadodara');
+    await screen.findByText('Controlled drop gate');
     await fireEvent.press(screen.getByText(label));
     expect(mockPush).toHaveBeenCalledWith({
       pathname: '/(app)/trip/navigation',
@@ -165,10 +168,8 @@ it.each(['HANDOFF SHEET →'])(
 );
 it('opens only the server current delivery with its cargo and pool mode', async () => {
   await render(<ActiveTripScreen />);
-  await screen.findByText('Current delivery · Vadodara');
-  await fireEvent.press(
-    screen.getByLabelText('RECORD CURRENT DELIVERY & PROOF'),
-  );
+  await screen.findByText('Controlled drop gate');
+  await fireEvent.press(screen.getByLabelText('Prepare this delivery'));
   await waitFor(() =>
     expect(mockPush).toHaveBeenCalledWith({
       pathname: '/(app)/trip/evidence',
@@ -179,7 +180,7 @@ it('opens only the server current delivery with its cargo and pool mode', async 
 });
 it('refreshes the next stop before navigating rather than using stale cargo selection', async () => {
   await render(<ActiveTripScreen />);
-  await screen.findByText('Current delivery · Vadodara');
+  await screen.findByText('Controlled drop gate');
   (getPoolExecution as jest.Mock).mockResolvedValue({
     ...execution,
     nextStop: {
@@ -189,9 +190,7 @@ it('refreshes the next stop before navigating rather than using stale cargo sele
       address: { city: 'Ahmedabad' },
     },
   });
-  await fireEvent.press(
-    screen.getByLabelText('RECORD CURRENT DELIVERY & PROOF'),
-  );
+  await fireEvent.press(screen.getByLabelText('Prepare this delivery'));
   await waitFor(() =>
     expect(mockPush).toHaveBeenCalledWith({
       pathname: '/(app)/trip/evidence',
@@ -201,7 +200,7 @@ it('refreshes the next stop before navigating rather than using stale cargo sele
 });
 it('removes redundant direct workflow shortcuts from Active Trip', async () => {
   await render(<ActiveTripScreen />);
-  await screen.findByText('Current delivery · Vadodara');
+  await screen.findByText('Controlled drop gate');
   for (const label of [
     'Corridor Screens',
     'Navigation Handoff Sheet',
@@ -220,6 +219,9 @@ it.each([true, false])(
       data: { ...trip, hasPooledRoute },
     });
     await render(<ActiveTripScreen />);
+    await fireEvent.press(
+      await screen.findByText('Documents & trip details +'),
+    );
     for (const [label, pathname] of [
       ['E-Way Bill Availability', '/(app)/trip/eway-bill'],
       ['Report Incident / Dispute', '/(app)/incident/report'],
@@ -238,13 +240,11 @@ it.each([true, false])(
 );
 it('does not guess a cargo when route refresh fails', async () => {
   await render(<ActiveTripScreen />);
-  await screen.findByText('Current delivery · Vadodara');
+  await screen.findByText('Controlled drop gate');
   (getPoolExecution as jest.Mock).mockRejectedValue(
     new Error('Route unavailable'),
   );
-  await fireEvent.press(
-    screen.getByLabelText('RECORD CURRENT DELIVERY & PROOF'),
-  );
+  await fireEvent.press(screen.getByLabelText('Prepare this delivery'));
   await screen.findByText('Route unavailable');
   expect(mockPush).not.toHaveBeenCalled();
 });
@@ -264,7 +264,7 @@ it('retains the single-order delivery action', async () => {
   );
   expect(mockPush).toHaveBeenCalledWith({
     pathname: '/(app)/trip/evidence',
-    params: { tripId: 'trip' },
+    params: { tripId: 'trip', consignmentId: 'a' },
   });
   expect(getPoolExecution).not.toHaveBeenCalled();
 });

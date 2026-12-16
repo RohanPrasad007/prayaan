@@ -80,6 +80,7 @@ export function mapNotificationFromDb(row: any): FleetNotification {
     authUserId: row.auth_user_id || row.user_id || row.authUserId || 'user-001',
     unread,
     kind,
+    eventKind: typeof rawKind === 'string' ? rawKind : undefined,
     badgeText: row.badge_text || row.badgeText || deriveBadge(kind),
     title:
       row.title ||

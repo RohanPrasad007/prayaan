@@ -1,13 +1,12 @@
 'use client';
-
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import type { ProductListing } from '@/types/product';
 import { listingApiService } from '@/services/api/listing-api.service';
 import { useWorkspace } from '@/features/workspace/workspace-context';
-import { Field, FieldError, FieldLabel } from '@vt/ui/components/field';
+import { Field, FieldError, FieldLabel } from '@/i18n/field';
 import {
   Dialog,
   DialogContent,
@@ -17,7 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-
+import { useListingEditorState } from './listing-editor-state';
 const stockSchema = z.object({
   availableQuantity: z
     .number()
@@ -25,7 +24,179 @@ const stockSchema = z.object({
     .multipleOf(0.0001, 'Use at most four decimal places.'),
 });
 type StockValues = z.infer<typeof stockSchema>;
+export function StockEditor({
+  product,
+  onListingUpdated,
+}: {
+  product: ProductListing;
+  onListingUpdated: () => void;
+}) {
+  const workflowError = useWorkflowError();
 
+  const vt = useWorkflowMessages();
+
+  const { activeBusinessId } = useWorkspace();
+  const [saving, setSaving] = useState(false),
+    [message, setMessage] = useState(''),
+    [error, setError] = useState('');
+  const [needsRefresh, setNeedsRefresh] = useState(false);
+  const baseline = useRef(product.availableQuantity),
+    lock = useRef(false),
+    alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const form = useForm<StockValues>({
+    resolver: zodResolver(stockSchema),
+    defaultValues: { availableQuantity: product.availableQuantity },
+  });
+  useListingEditorState('Stock', form.formState.isDirty, saving);
+  const save = async ({ availableQuantity }: StockValues) => {
+    if (lock.current || needsRefresh) return;
+    if (availableQuantity === baseline.current) {
+      form.setError('availableQuantity', {
+        message: 'Enter a changed stock quantity.',
+      });
+      return;
+    }
+    if (activeBusinessId !== product.sellerId) {
+      setError('Select this listing’s Seller business before saving.');
+      return;
+    }
+    lock.current = true;
+    setSaving(true);
+    setMessage('');
+    setError('');
+    try {
+      const saved = await listingApiService.updateAvailableQuantity(
+        product.id,
+        availableQuantity,
+        activeBusinessId,
+      );
+      if (!alive.current) return;
+      if (
+        saved.id !== product.id ||
+        saved.sellerId !== activeBusinessId ||
+        saved.availableQuantity !== availableQuantity
+      )
+        throw Error(
+          'Stock outcome could not be confirmed. Refresh the listing before retrying.',
+        );
+      baseline.current = saved.availableQuantity;
+      form.reset({ availableQuantity: saved.availableQuantity });
+      setMessage(`Stock saved: ${saved.availableQuantity} ${product.unit}.`);
+      onListingUpdated();
+    } catch (reason) {
+      if (
+        !(reason as { status?: number })?.status ||
+        ((reason as { status?: number }).status ?? 0) >= 500
+      )
+        setNeedsRefresh(true);
+      if (alive.current)
+        setError(
+          reason instanceof Error
+            ? reason.message
+            : 'Stock could not be confirmed.',
+        );
+    } finally {
+      lock.current = false;
+      if (alive.current) setSaving(false);
+    }
+  };
+  return (
+    <section className="space-y-4" aria-label={vt('m0e33a76c0e9e')}>
+      <p className="text-sm text-muted-foreground">{vt('ma9296e3eeb47')}</p>
+      <form
+        onSubmit={(event) => void form.handleSubmit(save)(event)}
+        noValidate
+        className="space-y-4"
+      >
+        <Field data-invalid={Boolean(form.formState.errors.availableQuantity)}>
+          <FieldLabel htmlFor={`stock-${product.id}`}>
+            {vt('md55cc49aafe1')}
+            {product.unit})
+          </FieldLabel>
+          <Input
+            id={`stock-${product.id}`}
+            type="number"
+            min="0"
+            step="0.0001"
+            inputMode="decimal"
+            aria-invalid={Boolean(form.formState.errors.availableQuantity)}
+            aria-describedby={
+              form.formState.errors.availableQuantity
+                ? `stock-error-${product.id}`
+                : undefined
+            }
+            {...form.register('availableQuantity', { valueAsNumber: true })}
+          />
+          {form.formState.errors.availableQuantity && (
+            <FieldError id={`stock-error-${product.id}`}>
+              {form.formState.errors.availableQuantity.message}
+            </FieldError>
+          )}
+        </Field>
+        <p className="text-sm text-muted-foreground" role="status">
+          {saving
+            ? vt('m9336f655c5de')
+            : form.formState.isDirty
+              ? vt('me6dcf394e8d7')
+              : message || vt('mdc47984732ca')}
+        </p>
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {workflowError(error)}
+          </p>
+        )}
+        <Button type="submit" disabled={saving || needsRefresh}>
+          {vt('m13890b6170e0')}
+        </Button>
+        {needsRefresh && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={saving}
+            onClick={async () => {
+              if (lock.current) return;
+              lock.current = true;
+              setSaving(true);
+              try {
+                const current = await listingApiService.getListingForManagement(
+                  product.id,
+                  activeBusinessId,
+                );
+                if (!alive.current) return;
+                baseline.current = current.availableQuantity;
+                form.reset({ availableQuantity: current.availableQuantity });
+                setNeedsRefresh(false);
+                setError('');
+                setMessage(
+                  'Current server stock loaded. Review before saving again.',
+                );
+                onListingUpdated();
+              } catch (reason) {
+                if (alive.current)
+                  setError(
+                    reason instanceof Error
+                      ? reason.message
+                      : 'Refresh failed.',
+                  );
+              } finally {
+                lock.current = false;
+                if (alive.current) setSaving(false);
+              }
+            }}
+          >
+            {vt('m4a750abbc0ef')}
+          </Button>
+        )}
+      </form>
+    </section>
+  );
+}
 export function ConnectedStockDialog({
   product,
   onListingUpdated,
@@ -37,115 +208,85 @@ export function ConnectedStockDialog({
   trigger?: ReactNode;
   packingEditor?: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const { activeBusinessId } = useWorkspace();
-  const form = useForm<StockValues>({
-    resolver: zodResolver(stockSchema),
-    defaultValues: { availableQuantity: product.availableQuantity },
-  });
-  const handleSubmit = form.handleSubmit(async ({ availableQuantity }) => {
-    if (saving) return;
-    if (availableQuantity === product.availableQuantity) {
-      form.setError('availableQuantity', {
-        message: 'Enter a changed stock quantity.',
-      });
-      return;
-    }
-    setSaving(true);
-    setError(null);
-    try {
-      await listingApiService.updateAvailableQuantity(
-        product.id,
-        availableQuantity,
-        activeBusinessId,
-      );
-      onListingUpdated();
-      setOpen(false);
-    } catch (reason) {
-      setError(
-        reason instanceof Error
-          ? reason.message
-          : 'Stock could not be updated.',
-      );
-    } finally {
-      setSaving(false);
-    }
-  });
+  const vt = useWorkflowMessages();
 
+  const [open, setOpen] = useState(false),
+    [discard, setDiscard] = useState(false),
+    [state, setState] = useState({ dirty: false, busy: false });
   return (
     <Dialog
       open={open}
-      onOpenChange={(nextOpen) => {
-        if (nextOpen) {
-          form.reset({ availableQuantity: product.availableQuantity });
-          setError(null);
+      onOpenChange={(next) => {
+        if (state.busy) return;
+        if (!next && state.dirty) {
+          setDiscard(true);
+          return;
         }
-        setOpen(nextOpen);
+        setOpen(next);
       }}
     >
       <DialogTrigger asChild>
-        {trigger || (
-          <Button variant="outline" size="sm">
-            {packingEditor ? 'Edit Listing' : 'Adjust Stock'}
-          </Button>
-        )}
+        {trigger || <Button variant="outline">{vt('ma88e22c73a6b')}</Button>}
       </DialogTrigger>
-      <DialogContent className="max-h-[90vh] max-w-lg grid-cols-1 overflow-y-auto border border-[#165B33] bg-[#F6F9F7] [&>*]:min-w-0">
+      <DialogContent className="max-w-xl">
         <DialogHeader>
           <DialogTitle>
-            {packingEditor ? 'Edit listing' : 'Adjust stock'} for{' '}
-            {product.title}
+            {vt('m07b508cc89b7')} {product.title}
           </DialogTitle>
         </DialogHeader>
-        <p className="text-sm text-[#475D50]">
-          Stock and listing packing are saved separately. Price changes use the
-          price editor. Pickup gates can be saved separately below; existing
-          booked shipments keep their recorded addresses.
-        </p>
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
-        <form onSubmit={handleSubmit} noValidate className="space-y-4">
-          <Field
-            data-invalid={Boolean(form.formState.errors.availableQuantity)}
-          >
-            <FieldLabel htmlFor={`stock-${product.id}`}>
-              Available stock ({product.unit})
-            </FieldLabel>
-            <Input
-              id={`stock-${product.id}`}
-              type="number"
-              min="0"
-              step="0.0001"
-              aria-invalid={Boolean(form.formState.errors.availableQuantity)}
-              {...form.register('availableQuantity', { valueAsNumber: true })}
-            />
-            {form.formState.errors.availableQuantity && (
-              <FieldError>
-                {form.formState.errors.availableQuantity.message}
-              </FieldError>
-            )}
-          </Field>
-          <div className="flex gap-2">
-            <Button type="submit" disabled={saving}>
-              {saving ? 'Saving stock…' : 'Save stock'}
+        {discard && (
+          <>
+            <p>{vt('mb4a1f1b71d81')}</p>
+            <Button onClick={() => setDiscard(false)}>
+              {vt('me76fd2add010')}
             </Button>
             <Button
-              type="button"
               variant="outline"
-              disabled={saving}
-              onClick={() => setOpen(false)}
+              onClick={() => {
+                setDiscard(false);
+                setOpen(false);
+                setState({ dirty: false, busy: false });
+              }}
             >
-              Cancel
+              {vt('mf9bfa3dc7c8f')}
             </Button>
-          </div>
-        </form>
-        {packingEditor}
+          </>
+        )}
+        <div hidden={discard}>
+          <ListingStockState onState={setState}>
+            <StockEditor
+              product={product}
+              onListingUpdated={onListingUpdated}
+            />
+            {packingEditor}
+          </ListingStockState>
+        </div>
       </DialogContent>
     </Dialog>
+  );
+}
+import { ListingEditorState } from './listing-editor-state';
+import { useCallback } from 'react';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
+
+function ListingStockState({
+  children,
+  onState,
+}: {
+  children: ReactNode;
+  onState: (state: { dirty: boolean; busy: boolean }) => void;
+}) {
+  const report = useCallback(
+    (_section: string, state: { dirty: boolean; busy: boolean }) =>
+      onState(state),
+    [onState],
+  );
+  return (
+    <ListingEditorState.Provider value={report}>
+      {children}
+    </ListingEditorState.Provider>
   );
 }

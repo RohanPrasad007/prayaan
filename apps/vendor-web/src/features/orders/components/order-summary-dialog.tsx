@@ -16,6 +16,11 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import {
+  useWorkflowMessages,
+  useWorkflowLocale,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
 
 interface OrderSummaryDialogProps {
   order: AggregateOrder;
@@ -23,10 +28,10 @@ interface OrderSummaryDialogProps {
   trigger?: React.ReactNode;
 }
 
-function formatAmount(amount: number | undefined): string {
+function rawAmount(amount: number | undefined, locale: string): string {
   return amount === undefined || !Number.isFinite(amount)
     ? 'Unavailable'
-    : `\u20b9${amount.toLocaleString('en-IN')}`;
+    : `\u20b9${amount.toLocaleString(locale)}`;
 }
 
 export function OrderSummaryDialog({
@@ -34,6 +39,12 @@ export function OrderSummaryDialog({
   businessId,
   trigger,
 }: OrderSummaryDialogProps) {
+  const vt = useWorkflowMessages();
+  const workflowLocale = useWorkflowLocale();
+  const workflowText = useWorkflowPresentation();
+  const formatAmount = (amount: number | undefined) =>
+    workflowText(rawAmount(amount, workflowLocale));
+
   const [open, setOpen] = useState(false);
 
   const handlePrint = () => {
@@ -55,7 +66,7 @@ export function OrderSummaryDialog({
             className="h-8 border border-[#D7E4DC] font-mono text-xs font-bold"
           >
             <FileText className="mr-1 h-3.5 w-3.5" />
-            Order summary
+            {vt('m6c200a8a390e')}
           </Button>
         )}
       </DialogTrigger>
@@ -63,7 +74,7 @@ export function OrderSummaryDialog({
       <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto border border-[#165B33] bg-white p-6">
         <DialogHeader className="flex flex-row items-center justify-between border-b border-[#D7E4DC] pb-4">
           <DialogTitle className="font-space text-lg font-bold text-[#112218]">
-            Order summary
+            {vt('m6c200a8a390e')}
           </DialogTitle>
 
           <Button
@@ -71,17 +82,17 @@ export function OrderSummaryDialog({
             onClick={handlePrint}
             className="shadow-stamp h-8 shrink-0 bg-[#165B33] font-mono text-xs font-bold hover:bg-[#104426]"
           >
-            <Printer className="mr-1 h-3.5 w-3.5" /> Print summary
+            <Printer className="mr-1 h-3.5 w-3.5" /> {vt('md2f8237fcb81')}
           </Button>
         </DialogHeader>
 
         <dl className="grid grid-cols-1 gap-3 rounded-lg border border-border bg-muted p-3 text-sm sm:grid-cols-2">
           <div>
-            <dt className="text-muted-foreground">Order reference</dt>
+            <dt className="text-muted-foreground">{vt('m04db5ae332e5')}</dt>
             <dd className="font-semibold">{order.orderReference}</dd>
           </div>
           <div>
-            <dt className="text-muted-foreground">Buyer</dt>
+            <dt className="text-muted-foreground">{vt('ma2a54d668c45')}</dt>
             <dd>{order.buyerBusinessName}</dd>
           </div>
         </dl>
@@ -92,10 +103,10 @@ export function OrderSummaryDialog({
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-1.5 font-mono text-[10px] font-bold text-[#165B33] uppercase">
                 <QrCode className="h-3.5 w-3.5" />
-                Consignment Dock Pass &amp; Gate Handover QR
+                {vt('m7e1e072dc324')}
               </span>
               <span className="font-mono text-[10px] text-[#526A5B]">
-                Pickup reference
+                {vt('m4eaa8c30693c')}
               </span>
             </div>
             <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
@@ -112,7 +123,7 @@ export function OrderSummaryDialog({
                         width={64}
                         height={64}
                         src={qrUrl}
-                        alt={`QR Code for consignment ${c.consignmentId}`}
+                        alt={vt('mde152ff5edae', { v0: c.consignmentId })}
                         className="h-full w-full object-contain"
                         onError={(e) => {
                           (e.currentTarget as HTMLElement).style.display =
@@ -125,7 +136,7 @@ export function OrderSummaryDialog({
                         {c.supplierName}
                       </span>
                       <span className="block truncate font-mono text-[10px] text-[#526A5B]">
-                        Ref: {c.consignmentId.slice(0, 14)}...
+                        {vt('m823960a09c43')} {c.consignmentId.slice(0, 14)}...
                       </span>
                       <span
                         className={`mt-0.5 block text-[10px] font-semibold ${
@@ -137,8 +148,8 @@ export function OrderSummaryDialog({
                       >
                         {(c.status as string) === 'ready' ||
                         c.status === 'ready_for_dispatch'
-                          ? '✓ Staged at Dock'
-                          : 'Staging in Progress'}
+                          ? vt('meeebf968bfcc')
+                          : vt('mb8daab0c417f')}
                       </span>
                     </div>
                   </div>
@@ -151,24 +162,26 @@ export function OrderSummaryDialog({
         {/* Itemized Table */}
         <div className="space-y-3">
           <span className="block font-mono text-[10px] font-bold text-[#526A5B] uppercase">
-            Itemized Goods &amp; Consignments
+            {vt('meaccdaa58ff8')}
           </span>
 
           <table className="w-full border-collapse border border-[#D7E4DC] font-mono text-xs">
             <thead>
               <tr className="bg-[#F0F5F2] text-[10px] font-bold text-[#475D50] uppercase">
                 <th className="border border-[#D7E4DC] p-2 text-left">
-                  Supplier &amp; Commodity
+                  {vt('m89d8df231198')}
                 </th>
                 <th className="border border-[#D7E4DC] p-2 text-left">
-                  Origin Mandi
-                </th>
-                <th className="border border-[#D7E4DC] p-2 text-right">Qty</th>
-                <th className="border border-[#D7E4DC] p-2 text-right">
-                  Rate (₹)
+                  {vt('m6c270ddfa226')}
                 </th>
                 <th className="border border-[#D7E4DC] p-2 text-right">
-                  Subtotal (₹)
+                  {vt('ma9be9c3e9ab6')}
+                </th>
+                <th className="border border-[#D7E4DC] p-2 text-right">
+                  {vt('m57b7bf4bbe52')}
+                </th>
+                <th className="border border-[#D7E4DC] p-2 text-right">
+                  {vt('mc33067c9a5d6')}
                 </th>
               </tr>
             </thead>
@@ -176,7 +189,7 @@ export function OrderSummaryDialog({
               {!hasItems ? (
                 <tr>
                   <td colSpan={5} className="p-3 text-muted-foreground">
-                    Order line details are unavailable.
+                    {vt('m4cb614b8e8aa')}
                   </td>
                 </tr>
               ) : (
@@ -194,7 +207,7 @@ export function OrderSummaryDialog({
                         </td>
                         <td className="border border-[#D7E4DC] p-2 text-[#475D50]">
                           {consignment.originLocation?.split(',')[0] ||
-                            'Pickup origin unavailable'}
+                            vt('m408dc31734b8')}
                         </td>
                         <td className="border border-[#D7E4DC] p-2 text-right font-bold text-[#112218]">
                           {item.quantity} {item.unit}
@@ -220,7 +233,7 @@ export function OrderSummaryDialog({
           </table>
         </div>
 
-        <OrderFinancials order={order} businessId={businessId} />
+        <OrderFinancials order={order} businessId={businessId} expandDetails />
       </DialogContent>
     </Dialog>
   );

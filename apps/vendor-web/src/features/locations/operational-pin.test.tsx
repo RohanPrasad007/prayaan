@@ -7,16 +7,20 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
-import { OperationalPin } from './operational-pin';
+import { useState } from 'react';
+import { BusinessGates } from './business-gates';
+import { OperationalPin, type GateAddress } from './operational-pin';
 const state = vi.hoisted(() => ({
   businessId: 'business-a',
   actor: 'actor-a',
+  mode: 'SELLER',
   fetch: vi.fn(),
   key: 0,
 }));
 vi.mock('@/features/workspace/workspace-context', () => ({
   useWorkspace: () => ({
     activeBusinessId: state.businessId,
+    activeWorkspace: state.mode,
     currentUser: { userId: state.actor },
   }),
 }));
@@ -86,6 +90,7 @@ async function defaultFetch(path: string, options?: { method?: string }) {
 beforeEach(() => {
   state.businessId = 'business-a';
   state.actor = 'actor-a';
+  state.mode = 'SELLER';
   state.fetch.mockReset().mockImplementation(defaultFetch);
   props.onChange.mockClear();
 });
@@ -379,4 +384,199 @@ it('recovers a failed saved-gates read without blocking a new gate', async () =>
   expect(screen.getByText('I verified this gate — confirm')).toBeEnabled();
   fireEvent.click(screen.getByText('Retry saved gates'));
   await screen.findByText(/No confirmed pickup gates/);
+});
+
+function LibraryFixture() {
+  const [gate, setGate] = useState<GateAddress>({ city: '', address: '' });
+  return (
+    <OperationalPin
+      {...gate}
+      kind="PICKUP_GATE"
+      value={gate.pin}
+      onChange={(pin) => setGate((current) => ({ ...current, pin }))}
+      onAddressChange={setGate}
+      presentation="library"
+    />
+  );
+}
+it('shows saved location cards and reuses the confirmed ID/version without creating a duplicate', async () => {
+  state.fetch.mockResolvedValue({ data: [gate] });
+  render(<LibraryFixture />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Use this location' }),
+  );
+  expect(await screen.findByText('Location selected')).toBeInTheDocument();
+  expect(
+    screen.getByText('saved · version 3', { exact: true }),
+  ).toBeInTheDocument();
+  expect(mutations()).toHaveLength(0);
+});
+it('searches first, opens the entrance map, saves a friendly label and confirms readback', async () => {
+  let confirmed = false;
+  state.fetch.mockImplementation(async (path, options) => {
+    if (path.endsWith('/geocode'))
+      return {
+        data: [
+          {
+            label: 'Mumbai loading gate',
+            city: 'Mumbai',
+            latitude: 19.076,
+            longitude: 72.8777,
+          },
+        ],
+      };
+    if (path.endsWith('/confirm')) confirmed = true;
+    if (path.endsWith('/locations') && !options?.method && confirmed)
+      return {
+        data: [
+          {
+            ...gate,
+            id: 'gate',
+            city: 'Mumbai',
+            address_line: 'Mumbai loading gate',
+            current_version: 2,
+          },
+        ],
+      };
+    return defaultFetch(path, options);
+  });
+  render(<LibraryFixture />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Add pickup location' }),
+  );
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Find an address' }), {
+    target: { value: 'Mumbai loading' },
+  });
+  fireEvent.click(
+    await screen.findByRole('button', { name: /Mumbai loading gate/ }),
+  );
+  expect(
+    await screen.findByText('Choose controlled map pin'),
+  ).toBeInTheDocument();
+  expect(screen.getByText('Selected address · not saved')).toBeInTheDocument();
+  expect(mutations()).toHaveLength(0);
+  fireEvent.change(screen.getByLabelText(/Location name/), {
+    target: { value: 'Main warehouse' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Save pickup location' }));
+  expect(await screen.findByText('Location saved')).toBeInTheDocument();
+  expect(JSON.parse(mutations()[0][1].body).label).toBe('Main warehouse');
+  expect(mutations()).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button', { name: 'Add another location' }));
+  expect(screen.getByLabelText('City')).toHaveValue('');
+  expect(screen.getByLabelText('Gate latitude')).toHaveValue('');
+});
+it('does not claim success if saved state cannot be read back and reuses the existing create/confirm keys', async () => {
+  render(<LibraryFixture />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Add pickup location' }),
+  );
+  fireEvent.change(screen.getByLabelText('City'), {
+    target: { value: 'Mumbai' },
+  });
+  fireEvent.change(screen.getByLabelText('Entrance address'), {
+    target: { value: 'Mumbai warehouse' },
+  });
+  fireEvent.change(screen.getByLabelText('Gate latitude'), {
+    target: { value: '19.076' },
+  });
+  fireEvent.change(screen.getByLabelText('Gate longitude'), {
+    target: { value: '72.8777' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Save pickup location' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Save outcome could not be read back',
+  );
+  expect(screen.queryByText('Location saved')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Save pickup location' }));
+  await waitFor(() => expect(mutations()).toHaveLength(3));
+  expect(mutations()[1][1].idempotencyKey).toBe(
+    mutations()[2][1].idempotencyKey,
+  );
+});
+it('opens the confirmed delivery library first for a buyer without creating another gate', async () => {
+  state.mode = 'BUYER';
+  state.fetch.mockResolvedValue({ data: [{ ...gate, kind: 'DELIVERY_GATE' }] });
+  render(<BusinessGates />);
+  expect(
+    screen.getByRole('button', { name: 'Delivery / unloading' }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  expect(await screen.findByText('North warehouse')).toBeVisible();
+  expect(mutations()).toHaveLength(0);
+});
+it('reloads saved delivery gates after returning from Profile without losing the address draft or creating duplicates', async () => {
+  const changed = vi.fn();
+  render(
+    <OperationalPin
+      {...props}
+      kind="DELIVERY_GATE"
+      onAddressChange={changed}
+    />,
+  );
+  await screen.findByText(/No confirmed delivery gates/);
+  state.fetch.mockResolvedValue({ data: [{ ...gate, kind: 'DELIVERY_GATE' }] });
+  fireEvent(window, new Event('focus'));
+  await screen.findByRole('option', { name: /North warehouse/ });
+  fireEvent.change(screen.getByLabelText('Saved Gates / Warehouses'), {
+    target: { value: 'saved' },
+  });
+  expect(changed).toHaveBeenLastCalledWith({
+    city: 'Pune',
+    address: 'North loading entrance',
+    pin: { locationId: 'saved', version: 3 },
+  });
+  expect(mutations()).toHaveLength(0);
+});
+it('can retry an empty saved gate list without having to enter the address again', async () => {
+  render(<OperationalPin {...props} kind="DELIVERY_GATE" />);
+  await screen.findByText(/No confirmed delivery gates/);
+  state.fetch.mockResolvedValue({ data: [{ ...gate, kind: 'DELIVERY_GATE' }] });
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+  await screen.findByRole('option', { name: /North warehouse/ });
+  expect(mutations()).toHaveLength(0);
+});
+it('keeps pickup and delivery drafts when purpose changes and retires both on business switch', async () => {
+  const view = render(<BusinessGates />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Add pickup location' }),
+  );
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Find an address' }), {
+    target: { value: 'Pickup draft' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Delivery / unloading' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Add delivery location' }),
+  );
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Find an address' }), {
+    target: { value: 'Delivery draft' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Pickup / loading' }));
+  expect(
+    screen.getByRole('searchbox', { name: 'Find an address' }),
+  ).toHaveValue('Pickup draft');
+  fireEvent.click(screen.getByRole('button', { name: 'Delivery / unloading' }));
+  expect(
+    screen.getByRole('searchbox', { name: 'Find an address' }),
+  ).toHaveValue('Delivery draft');
+  state.businessId = 'business-b';
+  view.rerender(<BusinessGates />);
+  expect(screen.queryByDisplayValue('Pickup draft')).not.toBeInTheDocument();
+  expect(screen.queryByDisplayValue('Delivery draft')).not.toBeInTheDocument();
+});
+
+it('focuses missing address details without discarding the search draft', async () => {
+  render(<LibraryFixture />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Add pickup location' }),
+  );
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Find an address' }), {
+    target: { value: 'Warehouse draft' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Save pickup location' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Enter the city');
+  await waitFor(() => expect(screen.getByLabelText('City')).toHaveFocus());
+  expect(
+    screen.getByRole('searchbox', { name: 'Find an address' }),
+  ).toHaveValue('Warehouse draft');
+  expect(mutations()).toHaveLength(0);
 });

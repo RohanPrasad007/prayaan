@@ -1,3 +1,4 @@
+'use client';
 import { CapacityHoldPanel } from '@/features/vehicle-fit/CapacityHoldPanel';
 import {
   apiAssignmentRepository,
@@ -50,7 +51,13 @@ import {
 import { OperationBanner } from '@/components/common/OperationBanner';
 import { useLocalOperation } from '@/hooks/useLocalOperation';
 import { ROUTES } from '@/routes/paths';
-import { Field, FieldError, FieldLabel } from '@vt/ui/components/field';
+import { Field, FieldError, FieldLabel } from '@/i18n/field';
+import {
+  useWorkflowError,
+  useWorkflowLocale,
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
 
 const assignmentSchema = z
   .object({
@@ -116,6 +123,13 @@ export const AssignDriverPage: React.FC = () => {
   );
 };
 const AssignDriverWorkspace: React.FC = () => {
+  const workflowLocale = useWorkflowLocale();
+
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+  const workflowText = useWorkflowPresentation();
+
   const holdAuth = useAuth();
   const sessionIdentity =
     holdAuth.session?.user?.userId ?? holdAuth.session?.userId ?? '';
@@ -572,16 +586,16 @@ const AssignDriverWorkspace: React.FC = () => {
           </div>
 
           <h2 className="m-0 font-archivo text-[26px] font-extrabold tracking-tight text-ink uppercase">
-            ASSIGNMENT CREATED
+            {vt('m2f1a6b51ba8a')}
           </h2>
           <p className="mx-auto max-w-lg font-archivo text-sm leading-relaxed text-ink-muted">
-            Vehicle{' '}
+            {vt('ma62394ba4acc')}{' '}
             <strong className="font-mono text-ink">
               {createdAssignment.vehicleRegistration}
             </strong>{' '}
-            and driver{' '}
+            {vt('m0db100306ff2')}{' '}
             <strong className="text-ink">{createdAssignment.driverName}</strong>{' '}
-            have been assigned to trip{' '}
+            {vt('m28d397ed8a87')}{' '}
             <strong className="font-mono text-ink">
               {createdAssignment.publicRef}
             </strong>
@@ -591,7 +605,7 @@ const AssignDriverWorkspace: React.FC = () => {
           <div className="mx-auto max-w-md space-y-2 rounded-[3px] border border-line bg-sand-canvas p-4 text-left font-archivo text-xs">
             <div className="flex justify-between border-b border-line py-1">
               <span className="font-mono text-ink-muted uppercase">
-                Assignment Ref
+                {vt('md03d6d150fb3')}
               </span>
               <span className="font-mono font-bold text-ink">
                 {createdAssignment.publicRef}
@@ -599,21 +613,23 @@ const AssignDriverWorkspace: React.FC = () => {
             </div>
             <div className="flex justify-between border-b border-line py-1">
               <span className="font-mono text-ink-muted uppercase">
-                Transport Request
+                {vt('m12ebfffa78c9')}
               </span>
               <span className="font-mono font-bold text-ink">
                 {createdAssignment.transportRequestRef}
               </span>
             </div>
             <div className="flex justify-between border-b border-line py-1">
-              <span className="font-mono text-ink-muted uppercase">Status</span>
+              <span className="font-mono text-ink-muted uppercase">
+                {vt('m920e413c7d41')}
+              </span>
               <span className="font-mono font-bold text-rust">
                 {createdAssignment.status}
               </span>
             </div>
             <div className="flex justify-between py-1">
               <span className="font-mono text-ink-muted uppercase">
-                Acknowledgement Due
+                {vt('me4c293274948')}
               </span>
               <span className="font-mono font-bold text-ink">
                 {createdAssignment.acknowledgementDueAt
@@ -623,7 +639,7 @@ const AssignDriverWorkspace: React.FC = () => {
                       hour: '2-digit',
                       minute: '2-digit',
                     })
-                  : 'Unavailable'}
+                  : vt('mca1844969742')}
               </span>
             </div>
           </div>
@@ -633,13 +649,13 @@ const AssignDriverWorkspace: React.FC = () => {
               to={`/assignments/${createdAssignment.id}`}
               className="inline-flex h-11 w-full items-center justify-center rounded-[3px] border-2 border-ink bg-rust px-6 font-archivo text-[12px] font-extrabold tracking-wider text-white uppercase no-underline hover:bg-[#b03a0a] sm:w-auto"
             >
-              VIEW ASSIGNMENT DETAILS &rarr;
+              {vt('mcf76c4dc91eb')}
             </Link>
             <Link
               to={ROUTES.ASSIGNMENTS}
               className="inline-flex h-11 w-full items-center justify-center rounded-[3px] border-2 border-ink bg-white px-6 font-archivo text-[12px] font-extrabold tracking-wider text-ink uppercase no-underline hover:bg-sand-canvas sm:w-auto"
             >
-              GO TO ASSIGNMENTS LIST
+              {vt('m81c61127f4f4')}
             </Link>
           </div>
         </div>
@@ -648,58 +664,92 @@ const AssignDriverWorkspace: React.FC = () => {
   }
 
   return (
-    <div data-testid="assign-driver-page" className="space-y-[14px]">
+    <div
+      data-testid="assign-driver-page"
+      className="mx-auto max-w-6xl space-y-5"
+    >
       {/* ── Top Header ── */}
       <div>
         <Link
           to={`/transport-requests/${id}/select-vehicle`}
           className="mb-1.5 inline-flex items-center gap-1 font-mono text-[10.5px] font-bold tracking-[0.08em] text-ink-muted uppercase no-underline hover:underline"
         >
-          &larr; BACK TO VEHICLE SELECTION
+          {vt('md1fd7d44e21d')}
         </Link>
-        <h1 className="m-0 font-archivo text-[28px] leading-[1.2] font-extrabold tracking-tight text-ink uppercase">
-          SELECT A DRIVER &amp; CONFIRM DISPATCH
+        <h1 className="m-0 font-archivo text-[28px] leading-[1.2] font-extrabold tracking-tight text-ink">
+          {vt('dispatchGuideTitle')}
         </h1>
         <p className="mt-1 mb-0 font-archivo text-[13.5px] leading-relaxed font-medium text-ink-muted">
-          Only verified, available drivers can be dispatched. Review pairing and
-          confirm assignment.
+          {vt('m308edcaa6bf3')}
         </p>
       </div>
+
+      {!isLoading &&
+        !requiredError &&
+        recovery &&
+        ['NEW', 'RESUME'].includes(recovery.mode) &&
+        !recoverySelectionBlocked && (
+          <nav
+            aria-label={vt('dispatchGuideNavigation')}
+            className="grid grid-cols-2 gap-2 rounded-card border border-line bg-white p-3 sm:grid-cols-4"
+          >
+            {[
+              ['dispatch-drivers', vt('dispatchGuideDriver')],
+              ['dispatch-schedule', vt('dispatchGuideSchedule')],
+              ['dispatch-fit', vt('dispatchGuideFit')],
+              ['dispatch-confirm', vt('dispatchGuideConfirm')],
+            ].map(([target, label]) => (
+              <a
+                key={target}
+                href={`#${target}`}
+                className="flex min-h-11 items-center rounded-lg border border-line bg-sand-canvas px-3 py-2 font-archivo text-sm font-bold text-sage no-underline hover:bg-sage/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sage"
+              >
+                {label}
+              </a>
+            ))}
+          </nav>
+        )}
 
       <OperationBanner feedback={feedback} onDismiss={clearFeedback} />
       {recovery?.trip && (
         <section
-          aria-label="Saved dispatch"
+          aria-label={vt('m185ca025b521')}
           className="space-y-2 rounded-card border-2 border-ink bg-white p-4"
         >
           <h2 className="font-bold">
             {recovery.mode === 'RESUME'
-              ? 'Resume unfinished dispatch'
-              : 'Recorded trip'}
+              ? vt('m7f2d5fe90d5b')
+              : vt('me93b241f4ad2')}
           </h2>
           <p>
-            Trip {recovery.trip.publicRef || recovery.trip.id} · version{' '}
-            {recovery.trip.version} · {recovery.trip.status}
+            {vt('mbd13d5a0906b')} {recovery.trip.publicRef || recovery.trip.id}{' '}
+            {vt('m01ed56b70902')} {recovery.trip.version} ·{' '}
+            {recovery.trip.status}
           </p>
           <p>
-            Saved schedule:{' '}
-            {new Date(recovery.trip.plannedStartAt).toLocaleString()} →{' '}
-            {new Date(recovery.trip.plannedEndAt).toLocaleString()}
+            {vt('m92185c526530')}{' '}
+            {new Date(recovery.trip.plannedStartAt).toLocaleString(
+              workflowLocale,
+            )}{' '}
+            →{' '}
+            {new Date(recovery.trip.plannedEndAt).toLocaleString(
+              workflowLocale,
+            )}
           </p>
           <p>
-            Trip created ·{' '}
+            {vt('m49b0d8258bf5')}{' '}
             {recovery.trip.routeSaved
-              ? 'Road route saved'
-              : 'Road route pending'}{' '}
+              ? vt('m89c3844d84fd')
+              : vt('mf08215a9e54a')}{' '}
             ·{' '}
-            {recovery.assignmentId
-              ? 'Assignment recorded'
-              : 'Driver assignment pending'}
+            {recovery.assignmentId ? vt('mbdbb4befab6f') : vt('m9c6a1bb135f0')}
           </p>
-          {recovery.reason && <p role="status">{recovery.reason}</p>}
+          {recovery.reason && (
+            <p role="status">{workflowError(recovery.reason)}</p>
+          )}
           {recovery.assignmentId && (
             <Link to={`/assignments/${recovery.assignmentId}`}>
-              Open recorded assignment
+              {vt('ma4b5c77f5c1c')}
             </Link>
           )}
           {recovery.trip.plannedVehicleId &&
@@ -707,19 +757,15 @@ const AssignDriverWorkspace: React.FC = () => {
               <Link
                 to={`/transport-requests/${id}/assign-driver?vehicleId=${recovery.trip.plannedVehicleId}`}
               >
-                Resume with the vehicle bound to the saved route
+                {vt('mc261c9094eef')}
               </Link>
             )}
         </section>
       )}
-      {recovery?.mode === 'BLOCKED' && <p role="alert">{recovery.reason}</p>}
-      {recoverySelectionBlocked && (
-        <p role="alert">
-          Review this trip&apos;s bound vehicle and complete pooled cargo before
-          resuming. This form cannot silently change an existing dispatch
-          selection.
-        </p>
+      {recovery?.mode === 'BLOCKED' && (
+        <p role="alert">{workflowError(recovery.reason)}</p>
       )}
+      {recoverySelectionBlocked && <p role="alert">{vt('ma68458daea29')}</p>}
       {scheduleNotice && <p role="status">{scheduleNotice}</p>}
 
       {(request?.consignmentStatus === 'PENDING' ||
@@ -730,12 +776,10 @@ const AssignDriverWorkspace: React.FC = () => {
           </div>
           <div>
             <div className="font-archivo text-[13px] font-extrabold tracking-wide uppercase">
-              Awaiting Seller Cargo Readiness
+              {vt('m34b167db0937')}
             </div>
             <div className="mt-0.5 font-archivo text-[12px] leading-relaxed text-amber-800">
-              The seller has not declared this consignment ready for pickup yet.
-              Early assignment can proceed; the pickup code stays blocked until
-              cargo, carrier freight and driver prerequisites are met.
+              {vt('maf4d1fd6abcc')}
             </div>
           </div>
         </div>
@@ -746,31 +790,31 @@ const AssignDriverWorkspace: React.FC = () => {
           data-testid="drivers-loading"
           className="p-8 text-center font-mono text-xs tracking-wider text-ink-muted uppercase"
         >
-          Evaluating driver eligibility and compliance...
+          {vt('m893a471cf473')}
         </div>
       ) : requiredError ? (
         requiredError.kind === 'forbidden' ? (
           <AccessDeniedState
             data-testid="assign-driver-forbidden"
-            title="Access Denied"
-            description={requiredError.message}
-            actionLabel="← Back to Requests"
+            title={vt('md134ca025a6c')}
+            description={workflowError(requiredError)}
+            actionLabel={vt('m4d0ac7ef2873')}
             onAction={() => navigate(ROUTES.TRANSPORT_REQUESTS)}
           />
         ) : requiredError.kind === 'not_found' ? (
           <EmptyState
             data-testid="assign-driver-not-found"
-            title="Assignment Resource Not Found"
-            description={requiredError.message}
-            actionLabel="← Back to Requests"
+            title={vt('m3018a30761df')}
+            description={workflowError(requiredError)}
+            actionLabel={vt('m4d0ac7ef2873')}
             onAction={() => navigate(ROUTES.TRANSPORT_REQUESTS)}
           />
         ) : (
           <ErrorState
             data-testid="assign-driver-required-error"
-            title="Could not load assignment details"
-            description={requiredError.message}
-            retryLabel="Retry"
+            title={vt('m92537873723f')}
+            description={workflowError(requiredError)}
+            retryLabel={vt('m942087cc2d41')}
             onRetry={() => void loadRequiredData()}
           />
         )
@@ -784,16 +828,27 @@ const AssignDriverWorkspace: React.FC = () => {
           {/* Left Column: Driver Selection (7 cols) */}
           <div className="space-y-4 lg:col-span-7">
             {/* Eligible drivers */}
-            <div>
+            <section
+              id="dispatch-drivers"
+              aria-labelledby="dispatch-drivers-heading"
+              className="scroll-mt-6 space-y-3"
+            >
+              <h2
+                id="dispatch-drivers-heading"
+                className="font-archivo text-lg font-bold text-ink"
+              >
+                {vt('dispatchGuideDriver')}
+              </h2>
               <div className="mb-2.5 font-mono text-[11px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-                ELIGIBLE DRIVERS ({eligibleDrivers.length})
+                {vt('m8746c7a187c1')}
+                {eligibleDrivers.length})
               </div>
 
               {eligibleDrivers.length === 0 ? (
                 <EmptyState
-                  title="No Eligible Drivers Available"
-                  description="All drivers in this workspace are either off-duty, currently on an active trip, or awaiting KYC review."
-                  actionLabel="← Choose Another Vehicle"
+                  title={vt('m7f2272c45f0d')}
+                  description={vt('m3413ab6b709b')}
+                  actionLabel={vt('m8945b1c7be4d')}
                   onAction={() =>
                     navigate(`/transport-requests/${id}/select-vehicle`)
                   }
@@ -834,23 +889,25 @@ const AssignDriverWorkspace: React.FC = () => {
                             </span>
                             {item.isDesignated && (
                               <span className="inline-flex items-center rounded-[2px] border border-rust bg-rust/10 px-2 py-0.5 font-mono text-[10px] font-bold tracking-wider text-rust uppercase">
-                                ★ Vehicle Default
+                                {vt('m80c6a983d35d')}
                               </span>
                             )}
                           </div>
 
                           <div className="mb-2 font-archivo text-xs text-ink-muted">
                             {d.associatedVehicleRegistration
-                              ? `Associated with ${d.associatedVehicleRegistration} · Available`
-                              : 'Unassociated · Available'}
+                              ? vt('m9a2dd387dd9a', {
+                                  v0: d.associatedVehicleRegistration,
+                                })
+                              : vt('mf7357b1c519b')}
                           </div>
 
                           <div className="flex flex-wrap gap-1.5">
                             <span className="inline-flex items-center rounded-[2px] border border-sage bg-white px-2 py-0.5 font-mono text-[11px] text-sage">
-                              ✓ KYC Verified
+                              {vt('me587b04948c1')}
                             </span>
                             <span className="inline-flex items-center rounded-[2px] border border-sage bg-white px-2 py-0.5 font-mono text-[11px] text-sage">
-                              ✓ Available (No schedule conflict)
+                              {vt('m5d77abdf11d2')}
                             </span>
                           </div>
                         </div>
@@ -860,25 +917,28 @@ const AssignDriverWorkspace: React.FC = () => {
                 </div>
               )}
               {errors.driverId && (
-                <FieldError>{errors.driverId.message}</FieldError>
+                <FieldError>
+                  {workflowError(errors.driverId.message)}
+                </FieldError>
               )}
-            </div>
+            </section>
 
             {/* Ineligible drivers */}
             {ineligibleDrivers.length > 0 && (
-              <div>
-                <div className="mb-2.5 font-mono text-[11px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-                  INELIGIBLE DRIVERS ({ineligibleDrivers.length})
-                </div>
+              <details className="rounded-card border border-line bg-white p-4">
+                <summary className="min-h-11 cursor-pointer py-2 font-mono text-[11px] font-bold tracking-[0.09em] text-ink-muted uppercase">
+                  {vt('md2147fac22bd')}
+                  {ineligibleDrivers.length})
+                </summary>
 
-                <div className="space-y-2.5">
+                <div className="mt-4 space-y-2.5">
                   {ineligibleDrivers.map((item) => {
                     const d = item.driver;
                     return (
                       <div
                         key={d.id}
                         data-testid={`driver-ineligible-${d.id}`}
-                        className="flex cursor-not-allowed items-start gap-3.5 rounded-card border-[1.5px] border-line bg-sand-canvas/50 p-4 opacity-85"
+                        className="flex items-start gap-3.5 rounded-card border-[1.5px] border-line bg-sand-canvas/50 p-4 opacity-85"
                       >
                         <div className="mt-0.5 h-5 w-5 shrink-0 rounded-full border-2 border-dashed border-[#A89A8E] bg-transparent" />
 
@@ -888,7 +948,7 @@ const AssignDriverWorkspace: React.FC = () => {
                               {d.fullName}
                             </span>
                             <span className="inline-flex items-center rounded-[2px] border border-red-interlock bg-[#FBE3E1] px-2 py-0.5 font-mono text-[10px] font-bold tracking-wider text-[#9B1313] uppercase">
-                              Ineligible
+                              {vt('m0668a264f84a')}
                             </span>
                           </div>
 
@@ -898,28 +958,51 @@ const AssignDriverWorkspace: React.FC = () => {
                                 key={i}
                                 className="inline-flex items-center rounded-[2px] border border-red-interlock bg-white px-2 py-0.5 font-mono text-[11px] text-red-interlock"
                               >
-                                ✕ {r}
+                                ✕ {workflowText(r)}
                               </span>
                             ))}
+                          </div>
+                          <div className="mt-3 flex flex-wrap gap-3 font-archivo text-sm">
+                            <Link
+                              to={`/drivers/${d.id}`}
+                              className="text-sage underline"
+                            >
+                              {vt('dispatchGuideReviewDriver')}
+                            </Link>
+                            {d.activeAssignmentId && (
+                              <Link
+                                to={`/assignments/${d.activeAssignmentId}`}
+                                className="text-sage underline"
+                              >
+                                {vt('dispatchGuideReviewAssignment')}
+                              </Link>
+                            )}
                           </div>
                         </div>
                       </div>
                     );
                   })}
                 </div>
-              </div>
+              </details>
             )}
 
             {/* Step 6: Dispatch Schedule & Multi-Consignment Pooling Card */}
-            <div className="space-y-4 rounded-card border-[1.5px] border-line bg-sand-elevated p-5 shadow-[0_1px_0_rgba(43,29,22,0.06)]">
-              <div className="font-mono text-[10.5px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-                DISPATCH SCHEDULE &amp; MULTI-CONSIGNMENT (STEP 6)
-              </div>
+            <section
+              id="dispatch-schedule"
+              aria-labelledby="dispatch-schedule-heading"
+              className="scroll-mt-6 space-y-4 rounded-card border border-line bg-white p-5"
+            >
+              <h2
+                id="dispatch-schedule-heading"
+                className="font-archivo text-lg font-bold text-ink"
+              >
+                {vt('dispatchGuideSchedule')}
+              </h2>
 
               <p className="text-sm">
-                Current schedule (local time): {plannedStart?.replace('T', ' ')}{' '}
-                → {plannedEnd?.replace('T', ' ')}. These times are submitted
-                even when the editor is closed.
+                {vt('m456055c9a2f7')} {plannedStart?.replace('T', ' ')} →{' '}
+                {plannedEnd?.replace('T', ' ')}
+                {vt('mfeecbfcbbaf1')}
               </p>
               <button
                 type="button"
@@ -928,7 +1011,7 @@ const AssignDriverWorkspace: React.FC = () => {
                 aria-controls="dispatch-schedule-editor"
                 onClick={() => setEditSchedule((value) => !value)}
               >
-                {editSchedule ? 'Hide schedule editor' : 'Edit schedule'}
+                {editSchedule ? vt('mccbd4f89a075') : vt('m559b3708d9b1')}
               </button>
               <div
                 id="dispatch-schedule-editor"
@@ -940,7 +1023,7 @@ const AssignDriverWorkspace: React.FC = () => {
                     htmlFor="planned-start"
                     className="mb-1 block font-mono text-[10.5px] font-bold text-ink-muted uppercase"
                   >
-                    PLANNED DEPARTURE (START)
+                    {vt('me3ea39ee18c1')}
                   </FieldLabel>
                   <input
                     id="planned-start"
@@ -952,7 +1035,9 @@ const AssignDriverWorkspace: React.FC = () => {
                     className="h-10 w-full rounded-[3px] border-2 border-ink bg-white px-3 font-mono text-[12px] text-ink outline-none focus:border-rust"
                   />
                   {errors.plannedStartAt && (
-                    <FieldError>{errors.plannedStartAt.message}</FieldError>
+                    <FieldError>
+                      {workflowError(errors.plannedStartAt.message)}
+                    </FieldError>
                   )}
                 </Field>
                 <Field>
@@ -960,7 +1045,7 @@ const AssignDriverWorkspace: React.FC = () => {
                     htmlFor="planned-end"
                     className="mb-1 block font-mono text-[10.5px] font-bold text-ink-muted uppercase"
                   >
-                    PLANNED DELIVERY (END)
+                    {vt('ma47f99604874')}
                   </FieldLabel>
                   <input
                     id="planned-end"
@@ -972,7 +1057,9 @@ const AssignDriverWorkspace: React.FC = () => {
                     className="h-10 w-full rounded-[3px] border-2 border-ink bg-white px-3 font-mono text-[12px] text-ink outline-none focus:border-rust"
                   />
                   {errors.plannedEndAt && (
-                    <FieldError>{errors.plannedEndAt.message}</FieldError>
+                    <FieldError>
+                      {workflowError(errors.plannedEndAt.message)}
+                    </FieldError>
                   )}
                 </Field>
               </div>
@@ -993,15 +1080,15 @@ const AssignDriverWorkspace: React.FC = () => {
                       setScheduleNotice('Saved schedule restored.');
                     }}
                   >
-                    Restore saved schedule
+                    {vt('mbf417cb7af82')}
                   </button>
                   {recovery.trip.routeSaved ? (
                     <p>
-                      Changing a saved route&apos;s schedule requires{' '}
+                      {vt('m7a39b167c1c5')}{' '}
                       <Link
                         to={`/operations/address-changes?tripId=${recovery.trip.id}`}
                       >
-                        reviewed trip replanning
+                        {vt('m3cec7eceee51')}
                       </Link>
                       .
                     </p>
@@ -1009,7 +1096,7 @@ const AssignDriverWorkspace: React.FC = () => {
                     <>
                       <Field>
                         <FieldLabel htmlFor="schedule-change-reason">
-                          Reason for schedule change
+                          {vt('mcab55795b20e')}
                         </FieldLabel>
                         <input
                           id="schedule-change-reason"
@@ -1026,48 +1113,12 @@ const AssignDriverWorkspace: React.FC = () => {
                         disabled={!scheduleChanged || savingSchedule}
                         onClick={() => void saveSchedule()}
                       >
-                        Save schedule change
+                        {vt('m95c3d06ecb77')}
                       </button>
                     </>
                   )}
                 </div>
               )}
-              <div className="block space-y-2 text-sm">
-                <span>Road access and physical cargo fit review</span>
-                <p>
-                  Road distance/time will be calculated by {BRAND_CONFIG.name}.
-                  Routing estimates are not truck-certified: confirm height,
-                  weight, access restrictions, packing and safe loading before
-                  dispatch.
-                </p>
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    {...register('operatorReviewConfirmed')}
-                    aria-invalid={Boolean(errors.operatorReviewConfirmed)}
-                  />
-                  I confirm truck road access and physical cargo fit
-                </label>
-                {errors.operatorReviewConfirmed && (
-                  <FieldError>
-                    {errors.operatorReviewConfirmed.message}
-                  </FieldError>
-                )}
-                <label className="block" htmlFor="dispatch-review-note">
-                  Review note (optional)
-                </label>
-                <textarea
-                  id="dispatch-review-note"
-                  maxLength={1000}
-                  {...register('operatorReviewNote')}
-                  aria-label="Review note (optional)"
-                  className="w-full rounded border p-3"
-                  placeholder="Add any access or loading details for this dispatch"
-                />
-                {errors.operatorReviewNote && (
-                  <FieldError>{errors.operatorReviewNote.message}</FieldError>
-                )}
-              </div>
               {poolingError ? (
                 <div
                   role="alert"
@@ -1077,7 +1128,7 @@ const AssignDriverWorkspace: React.FC = () => {
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-[3px] border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
                     <div>
                       <div className="font-archivo font-bold">
-                        Optional pooling list unavailable
+                        {vt('m359861e896a4')}
                       </div>
                       <div className="text-[11.5px] text-amber-900">
                         {poolingError}
@@ -1090,7 +1141,7 @@ const AssignDriverWorkspace: React.FC = () => {
                       data-testid="retry-pooling-btn"
                       onClick={() => void loadPoolingCandidates()}
                     >
-                      Retry pooling
+                      {vt('mcf09e4d9130f')}
                     </Button>
                   </div>
                 </div>
@@ -1099,7 +1150,7 @@ const AssignDriverWorkspace: React.FC = () => {
                   data-testid="pooling-loading"
                   className="border-t border-line pt-3 font-mono text-[11px] text-ink-muted"
                 >
-                  Loading optional pooling candidates...
+                  {vt('m2ad195da6cd8')}
                 </div>
               ) : (
                 availableForPooling.length > 0 && (
@@ -1112,37 +1163,38 @@ const AssignDriverWorkspace: React.FC = () => {
                         className="h-4 w-4 cursor-pointer accent-rust"
                       />
                       <span className="font-archivo text-[12px] font-extrabold tracking-wide text-ink uppercase">
-                        ENABLE MULTI-CONSIGNMENT POOLING DISPATCH
+                        {vt('m6544b0e554b1')}
                       </span>
                     </label>
 
                     {isPoolingEnabled && (
                       <div className="mt-2 space-y-1.5">
                         <label className="block font-mono text-[10px] font-bold text-ink-muted uppercase">
-                          SELECT SECONDARY REQUEST TO POOL
+                          {vt('ma8b78f654a74')}
                         </label>
                         <select
                           data-testid="pooling-request-select"
                           {...register('secondaryRequestId')}
                           className="h-10 w-full cursor-pointer rounded-[3px] border-2 border-ink bg-white px-3 font-mono text-[12px] font-bold text-ink outline-none focus:border-rust"
                         >
-                          <option value="">Choose a secondary request</option>
+                          <option value="">{vt('m77c66b6aed3c')}</option>
                           {availableForPooling.map((req) => (
                             <option key={req.id} value={req.id}>
                               {req.displayRef || req.publicRef} ·{' '}
-                              {req.origin?.locationName || 'Origin'} →{' '}
-                              {req.destination?.locationName || 'Destination'}
+                              {req.origin?.locationName || vt('md3e1c5f8a6e2')}{' '}
+                              →{' '}
+                              {req.destination?.locationName ||
+                                vt('m293d404a500f')}
                             </option>
                           ))}
                         </select>
                         {errors.secondaryRequestId ? (
                           <FieldError>
-                            {errors.secondaryRequestId.message}
+                            {workflowError(errors.secondaryRequestId.message)}
                           </FieldError>
                         ) : !secondaryRequestId ? (
                           <p className="font-archivo text-xs text-ink-muted">
-                            Choose a second request to pool, or turn pooling off
-                            for a single-consignment trip.
+                            {vt('m6d52bdf9c937')}
                           </p>
                         ) : null}
                       </div>
@@ -1150,23 +1202,23 @@ const AssignDriverWorkspace: React.FC = () => {
                   </div>
                 )
               )}
-            </div>
+            </section>
           </div>
 
           {/* Right Column: Confirmation Panel (PRD 4.7) (5 cols) */}
           <div className="lg:col-span-5">
             <div
               data-testid="assignment-confirmation-panel"
-              className="sticky top-6 space-y-4 rounded-card border-2 border-ink bg-sand-elevated p-6 shadow-[0_1px_0_rgba(43,29,22,0.06)]"
+              className="space-y-4 rounded-card border border-line bg-white p-5 sm:p-6"
             >
               <div className="font-mono text-[11px] font-bold tracking-wider text-ink-muted uppercase">
-                ASSIGNMENT CONFIRMATION
+                {vt('mc9588ca51b1a')}
               </div>
 
               <div className="space-y-2.5 border-y border-line py-3 font-archivo text-xs">
                 <div className="flex items-center justify-between border-b border-dashed border-line py-1">
                   <span className="font-mono text-ink-muted uppercase">
-                    Request Ref
+                    {vt('mb9abc1073957')}
                   </span>
                   <span className="font-mono text-[13px] font-bold text-ink">
                     {request?.displayRef || id}
@@ -1174,7 +1226,7 @@ const AssignDriverWorkspace: React.FC = () => {
                 </div>
                 <div className="flex items-center justify-between border-b border-dashed border-line py-1">
                   <span className="font-mono text-ink-muted uppercase">
-                    Vehicle
+                    {vt('ma62394ba4acc')}
                   </span>
                   <span className="font-mono text-[13px] font-bold text-ink">
                     {vehicle?.registrationNumber || vehicleIdParam}
@@ -1182,16 +1234,16 @@ const AssignDriverWorkspace: React.FC = () => {
                 </div>
                 <div className="flex items-center justify-between border-b border-dashed border-line py-1">
                   <span className="font-mono text-ink-muted uppercase">
-                    Driver
+                    {vt('m9fe4c68ec20d')}
                   </span>
                   <span className="text-[13px] font-bold text-ink">
-                    {selectedDriver?.fullName || 'Not selected'}
+                    {selectedDriver?.fullName || vt('mdf12aeba9bb9')}
                   </span>
                 </div>
                 {isPoolingEnabled && secondaryRequestId && (
                   <div className="flex items-center justify-between border-b border-dashed border-line py-1">
                     <span className="font-mono text-ink-muted uppercase">
-                      Pooled Consignment
+                      {vt('m51e142660822')}
                     </span>
                     <span className="font-mono text-[12px] font-bold text-rust">
                       {secondaryRequestId}
@@ -1200,111 +1252,176 @@ const AssignDriverWorkspace: React.FC = () => {
                 )}
                 <div className="flex items-center justify-between py-1">
                   <span className="font-mono text-ink-muted uppercase">
-                    Freight Estimate
+                    {vt('m0244a9dc0db9')}
                   </span>
                   <span className="font-mono text-[14px] font-bold text-rust">
                     {request?.formattedEstimate ||
-                      `Awaiting buyer-approved ${BRAND_CONFIG.name} freight`}
+                      vt('mb75f0fc420e8', { v0: BRAND_CONFIG.name })}
                   </span>
                 </div>
               </div>
 
-              <DispatchStopEditor
-                key={routeIdentity}
-                cargo={routeCargo}
-                onChange={selectStopPlan}
-              />
-
-              {recovery?.mode === 'NEW' && request && vehicle && (
-                <CapacityHoldPanel
-                  key={`${request.id}:${apiOwnerRepository.getActiveBusinessId()}:${sessionIdentity}`}
-                  requestId={request.id}
-                  businessId={apiOwnerRepository.getActiveBusinessId() || ''}
-                  userId={sessionIdentity}
-                  vehicleId={vehicle.id}
-                  start={dispatchTimeIso(
-                    plannedStart,
-                    restoredHoldWindow?.start,
-                  )}
-                  end={dispatchTimeIso(plannedEnd, restoredHoldWindow?.end)}
-                  stops={stopPlan?.stops}
-                  legs={stopPlan?.legs}
-                  reviewed={!!operatorReviewed}
-                  note={operatorNote}
-                  pooling={isPoolingEnabled}
-                  disabled={loading || isSubmitting}
-                  onRestoreWindow={(v) => {
-                    setRestoredHoldWindow(v);
-                    setValue(
-                      'plannedStartAt',
-                      localDateTime(new Date(v.start)),
-                    );
-                    setValue('plannedEndAt', localDateTime(new Date(v.end)));
-                    setValue('operatorReviewConfirmed', false);
-                  }}
-                  onChange={onHoldChange}
+              <section
+                id="dispatch-fit"
+                aria-labelledby="dispatch-fit-heading"
+                className="scroll-mt-6 space-y-4"
+              >
+                <h2
+                  id="dispatch-fit-heading"
+                  className="font-archivo text-lg font-bold text-ink"
+                >
+                  {vt('dispatchGuideFit')}
+                </h2>
+                <DispatchStopEditor
+                  key={routeIdentity}
+                  cargo={routeCargo}
+                  onChange={selectStopPlan}
                 />
-              )}
-              {/* Recorded acknowledgement deadline */}
-              <div className="rounded-[3px] border border-ink/30 bg-[#FAF4EE] p-3 font-archivo text-xs leading-relaxed text-ink-muted">
-                <strong className="mb-0.5 block font-bold text-ink">
-                  ◔ Driver acknowledgement:
-                </strong>
-                The server records the acknowledgement deadline after
-                assignment. Job acceptance is separate from submitting a carrier
-                quote and buyer freight acceptance; freight acceptance and cargo
-                readiness are required before pickup.
-              </div>
 
-              <div className="space-y-2 pt-2">
-                <Button
-                  variant="primary"
-                  type="submit"
-                  data-testid="confirm-assignment-btn"
-                  disabled={
-                    (recovery?.mode === 'NEW' && holdState.blocked) ||
-                    !stopPlan ||
-                    !selectedDriverEligible ||
-                    (isPoolingEnabled && !secondaryRequestId) ||
-                    loading ||
-                    savingSchedule ||
-                    isSubmitting ||
-                    !request
-                  }
-                  aria-describedby={
-                    !selectedDriverEligible ||
-                    (isPoolingEnabled && !secondaryRequestId)
-                      ? 'assignment-prerequisite-help'
-                      : undefined
-                  }
-                  isLoading={loading || isSubmitting}
-                  className="h-11 w-full text-[12.5px] uppercase"
-                >
-                  CONFIRM ASSIGNMENT
-                </Button>
-                {(!selectedDriverEligible ||
-                  (isPoolingEnabled && !secondaryRequestId)) && (
-                  <p
-                    id="assignment-prerequisite-help"
-                    role="status"
-                    className="font-archivo text-xs text-ink-muted"
-                  >
-                    {!selectedDriverEligible
-                      ? 'Select an eligible driver before confirming assignment.'
-                      : 'Choose a secondary request or turn off pooling before confirming.'}
+                <div className="block space-y-2 text-sm">
+                  <span>{vt('m1666c8bb700b')}</span>
+                  <p>
+                    {vt('m3613d5244b8e')} {BRAND_CONFIG.name}
+                    {vt('m3810977f9992')}
                   </p>
-                )}
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      {...register('operatorReviewConfirmed')}
+                      aria-invalid={Boolean(errors.operatorReviewConfirmed)}
+                    />
+                    {vt('m75b230920c72')}
+                  </label>
+                  {errors.operatorReviewConfirmed && (
+                    <FieldError>
+                      {workflowError(errors.operatorReviewConfirmed.message)}
+                    </FieldError>
+                  )}
+                  <label className="block" htmlFor="dispatch-review-note">
+                    {vt('m7f4e10f7860c')}
+                  </label>
+                  <textarea
+                    id="dispatch-review-note"
+                    maxLength={1000}
+                    {...register('operatorReviewNote')}
+                    aria-label={vt('m7f4e10f7860c')}
+                    className="w-full rounded border p-3"
+                    placeholder={vt('m9a4f3777ea4d')}
+                  />
+                  {errors.operatorReviewNote && (
+                    <FieldError>
+                      {workflowError(errors.operatorReviewNote.message)}
+                    </FieldError>
+                  )}
+                </div>
 
-                <Button
-                  variant="secondary"
-                  type="button"
-                  data-testid="cancel-assignment-btn"
-                  onClick={() => navigate(`/transport-requests/${id}`)}
-                  className="h-10 w-full text-[11.5px] uppercase"
+                {recovery?.mode === 'NEW' && request && vehicle && (
+                  <CapacityHoldPanel
+                    key={`${request.id}:${apiOwnerRepository.getActiveBusinessId()}:${sessionIdentity}`}
+                    requestId={request.id}
+                    businessId={apiOwnerRepository.getActiveBusinessId() || ''}
+                    userId={sessionIdentity}
+                    vehicleId={vehicle.id}
+                    start={dispatchTimeIso(
+                      plannedStart,
+                      restoredHoldWindow?.start,
+                    )}
+                    end={dispatchTimeIso(plannedEnd, restoredHoldWindow?.end)}
+                    stops={stopPlan?.stops}
+                    legs={stopPlan?.legs}
+                    reviewed={!!operatorReviewed}
+                    note={operatorNote}
+                    pooling={isPoolingEnabled}
+                    disabled={loading || isSubmitting}
+                    onRestoreWindow={(v) => {
+                      setRestoredHoldWindow(v);
+                      setValue(
+                        'plannedStartAt',
+                        localDateTime(new Date(v.start)),
+                      );
+                      setValue('plannedEndAt', localDateTime(new Date(v.end)));
+                      setValue('operatorReviewConfirmed', false);
+                    }}
+                    onChange={onHoldChange}
+                  />
+                )}
+              </section>
+              <section
+                id="dispatch-confirm"
+                aria-labelledby="dispatch-confirm-heading"
+                className="scroll-mt-6 space-y-4 border-t border-line pt-4"
+              >
+                <h2
+                  id="dispatch-confirm-heading"
+                  className="font-archivo text-lg font-bold text-ink"
                 >
-                  CANCEL
-                </Button>
-              </div>
+                  {vt('dispatchGuideConfirm')}
+                </h2>
+                <p className="font-archivo text-sm leading-relaxed text-ink-muted">
+                  {vt('dispatchGuideFinalHelp')}
+                </p>
+                <p className="rounded-lg bg-sand-canvas p-3 font-archivo text-sm text-ink">
+                  {plannedStart?.replace('T', ' ')} →{' '}
+                  {plannedEnd?.replace('T', ' ')}
+                </p>
+                {/* Recorded acknowledgement deadline */}
+                <div className="rounded-[3px] border border-ink/30 bg-[#FAF4EE] p-3 font-archivo text-xs leading-relaxed text-ink-muted">
+                  <strong className="mb-0.5 block font-bold text-ink">
+                    {vt('m72787300bf5f')}
+                  </strong>
+                  {vt('mb6012cfd8f7f')}
+                </div>
+
+                <div className="space-y-2 pt-2">
+                  <Button
+                    variant="primary"
+                    type="submit"
+                    data-testid="confirm-assignment-btn"
+                    disabled={
+                      (recovery?.mode === 'NEW' && holdState.blocked) ||
+                      !stopPlan ||
+                      !selectedDriverEligible ||
+                      (isPoolingEnabled && !secondaryRequestId) ||
+                      loading ||
+                      savingSchedule ||
+                      isSubmitting ||
+                      !request
+                    }
+                    aria-describedby={
+                      !selectedDriverEligible ||
+                      (isPoolingEnabled && !secondaryRequestId)
+                        ? 'assignment-prerequisite-help'
+                        : undefined
+                    }
+                    isLoading={loading || isSubmitting}
+                    className="min-h-12 w-full text-sm"
+                  >
+                    {vt('m129ad79ce971')}
+                  </Button>
+                  {(!selectedDriverEligible ||
+                    (isPoolingEnabled && !secondaryRequestId)) && (
+                    <p
+                      id="assignment-prerequisite-help"
+                      role="status"
+                      className="font-archivo text-xs text-ink-muted"
+                    >
+                      {!selectedDriverEligible
+                        ? vt('m70fffb791fca')
+                        : vt('m419f10cb9e4c')}
+                    </p>
+                  )}
+
+                  <Button
+                    variant="secondary"
+                    type="button"
+                    data-testid="cancel-assignment-btn"
+                    onClick={() => navigate(`/transport-requests/${id}`)}
+                    className="min-h-11 w-full text-sm"
+                  >
+                    {vt('mad8d698573fc')}
+                  </Button>
+                </div>
+              </section>
             </div>
           </div>
         </form>

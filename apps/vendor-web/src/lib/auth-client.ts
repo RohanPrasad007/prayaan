@@ -1,3 +1,4 @@
+import { readWebPresentationLanguage } from '@vt/i18n';
 import { createAuthClient } from 'better-auth/react';
 import { emailOTPClient } from 'better-auth/client/plugins';
 import { getApiBaseUrl } from './api-client';
@@ -20,6 +21,7 @@ export const authClient = createAuthClient({
       const generation = vendorSessionGeneration();
       const headers = new Headers(init?.headers);
       headers.set('X-VT-App', 'vendor');
+      headers.set('X-VT-Language', readWebPresentationLanguage());
       const response = await fetch(input, {
         ...init,
         headers,

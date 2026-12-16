@@ -1,3 +1,4 @@
+'use client';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import type { FleetDriverDetail, FleetVehicleDetail } from '@vt/api-contract';
@@ -10,6 +11,11 @@ import {
   reviewState,
   type ReviewDetail,
 } from './documentReadiness';
+import {
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
+
 interface Bill {
   id: string;
   decision_version: number;
@@ -51,6 +57,10 @@ function ReviewStatus({
   party: 'Driver' | 'Vehicle';
   now: number;
 }) {
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const state = reviewState(detail, now);
   const message =
     state === 'reviewed'
@@ -65,13 +75,15 @@ function ReviewStatus({
   return (
     <article
       className="rounded border border-line p-3"
-      aria-label={`${party} independent review`}
+      aria-label={vt('mc7894aa768ec', { v0: party })}
     >
-      <h3 className="font-bold">{party} document review</h3>
-      <p>{message}</p>
+      <h3 className="font-bold">
+        {party} {vt('m4a7333bb9aba')}
+      </h3>
+      <p>{workflowText(message)}</p>
       {detail && ['reviewed', 'required', 'stale'].includes(state) && (
         <p>
-          Server checked:{' '}
+          {vt('m716dfaa86f19')}{' '}
           <time dateTime={detail.manualReviewCheckedAt}>
             {detail.manualReviewCheckedAt}
           </time>
@@ -79,16 +91,12 @@ function ReviewStatus({
       )}
       {detail && state === 'required' && (
         <>
-          <p>
-            Submit current required documents and request an independent
-            platform review. Replacement, rejection or expiry can revoke a
-            previous approval.
-          </p>
+          <p>{vt('m70b99915a70f')}</p>
           <a
             className="inline-flex min-h-11 items-center underline"
             href={`/${party === 'Driver' ? 'drivers' : 'vehicles'}/${encodeURIComponent(detail.id)}`}
           >
-            View {party.toLowerCase()} documents
+            {vt('mdcc839a4015c')} {party.toLowerCase()} {vt('m9b16b44d0e0a')}
           </a>
         </>
       )}
@@ -153,6 +161,10 @@ function ScopedStatus({
   businessId: string;
   tripId: string;
 }) {
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -221,58 +233,48 @@ function ScopedStatus({
   });
   return (
     <section
-      aria-label="E-way dispatch readiness"
+      aria-label={vt('m66159892482d')}
       className="space-y-3 rounded-card border border-line bg-white p-5"
     >
-      <h2 className="text-lg font-bold">
-        E-way evidence and document readiness
-      </h2>
-      <p>
-        Party-supplied evidence and manual review are not government
-        verification. Changing a vehicle requires the issuing party to update
-        its bill in the official portal and submit replacement evidence.
-      </p>
-      <p>
-        Legacy VERIFIED / APPROVED and simulated DEMO statuses do not establish
-        independent review. These checks are a snapshot; the server rechecks
-        before departure.
-      </p>
+      <h2 className="text-lg font-bold">{vt('m62034884b802')}</h2>
+      <p>{vt('m0be6d7a7e8e4')}</p>
+      <p>{vt('m9646227e02c8')}</p>
       {query.isFetching ? (
-        <p role="status">Refreshing current evidence…</p>
+        <p role="status">{vt('me9763102bf82')}</p>
       ) : query.isError ? (
-        <p role="alert">
-          Could not refresh e-way evidence and document readiness. Reconnect and
-          retry; previous evidence is not confirmed current.
-        </p>
+        <p role="alert">{vt('m7abc93b53313')}</p>
       ) : query.data ? (
         <>
           <ReviewStatus detail={query.data.driver} party="Driver" now={now} />
           <ReviewStatus detail={query.data.vehicle} party="Vehicle" now={now} />
           <p>
-            Selected vehicle:{' '}
-            {query.data.vehicle?.registration_number || 'Unavailable'}
+            {vt('m704cb5294e1c')}{' '}
+            {query.data.vehicle?.registration_number || vt('mca1844969742')}
           </p>
-          {!query.data.consignments.length && (
-            <p>No consignments on this trip.</p>
-          )}
+          {!query.data.consignments.length && <p>{vt('m6ea5c2e26449')}</p>}
           {query.data.consignments.map((c) => {
             const bill = c.evidence.bills.find(
               (b) => b.decision_version === c.evidence.decision.version,
             );
             return (
               <article key={c.id} className="rounded border border-line p-3">
-                <h3>Consignment {c.public_ref || c.id}</h3>
+                <h3>
+                  {vt('mb7b3ed2060cd')} {c.public_ref || c.id}
+                </h3>
                 <p>
-                  {evidenceStatus(
-                    c.evidence,
-                    query.data.vehicle?.registration_number,
-                    query.data.checkedAt,
+                  {workflowText(
+                    evidenceStatus(
+                      c.evidence,
+                      query.data.vehicle?.registration_number,
+                      query.data.checkedAt,
+                    ),
                   )}
                 </p>
                 {bill && (
                   <p>
-                    Bill {bill.bill_number} · {bill.vehicle_number} · Valid
-                    until {bill.valid_until}
+                    {vt('me51783b4d768')} {bill.bill_number} ·{' '}
+                    {bill.vehicle_number} {vt('mfaec34af1234')}{' '}
+                    {bill.valid_until}
                   </p>
                 )}
               </article>
@@ -285,7 +287,7 @@ function ScopedStatus({
         disabled={query.isFetching}
         onClick={() => void query.refetch()}
       >
-        Refresh e-way readiness
+        {vt('md78481330c3b')}
       </Button>
     </section>
   );

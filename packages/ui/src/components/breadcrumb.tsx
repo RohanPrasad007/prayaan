@@ -1,10 +1,16 @@
+'use client';
 import * as React from 'react';
 import { cn } from '@vt/ui/lib/utils';
 import { ChevronRight, MoreHorizontal } from 'lucide-react';
 import { Slot } from 'radix-ui';
+import { useWorkflowMessages } from '@vt/ui/lib/workflow-messages';
 
 function Breadcrumb({ ...props }: React.ComponentProps<'nav'>) {
-  return <nav aria-label="breadcrumb" data-slot="breadcrumb" {...props} />;
+  const vt = useWorkflowMessages();
+
+  return (
+    <nav aria-label={vt('md6dc6b5ebe19')} data-slot="breadcrumb" {...props} />
+  );
 }
 
 function BreadcrumbList({ className, ...props }: React.ComponentProps<'ol'>) {
@@ -83,6 +89,8 @@ function BreadcrumbEllipsis({
   className,
   ...props
 }: React.ComponentProps<'span'>) {
+  const vt = useWorkflowMessages();
+
   return (
     <span
       data-slot="breadcrumb-ellipsis"
@@ -92,7 +100,7 @@ function BreadcrumbEllipsis({
       {...props}
     >
       <MoreHorizontal className="size-4" />
-      <span className="sr-only">More</span>
+      <span className="sr-only">{vt('md47d7cb0e4f8')}</span>
     </span>
   );
 }

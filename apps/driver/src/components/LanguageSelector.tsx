@@ -3,6 +3,7 @@ import React from 'react';
 import { View, TouchableOpacity } from 'react-native';
 import { useDriverLanguage } from '@/src/i18n/driverLanguage';
 import { useDriverMessages } from '@/src/i18n/useDriverMessages';
+const languageNames = { en: 'English', hi: 'हिन्दी', kn: 'ಕನ್ನಡ' } as const;
 export function LanguageSelector() {
   const { language, messages: m } = useDriverMessages();
   const setLanguage = useDriverLanguage((s) => s.setLanguage);
@@ -16,13 +17,13 @@ export function LanguageSelector() {
         {m.language}
       </Text>
       <Text className="text-sm text-on-surface-variant">{m.languageHelp}</Text>
-      <View className="flex-row gap-2">
-        {(['en', 'hi'] as const).map((value) => (
+      <View className="flex-row flex-wrap gap-2">
+        {(['en', 'hi', 'kn'] as const).map((value) => (
           <TouchableOpacity
             key={value}
             accessibilityRole="radio"
             accessibilityState={{ checked: language === value }}
-            accessibilityLabel={value === 'en' ? 'English' : 'हिन्दी'}
+            accessibilityLabel={languageNames[value]}
             onPress={() => {
               void setLanguage(value);
             }}
@@ -33,7 +34,7 @@ export function LanguageSelector() {
                 language === value ? 'text-on-primary' : 'text-on-surface'
               }
             >
-              {value === 'en' ? 'English' : 'हिन्दी'}
+              {languageNames[value]}
             </Text>
           </TouchableOpacity>
         ))}

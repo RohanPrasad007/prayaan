@@ -1,3 +1,7 @@
+'use client';
+export { FleetReliability } from './FleetReliability';
+import { useRatingScope } from './use-rating-scope';
+import { apiOwnerRepository } from '@/api/repositories/apiOwner.repository';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
@@ -5,96 +9,13 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Button } from '@vt/ui/components/button';
 import { Textarea } from '@vt/ui/components/textarea';
-import { Field, FieldError, FieldLabel } from '@vt/ui/components/field';
-import { useAuth } from '@/context/AuthContext';
-import { apiOwnerRepository } from '@/api/repositories/apiOwner.repository';
+import { Field, FieldError, FieldLabel } from '@/i18n/field';
 import { httpClient } from '@/api/client/httpClient';
-interface Metrics {
-  sampleCount: number;
-  overallMean: string | null;
-  communicationMean: string | null;
-  timelinessMean: string | null;
-  status: string;
-  notice: string;
-}
-interface Review {
-  id: string;
-  reviewerBusinessId: string;
-  consignmentId: string;
-  overall: number;
-  comment: string | null;
-}
-function useScope() {
-  const { session } = useAuth();
-  return {
-    userId: session?.user?.userId ?? session?.userId ?? '',
-    businessId: apiOwnerRepository.getActiveBusinessId() || '',
-  };
-}
-export function FleetReliability() {
-  const scope = useScope();
-  return scope.userId && scope.businessId ? (
-    <Reliability key={`${scope.userId}:${scope.businessId}`} {...scope} />
-  ) : null;
-}
-function Reliability({
-  userId,
-  businessId,
-}: {
-  userId: string;
-  businessId: string;
-}) {
-  const query = useQuery({
-    queryKey: ['fleet', 'ratings', userId, businessId],
-    queryFn: () =>
-      httpClient.get<{ data: Review[]; metrics: Metrics }>(
-        `/api/v1/businesses/${encodeURIComponent(businessId)}/reviews`,
-        { preserveEnvelope: true },
-      ),
-    retry: false,
-  });
-  return (
-    <section
-      aria-label="Fleet ratings"
-      className="rounded-card border border-line bg-white p-5"
-    >
-      <h2 className="text-lg font-bold">Ratings from completed consignments</h2>
-      {query.isPending && <p role="status">Loading ratings…</p>}
-      {query.isError ? (
-        <div role="alert">
-          Could not load ratings.{' '}
-          <Button variant="outline" onClick={() => void query.refetch()}>
-            Retry ratings
-          </Button>
-        </div>
-      ) : (
-        query.data?.metrics && (
-          <>
-            <p>
-              {query.data.metrics.sampleCount === 0
-                ? 'No ratings yet. No score is assumed.'
-                : `${query.data.metrics.overallMean ?? 'Unavailable'} / 5 · ${query.data.metrics.sampleCount} published reviews`}
-            </p>
-            {query.data.metrics.sampleCount > 0 && (
-              <p>
-                Communication:{' '}
-                {query.data.metrics.communicationMean ?? 'Unavailable'} / 5 ·
-                Timeliness: {query.data.metrics.timelinessMean ?? 'Unavailable'}{' '}
-                / 5
-              </p>
-            )}
-            {query.data.metrics.status === 'LIMITED_SAMPLE' && (
-              <p>Limited sample: fewer than five published reviews.</p>
-            )}
-            <p className="text-sm text-ink-muted">
-              {query.data.metrics.notice}
-            </p>
-          </>
-        )
-      )}
-    </section>
-  );
-}
+import {
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
+
 interface TripReviewContext {
   id: string;
   status: string;
@@ -123,7 +44,7 @@ const schema = z.object({
 });
 type Values = z.infer<typeof schema>;
 export function FleetTripReviews({ tripId }: { tripId: string }) {
-  const scope = useScope();
+  const scope = useRatingScope();
   if (!scope.userId || !scope.businessId || !/^[0-9a-f-]{36}$/i.test(tripId))
     return null;
   return (
@@ -143,6 +64,8 @@ function TripReviews({
   businessId: string;
   tripId: string;
 }) {
+  const vt = useWorkflowMessages();
+
   const query = useQuery({
     queryKey: ['fleet', 'review-trip', userId, businessId, tripId],
     queryFn: async () => {
@@ -194,21 +117,21 @@ function TripReviews({
       : [];
   return (
     <section
-      aria-label="Completed transport reviews"
+      aria-label={vt('mabbaea0298ba')}
       className="rounded-card border border-line bg-white p-5"
     >
-      <h2 className="text-lg font-bold">Review completed transport</h2>
+      <h2 className="text-lg font-bold">{vt('m0881f9826fe6')}</h2>
       {query.isPending ? (
-        <p role="status">Checking completed consignments…</p>
+        <p role="status">{vt('mf14ede374094')}</p>
       ) : query.isError ? (
         <div role="alert">
-          Could not check review eligibility.{' '}
+          {vt('m496e247c777c')}{' '}
           <Button onClick={() => void query.refetch()}>
-            Retry eligibility
+            {vt('ma0419221eecc')}
           </Button>
         </div>
       ) : eligible.flatMap((c) => c.targets || []).length === 0 ? (
-        <p>No eligible completed transaction in this workspace.</p>
+        <p>{vt('mcb2bd4f84a15')}</p>
       ) : (
         eligible.flatMap((c) =>
           (c.targets || []).map((target) => (
@@ -224,11 +147,7 @@ function TripReviews({
           )),
         )
       )}
-      <p className="text-sm text-ink-muted">
-        Only owners of participating businesses may review a completed
-        consignment. The server rechecks eligibility and prevents duplicate or
-        self reviews.
-      </p>
+      <p className="text-sm text-ink-muted">{vt('m2c0be8b8434e')}</p>
     </section>
   );
 }
@@ -247,6 +166,10 @@ function SellerReview({
   subjectBusinessName: string;
   alreadyReviewed: boolean;
 }) {
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const queryClient = useQueryClient();
   const form = useForm<Values>({
     resolver: zodResolver(schema),
@@ -313,7 +236,10 @@ function SellerReview({
   const errors = form.formState.errors;
   return (
     <form
-      aria-label={`Review ${subjectBusinessName} for ${consignment.public_ref || consignment.id}`}
+      aria-label={vt('m1b07a21ebb34', {
+        v0: subjectBusinessName,
+        v1: consignment.public_ref || consignment.id,
+      })}
       className="mt-4 grid gap-3"
       noValidate
       onSubmit={(event) => {
@@ -328,17 +254,13 @@ function SellerReview({
       }}
     >
       <h3 className="font-bold">
-        Review {subjectBusinessName} ·{' '}
+        {vt('maff0766a5290')} {subjectBusinessName} ·{' '}
         {consignment.public_ref || consignment.id}
       </h3>
       <p className="text-sm break-all">
-        Completed consignment review for {subjectBusinessName}
+        {vt('m20988107458e')} {subjectBusinessName}
       </p>
-      {alreadyReviewed && (
-        <p role="status">
-          A review already exists for this business and consignment.
-        </p>
-      )}
+      {alreadyReviewed && <p role="status">{vt('ma67dedbe6c53')}</p>}
       <fieldset
         disabled={mutation.isPending || confirmed || alreadyReviewed}
         className="grid gap-3 sm:grid-cols-3"
@@ -348,7 +270,7 @@ function SellerReview({
             <FieldLabel
               htmlFor={`${consignment.id}-${subjectBusinessId}-${field}`}
             >
-              {field[0]!.toUpperCase() + field.slice(1)} score
+              {field[0]!.toUpperCase() + field.slice(1)} {vt('ma575b79868a2')}
             </FieldLabel>
             <select
               id={`${consignment.id}-${subjectBusinessId}-${field}`}
@@ -361,7 +283,7 @@ function SellerReview({
               }
               {...form.register(field)}
             >
-              <option value="">Choose score</option>
+              <option value="">{vt('m823289dc68fa')}</option>
               {[1, 2, 3, 4, 5].map((n) => (
                 <option key={n} value={n}>
                   {n} / 5
@@ -380,7 +302,7 @@ function SellerReview({
           <FieldLabel
             htmlFor={`${consignment.id}-${subjectBusinessId}-comment`}
           >
-            Review comment (optional)
+            {vt('m61caa7035e77')}
           </FieldLabel>
           <Textarea
             id={`${consignment.id}-${subjectBusinessId}-comment`}
@@ -391,13 +313,15 @@ function SellerReview({
         </Field>
         <Button type="submit" className="min-h-11 bg-rust text-white">
           {mutation.isPending
-            ? 'Submitting review…'
+            ? vt('m2e041a9b2297')
             : confirmed
-              ? 'Review submitted'
-              : 'Submit review'}
+              ? vt('m5080adad3378')
+              : vt('mcb81e6b1cd1a')}
         </Button>
       </fieldset>
-      {!!message && <p role={confirmed ? 'status' : 'alert'}>{message}</p>}
+      {!!message && (
+        <p role={confirmed ? 'status' : 'alert'}>{workflowText(message)}</p>
+      )}
     </form>
   );
 }

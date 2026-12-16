@@ -1,13 +1,16 @@
+'use client';
 import React from 'react';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
 import { Loader2 } from 'lucide-react';
+import { useWorkflowPresentation } from '@/i18n/workflow-messages';
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'destructive';
   size?: 'sm' | 'md';
   isLoading?: boolean;
+  loadingLabel?: string;
 }
 
 export const Button: React.FC<ButtonProps> = ({
@@ -16,9 +19,12 @@ export const Button: React.FC<ButtonProps> = ({
   variant = 'primary',
   size = 'md',
   isLoading = false,
+  loadingLabel = 'Loading...',
   disabled,
   ...props
 }) => {
+  const workflowText = useWorkflowPresentation();
+
   const baseStyles =
     'inline-flex items-center justify-center font-archivo font-bold tracking-[0.01em] border rounded-btn transition-colors focus-visible:outline-none disabled:bg-disabled disabled:text-ink-muted disabled:border-line disabled:cursor-not-allowed select-none cursor-pointer';
 
@@ -50,7 +56,7 @@ export const Button: React.FC<ButtonProps> = ({
             className="h-4 w-4 animate-spin text-current"
             aria-hidden="true"
           />
-          <span>Loading...</span>
+          <span>{workflowText(loadingLabel)}</span>
         </span>
       ) : (
         children

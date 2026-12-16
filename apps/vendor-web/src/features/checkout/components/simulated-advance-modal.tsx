@@ -22,6 +22,11 @@ import { orderService, paymentService } from '@/services';
 import { orderApiService } from '@/services/api/order-api.service';
 import { currentCheckoutConsent } from '../payment-consent';
 import { Button } from '@/components/ui/button';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
+
 export function SimulatedAdvanceModal(
   props: React.ComponentProps<typeof ScopedCheckoutAdvance>,
 ) {
@@ -39,6 +44,7 @@ function ScopedCheckoutAdvance({
   businessId,
   destination,
   preview,
+  compactHelp = false,
   disabled = false,
   disabledReasons = [],
 }: {
@@ -48,7 +54,11 @@ function ScopedCheckoutAdvance({
   preview: VendorCheckoutFreightPreview | null;
   disabled?: boolean;
   disabledReasons?: readonly string[];
+  compactHelp?: boolean;
 }) {
+  const vt = useWorkflowMessages();
+  const workflowError = useWorkflowError();
+  const { user } = useAuth();
   const router = useRouter(),
     lock = useRef(false);
   const helpId = useId();
@@ -300,6 +310,7 @@ function ScopedCheckoutAdvance({
   return (
     <>
       <Button
+        className="min-h-11 w-full whitespace-normal"
         disabled={busy || (!canStart && !attempt && !receipt)}
         aria-describedby={helpId}
         onClick={() => {
@@ -308,10 +319,11 @@ function ScopedCheckoutAdvance({
           setOpen(true);
         }}
       >
-        Pay 20% Advance (Demo)
+        {vt('m2f04b52b59af')}
       </Button>
       <Button
         variant="outline"
+        className="min-h-11 w-full whitespace-normal"
         disabled={!canStart || busy || !!attempt || !!receipt}
         aria-describedby={helpId}
         onClick={() => {
@@ -320,13 +332,36 @@ function ScopedCheckoutAdvance({
           setOpen(true);
         }}
       >
-        Open direct bank checkout
+        {vt('m347ea0bb3ed4')}
       </Button>
-      <ActionHelp
-        id={helpId}
-        reasons={blockers}
-        ready="Open the appropriate checkout, review its current total and give explicit consent before continuing."
-      />
+      {compactHelp ? (
+        <div
+          id={helpId}
+          role="status"
+          className="space-y-2 text-xs text-[#526A5B]"
+        >
+          <p>{blockers[0] ?? vt('mb7754e3d1f7a')}</p>
+          {blockers.length > 1 && (
+            <details>
+              <summary className="cursor-pointer py-1">
+                {vt('m0f93e50070d7')}
+                {blockers.length})
+              </summary>
+              <ul className="mt-2 list-inside list-disc space-y-1">
+                {blockers.slice(1).map((reason) => (
+                  <li key={reason}>{reason}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      ) : (
+        <ActionHelp
+          id={helpId}
+          reasons={blockers}
+          ready={vt('m0ad6ffab11e7')}
+        />
+      )}
       <AdvanceReviewDialog
         open={open}
         onOpenChange={setOpen}
@@ -334,7 +369,7 @@ function ScopedCheckoutAdvance({
         contextLabel={
           pending
             ? `Saved order ${pending.orderId}`
-            : `Checkout for buyer ${businessId}`
+            : `Checkout · ${user?.businesses?.find((b) => b.id === businessId)?.name || (user?.business?.id === businessId ? user.business.name : '') || 'Selected Buyer business'}`
         }
         summary={summary}
         bankMode={bankMode}
@@ -343,27 +378,20 @@ function ScopedCheckoutAdvance({
           (!canStart && !attempt && !receipt) ||
           (pending !== null && pending.scope !== scope)
         }
-        error={error}
+        error={workflowError(error)}
         lockedMethod={attempt?.params.method}
         confirmed={receipt}
         onConfirm={pay}
       >
-        <p>
-          Confirmed receiver:{' '}
-          {destination.deliveryContact?.contactName ?? 'Not confirmed'} ·{' '}
-          {destination.deliveryContact?.contactPhone ??
-            'No callable phone declared'}
-          . This is an operational declaration, not verified contact identity.
+        <p className="rounded-lg border border-[#D7E4DC] p-3 text-sm text-[#526A5B]">
+          {vt('m23aa6b51ec22')}{' '}
+          {destination.deliveryContact?.contactName ?? vt('mbc1c29a467ae')} ·{' '}
+          {destination.deliveryContact?.contactPhone ?? vt('m4c764a2e572b')}
+          {vt('m914c356f29c2')}{' '}
         </p>
-        {bankMode && (
-          <p>
-            Review the actual saved price and beneficiary before any bank
-            transfer. Demo tariff labels do not independently approve a
-            commercial bank amount.
-          </p>
-        )}
+        {bankMode && <p>{vt('m9a8eee9e75fc')}</p>}
         {pending && pending.scope === scope && (
-          <a href={`/orders/${pending.orderId}`}>Open saved order</a>
+          <a href={`/orders/${pending.orderId}`}>{vt('m1b20c56743dc')}</a>
         )}
       </AdvanceReviewDialog>
     </>

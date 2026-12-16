@@ -8,6 +8,12 @@ import { Button } from '@vt/ui/components/button';
 import { vtFetch, generateIdempotencyKey } from '@/lib/api-client';
 import type { AggregateOrder, SupplierConsignment } from '@/types/order';
 import { receiptTrip } from '../receipt-trip';
+import {
+  useWorkflowError,
+  useWorkflowLocale,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
+
 const qty = z.string().regex(/^\d{1,14}(?:\.\d{1,4})?$/);
 const schema = z.object({
   approved: z.boolean().refine((v) => v, 'Explicit approval is required'),
@@ -87,9 +93,11 @@ export function SplitDeliveryPanel({
   businessId: string;
   onSaved: () => Promise<void>;
 }) {
+  const vt = useWorkflowMessages();
+
   if (!userId || order.buyerId !== businessId) return null;
   return (
-    <section aria-label="Split delivery plans" className="space-y-4">
+    <section aria-label={vt('m6c33f4f226c1')} className="space-y-4">
       {order.consignments
         .filter((c) => !c.sellerDispatch)
         .map((c) => (
@@ -118,6 +126,8 @@ function CargoPlan({
   businessId: string;
   onSaved: () => Promise<void>;
 }) {
+  const vt = useWorkflowMessages();
+
   const query = useQuery({
     queryKey: ['vendor', 'split-plan', userId, businessId, cargo.consignmentId],
     queryFn: async () =>
@@ -129,35 +139,26 @@ function CargoPlan({
     refetchOnWindowFocus: false,
   });
   const trip = receiptTrip(order, cargo);
-  if (query.isError)
-    return (
-      <p role="alert">
-        Split plan unavailable. Refresh before changing delivery allocations.
-      </p>
-    );
+  if (query.isError) return <p role="alert">{vt('m031282f45d69')}</p>;
   if (!query.data) return null;
   const data = query.data;
   if (!data.editable && !data.plan) return null;
   return (
     <article className="space-y-3 rounded-lg border bg-card p-5">
       <h3 className="font-semibold">
-        Split delivery · {cargo.supplierName || cargo.consignmentId}
+        {vt('maea155da9935')} {cargo.supplierName || cargo.consignmentId}
       </h3>
-      <p className="text-sm">
-        One Buyer, two to four confirmed gates. Approve the entire allocation
-        before paying the advance. Each gate adds road distance and service
-        time; recalculate and accept full freight after saving. Paid or booked
-        orders keep their delivery plan.
-      </p>
+      <p className="text-sm">{vt('m72fcb02e2eed')}</p>
       <p>
-        Total: {data.weightKg} kg · {data.volumeM3} m³ · {data.packageCount}{' '}
-        packages.
+        {vt('m18e872be2359')} {data.weightKg} {vt('m3fb505e73c76')}{' '}
+        {data.volumeM3} m³ · {data.packageCount} {vt('m4b2249b3ad8a')}
       </p>
       {data.plan?.drops.map((d) => (
         <p key={d.id}>
-          Drop {d.sequence + 1}:{' '}
-          {String(d.address.address ?? d.address.city ?? 'Approved gate')} ·{' '}
-          {d.plannedWeightKg} kg · {d.plannedPackageCount} packages ·{' '}
+          {vt('mc8af9ae37a48')} {d.sequence + 1}:{' '}
+          {String(d.address.address ?? d.address.city ?? vt('m8854aa1f1f22'))} ·{' '}
+          {d.plannedWeightKg} {vt('m3fb505e73c76')} {d.plannedPackageCount}{' '}
+          {vt('m704d628f4466')}{' '}
           {d.items
             .map(
               (i) =>
@@ -178,10 +179,7 @@ function CargoPlan({
           }}
         />
       ) : (
-        <p className="text-sm">
-          Allocations are locked after the advance, bank instructions or trip
-          booking.
-        </p>
+        <p className="text-sm">{vt('m463daf2875c8')}</p>
       )}
       {data.plan && data.editable && (
         <RetirePlan
@@ -216,6 +214,10 @@ function PlanForm({
   businessId: string;
   onSaved: () => Promise<void>;
 }) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const [open, setOpen] = useState(false),
     cache = useQueryClient(),
     attempt = useRef<{ body: string; key: string } | null>(null);
@@ -316,9 +318,7 @@ function PlanForm({
   if (!open)
     return (
       <Button variant="outline" onClick={() => setOpen(true)}>
-        {data.plan
-          ? 'Edit approved split plan'
-          : 'Plan multiple delivery gates'}
+        {data.plan ? vt('m3c64686bcb7f') : vt('m09d67aea4b50')}
       </Button>
     );
   return (
@@ -326,24 +326,24 @@ function PlanForm({
       onSubmit={form.handleSubmit((v) => save.mutate(v))}
       className="space-y-3"
     >
-      {gates.isError ? (
-        <p role="alert">Saved gates unavailable. Retry before approval.</p>
-      ) : null}
+      {gates.isError ? <p role="alert">{vt('m357b55034a35')}</p> : null}
       <fieldset
         disabled={save.isPending || gates.isFetching}
         className="space-y-4"
       >
         {fields.fields.map((field, index) => (
           <fieldset key={field.id} className="space-y-2 rounded border p-3">
-            <legend>Drop {index + 1}</legend>
+            <legend>
+              {vt('mc8af9ae37a48')} {index + 1}
+            </legend>
             <label className="block">
-              Confirmed Buyer gate
+              {vt('m48c1c62bc8c1')}
               <select
-                aria-label={`Drop ${index + 1} gate`}
+                aria-label={vt('m1aaca4d803dc', { v0: index + 1 })}
                 {...form.register(`drops.${index}.gate`)}
                 className="ml-2 border p-2"
               >
-                <option value="">Choose gate</option>
+                <option value="">{vt('m6ce0cad8e6db')}</option>
                 {gates.data?.map((g) => (
                   <option key={g.id} value={g.id}>
                     {g.label} · {g.address_line}
@@ -352,27 +352,27 @@ function PlanForm({
               </select>
             </label>
             <label className="block">
-              Weight (kg)
+              {vt('mb48ca1a31a0f')}
               <input
-                aria-label={`Drop ${index + 1} weight`}
+                aria-label={vt('m71a1f0bc7800', { v0: index + 1 })}
                 inputMode="decimal"
                 {...form.register(`drops.${index}.weight`)}
                 className="ml-2 border p-2"
               />
             </label>
             <label className="block">
-              Volume (m³)
+              {vt('m6a6f1797e792')}
               <input
-                aria-label={`Drop ${index + 1} volume`}
+                aria-label={vt('mffdadebb59f5', { v0: index + 1 })}
                 inputMode="decimal"
                 {...form.register(`drops.${index}.volume`)}
                 className="ml-2 border p-2"
               />
             </label>
             <label className="block">
-              Packages
+              {vt('m40a2085371b8')}
               <input
-                aria-label={`Drop ${index + 1} packages`}
+                aria-label={vt('m2d2e8b71704e', { v0: index + 1 })}
                 inputMode="numeric"
                 {...form.register(`drops.${index}.packages`)}
                 className="ml-2 border p-2"
@@ -382,7 +382,7 @@ function PlanForm({
               <label className="block" key={item.orderItemId}>
                 {item.title ?? item.orderItemId} ({item.unitCode})
                 <input
-                  aria-label={`Drop ${index + 1} item ${j + 1}`}
+                  aria-label={vt('mb43ae3c389d5', { v0: index + 1, v1: j + 1 })}
                   inputMode="decimal"
                   {...form.register(`drops.${index}.items.${j}.quantity`)}
                   className="ml-2 border p-2"
@@ -395,7 +395,7 @@ function PlanForm({
                 variant="outline"
                 onClick={() => fields.remove(index)}
               >
-                Remove drop {index + 1}
+                {vt('m21a1d3dbce44')} {index + 1}
               </Button>
             )}
           </fieldset>
@@ -406,28 +406,20 @@ function PlanForm({
             variant="outline"
             onClick={() => fields.append(blank())}
           >
-            Add delivery gate
+            {vt('mb30daf0c470f')}
           </Button>
         )}
         <label className="block">
-          <input type="checkbox" {...form.register('approved')} /> I approve
-          this complete gate order and allocation before the advance and will
-          review recalculated full freight.
+          <input type="checkbox" {...form.register('approved')} />{' '}
+          {vt('m15fe5c8b9f49')}
         </label>
-        <p className="text-sm">
-          Every parent item, kilogram, cubic metre and package must be allocated
-          exactly. Enter zero explicitly where a loaded item is not intended for
-          a gate.
-        </p>
-        <Button type="submit">Approve complete split plan</Button>
+        <p className="text-sm">{vt('m6975cacc9a97')}</p>
+        <Button type="submit">{vt('m0e46b55d61cf')}</Button>
       </fieldset>
       {Object.keys(form.formState.errors).length > 0 && (
-        <p role="alert">
-          Check every gate and numeric allocation, and explicitly approve the
-          complete plan.
-        </p>
+        <p role="alert">{vt('mc6cb7b01ab39')}</p>
       )}
-      {save.isError && <p role="alert">{save.error.message}</p>}
+      {save.isError && <p role="alert">{workflowError(save.error)}</p>}
     </form>
   );
 }
@@ -442,6 +434,12 @@ function SplitReceipts({
   userId: string;
   businessId: string;
 }) {
+  const workflowError = useWorkflowError();
+
+  const workflowLocale = useWorkflowLocale();
+
+  const vt = useWorkflowMessages();
+
   const [code, setCode] = useState<{ dropId: string; value: string } | null>(
     null,
   );
@@ -472,26 +470,26 @@ function SplitReceipts({
       ).data,
     onSuccess: (data, dropId) => setCode({ dropId, value: data.code }),
   });
-  if (query.isError)
-    return (
-      <p role="alert">
-        Drop receipts unavailable. Refresh before sharing a code.
-      </p>
-    );
+  if (query.isError) return <p role="alert">{vt('mc3490b990b9a')}</p>;
   if (!query.data) return null;
   return (
     <div className="space-y-3">
-      <h4 className="font-semibold">Individual drop receipts</h4>
+      <h4 className="font-semibold">{vt('me7c015c03b70')}</h4>
       {query.data.drops.map((d) => (
         <div key={d.id} className="rounded border p-3">
           <p>
-            Drop {d.sequence + 1}: {String(d.address.address ?? d.address.city)}
+            {vt('mc8af9ae37a48')} {d.sequence + 1}:{' '}
+            {String(d.address.address ?? d.address.city)}
           </p>
           <p>
-            Measured:{' '}
+            {vt('md0a1c3322970')}{' '}
             {d.measurement
-              ? `${d.measurement.weightKg} kg · ${d.measurement.packageCount} packages · ${d.measurement.status}`
-              : 'Not recorded'}
+              ? vt('mc4af3ba86cc8', {
+                  v0: d.measurement.weightKg,
+                  v1: d.measurement.packageCount,
+                  v2: d.measurement.status,
+                })
+              : vt('mb37c7879f6c3')}
           </p>
           {d.measurement?.items.map((i) => (
             <p key={i.orderItemId}>
@@ -501,7 +499,8 @@ function SplitReceipts({
           {d.prepared && <DropProofs tripId={tripId} dropId={d.id} />}
           {d.receipt ? (
             <p>
-              Receiver signed: {new Date(d.receipt.verifiedAt).toLocaleString()}
+              {vt('m99f0784f5ab1')}{' '}
+              {new Date(d.receipt.verifiedAt).toLocaleString(workflowLocale)}
             </p>
           ) : (
             <>
@@ -515,37 +514,34 @@ function SplitReceipts({
                 }
                 onClick={() => issue.mutate(d.id)}
               >
-                Issue receipt code for drop {d.sequence + 1}
+                {vt('m69089af4ea20')} {d.sequence + 1}
               </Button>
               {code?.dropId === d.id && (
                 <p role="status">
-                  Private receiver code: <strong>{code.value}</strong> · valid
-                  five minutes. Share only after receiving the allocated goods
-                  at this gate; Driver verification confirms this receipt.
+                  {vt('m6c8b7b895928')} <strong>{code.value}</strong>{' '}
+                  {vt('m43c9cdd91188')}
                 </p>
               )}
             </>
           )}
         </div>
       ))}
-      {issue.isError && <p role="alert">{issue.error.message}</p>}
+      {issue.isError && <p role="alert">{workflowError(issue.error)}</p>}
       <p>
-        Actual cargo not yet unloaded:{' '}
-        {query.data.remaining?.weightKg ?? 'Unknown'} kg ·{' '}
-        {query.data.remaining?.packageCount ?? 'Unknown'} packages. Any
-        Fleet-accounted shortage remains separate from physical unloads.
+        {vt('m15367c6e822a')}{' '}
+        {query.data.remaining?.weightKg ?? vt('mb764cdc0eab7')}{' '}
+        {vt('m3fb505e73c76')}{' '}
+        {query.data.remaining?.packageCount ?? vt('mb764cdc0eab7')}{' '}
+        {vt('m13d397e4bb70')}
       </p>
-      <p>
-        Sharing a gate’s PIN confirms receipt of its allocated goods when the
-        assigned Driver verifies it. Each gate has its own final receipt; the
-        parent completes after all drops and required quantity reconciliation.
-        No extra Buyer email confirmation is required.
-      </p>
+      <p>{vt('m4ba11c5a0df6')}</p>
     </div>
   );
 }
 
 function DropProofs({ tripId, dropId }: { tripId: string; dropId: string }) {
+  const vt = useWorkflowMessages();
+
   const read = useMutation({
     mutationFn: async () =>
       (
@@ -561,7 +557,7 @@ function DropProofs({ tripId, dropId }: { tripId: string; dropId: string }) {
         disabled={read.isPending}
         onClick={() => read.mutate()}
       >
-        Review this drop’s private proof photos
+        {vt('md2c52dd32b5d')}
       </Button>
       {read.data?.map((p) => (
         <a
@@ -571,14 +567,10 @@ function DropProofs({ tripId, dropId }: { tripId: string; dropId: string }) {
           target="_blank"
           rel="noopener noreferrer"
         >
-          {p.kind} · link expires in 60 seconds
+          {p.kind} {vt('m2ac2b4d88f0b')}
         </a>
       ))}
-      {read.isError && (
-        <p role="alert">
-          Proof photos unavailable. Retry before issuing a receipt.
-        </p>
-      )}
+      {read.isError && <p role="alert">{vt('ma0470a1b8d3b')}</p>}
     </div>
   );
 }
@@ -590,6 +582,10 @@ function RetirePlan({
   data: Snapshot;
   onSaved: () => Promise<void>;
 }) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const [approved, setApproved] = useState(false),
     attempt = useRef(generateIdempotencyKey('retire-split'));
   const retire = useMutation({
@@ -615,17 +611,16 @@ function RetirePlan({
           disabled={retire.isPending}
           onChange={(e) => setApproved(e.target.checked)}
         />{' '}
-        I approve restoring the original single delivery gate and recalculating
-        freight before the advance.
+        {vt('mc7b541eaa956')}
       </label>
       <Button
         variant="outline"
         disabled={!approved || retire.isPending}
         onClick={() => retire.mutate()}
       >
-        Remove split plan and restore original gate
+        {vt('ma457fceaf1ea')}
       </Button>
-      {retire.isError && <p role="alert">{retire.error.message}</p>}
+      {retire.isError && <p role="alert">{workflowError(retire.error)}</p>}
     </div>
   );
 }

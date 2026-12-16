@@ -1,8 +1,13 @@
+'use client';
 import { useEffect, useRef, useState } from 'react';
 import { httpClient } from '@/api/client/httpClient';
 import { apiOwnerRepository } from '@/api/repositories/apiOwner.repository';
 import { Button } from '@/components/common/Button';
 import type { FleetVehicleRecord } from '@vt/api-contract';
+import {
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
 
 /** Deliberately separate from the general specification-edit form. */
 export function CompleteVehicleLength({
@@ -10,12 +15,20 @@ export function CompleteVehicleLength({
   businessId,
   onSaved,
   length,
+  onCompleted,
+  onBusyChange,
 }: {
   length: string;
+  onCompleted?: () => void;
+  onBusyChange?: (busy: boolean) => void;
   vehicleId: string;
   businessId: string;
   onSaved: () => void;
 }) {
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const [note, setNote] = useState(''),
     [confirmed, setConfirmed] = useState(false),
     [busy, setBusy] = useState(false),
@@ -28,6 +41,9 @@ export function CompleteVehicleLength({
       active.current = false;
     };
   }, []);
+  useEffect(() => {
+    setConfirmed(false);
+  }, [length]);
   const inScope = () =>
     active.current && apiOwnerRepository.getActiveBusinessId() === businessId;
   const disabledReason =
@@ -45,6 +61,7 @@ export function CompleteVehicleLength({
     if (lock.current || !valid || !inScope()) return;
     lock.current = true;
     setBusy(true);
+    onBusyChange?.(true);
     setMessage('');
     try {
       const saved = await httpClient.post<FleetVehicleRecord>(
@@ -64,6 +81,7 @@ export function CompleteVehicleLength({
         throw Error(
           'The saved value could not be confirmed. Refresh the vehicle before retrying.',
         );
+      onCompleted?.();
       onSaved();
     } catch (e) {
       if (inScope())
@@ -72,63 +90,57 @@ export function CompleteVehicleLength({
         );
     } finally {
       lock.current = false;
-      if (inScope()) setBusy(false);
+      if (inScope()) {
+        setBusy(false);
+        onBusyChange?.(false);
+      }
     }
   };
   return (
     <section
-      aria-label="Complete missing vehicle details"
-      className="space-y-3 rounded-card border border-line bg-white p-6 sm:col-span-2 md:col-span-3"
+      aria-label={vt('mf2d021e69b54')}
+      className="col-span-full space-y-3 rounded-card border border-line bg-white p-6"
     >
-      <h2 className="font-bold">Complete missing vehicle details</h2>
+      <h2 className="font-bold">{vt('mf2d021e69b54')}</h2>
+      <p>{vt('m4fd6f86f339d')}</p>
       <p>
-        For an already assigned truck before departure only. This action fills a
-        missing length, rechecks all attached cargo and the current route, and
-        records your audit note without cancelling the assignment. Existing
-        values and other specifications cannot change here.
-      </p>
-      <p>
-        Use the Usable cargo length (m) field above. Current entry:{' '}
+        {vt('m82972d645e6b')}{' '}
         <strong>
-          {length || 'Not entered'}
+          {length || vt('m18d90dcf6103')}
           {length ? ' m' : ''}
         </strong>
         .
       </p>
-      <p>
-        Metres measure length; m³ measures volume. Do not copy the volume or
-        infer this value from the vehicle model.
-      </p>
+      <p>{vt('m337e4802a68c')}</p>
       {Number(length) > 25 && (
         <p role="alert">
-          Double-check the units: you entered {length} metres. Confirm this is a
-          measured internal length, not volume or centimetres.
+          {vt('m18ea10c62c81')} {length} {vt('md6bb47ff091d')}
         </p>
       )}
       <label className="block">
-        Measurement and fit audit note (20–1000 characters)
+        {vt('mfbdd7045695b')}
         <textarea
           value={note}
           disabled={busy}
           onChange={(e) => setNote(e.target.value)}
           maxLength={1000}
-          className="block w-full rounded border p-2"
+          rows={4}
+          aria-describedby="length-completion-reason"
+          className="block w-full rounded-lg border border-line p-3"
         />
       </label>
-      <label className="flex gap-2">
+      <label className="flex min-h-11 items-start gap-3 rounded-lg bg-sand-canvas p-3">
         <input
           type="checkbox"
           checked={confirmed}
           disabled={busy}
           onChange={(e) => setConfirmed(e.target.checked)}
         />
-        I measured the usable length and reviewed the current assigned cargo
-        fit. This is not a change to the route, freight or other truck
-        specifications.
+        {vt('me37ad1ad8d8b')}
       </label>
       {disabledReason && (
         <p id="length-completion-reason" role="status">
-          {disabledReason}
+          {workflowText(disabledReason)}
         </p>
       )}
       <Button
@@ -139,18 +151,16 @@ export function CompleteVehicleLength({
         disabled={!valid || busy}
         onClick={() => void submit()}
       >
-        {busy
-          ? 'Checking and saving…'
-          : 'Complete missing length and recheck assignment'}
+        {busy ? vt('mff6df1f41eb5') : vt('m574ac979ea7d')}
       </Button>
-      {message && <p role="alert">{message}</p>}
+      {message && <p role="alert">{workflowText(message)}</p>}
       <Button
         type="button"
         variant="secondary"
         disabled={busy}
         onClick={onSaved}
       >
-        Refresh vehicle state
+        {vt('m7c1eb1c6cf38')}
       </Button>
     </section>
   );

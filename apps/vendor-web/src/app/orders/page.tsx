@@ -1,562 +1,621 @@
 'use client';
+import { useWorkflowMessages } from '@/i18n/workflow-messages';
 
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import {
-  Truck,
-  CheckCircle2,
-  Clock,
-  MapPin,
-  ShieldCheck,
-  Eye,
-  Lock,
-  Package,
-  Search,
-  Filter,
-  ArrowUpDown,
-  AlertTriangle,
-  RotateCcw,
-} from 'lucide-react';
-import { AggregateOrder, OrderStatus } from '@/types/order';
-import { orderService } from '@/services';
-import { APP_CONFIG } from '@/lib/constants';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Skeleton } from '@vt/ui/components/skeleton';
-import { EmptyState } from '@/components/ui/empty-state';
-import { OrderCard } from '@/features/orders/components/order-card';
+import { Search, RefreshCw, Package } from 'lucide-react';
 import { useAuth } from '@/features/auth/auth-context';
 import { useWorkspace } from '@/features/workspace/workspace-context';
 import { vendorQueryKeys } from '@/features/query/keys';
+import { orderService } from '@/services';
+import type { AggregateOrder } from '@/types/order';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Skeleton } from '@vt/ui/components/skeleton';
 import { isValidUuid } from '@/lib/api-client';
+import { OrderCard } from '@/features/orders/components/order-card';
+import {
+  defaultOrdersView,
+  filterOrders,
+  orderNextAction,
+  ordersReturnTo,
+  ownsOrderRole,
+  parseOrdersView,
+  type OrdersRole,
+  type OrdersView,
+} from '@/features/orders/orders-list';
 
 export default function OrdersPage() {
+  const vt = useWorkflowMessages();
+
   const { user, status } = useAuth();
-  const { activeBusinessId } = useWorkspace();
-  const queryClient = useQueryClient();
+  const {
+    activeBusinessId,
+    activeWorkspace,
+    hasCapability,
+    setActiveWorkspace,
+  } = useWorkspace();
   const businessId = isValidUuid(activeBusinessId)
     ? activeBusinessId
     : isValidUuid(user?.business?.id)
-      ? (user?.business?.id ?? '')
+      ? user!.business!.id
       : '';
-  const ordersKey = vendorQueryKeys.orders(user?.id ?? '', businessId);
-  const ordersQuery = useQuery({
-    queryKey: ordersKey,
-    queryFn: () => orderService.getOrders(businessId),
-    enabled: status === 'authenticated' && Boolean(user?.id && businessId),
-    refetchOnMount: 'always',
-  });
-  const orders: AggregateOrder[] = ordersQuery.data ?? [];
-  const loading = ordersQuery.isPending && ordersQuery.isFetching;
-  const [filterTab, setFilterTab] = useState<
-    'all' | 'active' | 'delivered' | 'issues' | 'cancelled'
-  >('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState<
-    'newest' | 'oldest' | 'amount_desc' | 'amount_asc'
-  >('newest');
-  const [lookupQuery, setLookupQuery] = useState('');
-  const [lookupLoading, setLookupLoading] = useState(false);
-  const [lookupError, setLookupError] = useState<string | null>(null);
-  const scope = `${status}:${user?.id ?? ''}:${businessId}`;
-  const lookupRevision = useRef(0);
-  useEffect(() => {
-    const revision = lookupRevision;
-    revision.current++;
-    setLookupError(null);
-    setLookupLoading(false);
-    return () => {
-      revision.current++;
-    };
-  }, [scope]);
-
-  const handleLookupOrder = async (targetRef?: string) => {
-    const raw = (targetRef || lookupQuery || searchQuery).trim();
-    if (!raw || status !== 'authenticated' || !user?.id || !businessId) return;
-    const revision = ++lookupRevision.current;
-    try {
-      setLookupLoading(true);
-      setLookupError(null);
-      const found = await queryClient.fetchQuery({
-        queryKey: vendorQueryKeys.order(user.id, businessId, raw),
-        queryFn: () => orderService.getOrderById(raw),
-        staleTime: 0,
-      });
-      if (revision !== lookupRevision.current) return;
-      if (found && (found.orderId || found.orderReference)) {
-        queryClient.setQueryData<AggregateOrder[]>(ordersKey, (prev = []) => {
-          const exists = prev.some(
-            (o) =>
-              o.orderId === found.orderId ||
-              o.orderReference === found.orderReference,
-          );
-          return exists ? prev : [found, ...prev];
-        });
-        setSearchQuery('');
-        setLookupQuery('');
-      } else {
-        setLookupError(`Order "${raw}" could not be found.`);
-      }
-    } catch (err: any) {
-      if (revision !== lookupRevision.current) return;
-      setLookupError(err?.message || `No order found matching "${raw}".`);
-    } finally {
-      if (revision === lookupRevision.current) setLookupLoading(false);
-    }
-  };
-
-  // Counts
-  const activeCount = orders.filter(
-    (o) =>
-      o.status === 'placed' ||
-      o.status === 'in_transit' ||
-      o.status === 'assigned' ||
-      o.status === 'ready_for_dispatch' ||
-      o.status === 'delivery_pending_confirmation',
-  ).length;
-  const inTransitCount = orders.filter((o) => o.status === 'in_transit').length;
-  const deliveredCount = orders.filter((o) => o.status === 'delivered').length;
-  const issuesCount = orders.filter((o) => o.status === 'issue_raised').length;
-  const cancelledCount = orders.filter((o) => o.status === 'cancelled').length;
-
-  // Filtered and sorted list
-  const filteredOrders = orders
-    .filter((order) => {
-      // Tab filter
-      if (filterTab === 'active') {
-        if (
-          order.status !== 'placed' &&
-          order.status !== 'in_transit' &&
-          order.status !== 'assigned' &&
-          order.status !== 'ready_for_dispatch' &&
-          order.status !== 'delivery_pending_confirmation'
-        ) {
-          return false;
-        }
-      } else if (filterTab === 'delivered') {
-        if (order.status !== 'delivered') return false;
-      } else if (filterTab === 'issues') {
-        if (order.status !== 'issue_raised') return false;
-      } else if (filterTab === 'cancelled') {
-        if (order.status !== 'cancelled') return false;
-      }
-
-      // Search query filter
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim();
-        const matchesRef =
-          order.orderReference.toLowerCase().includes(q) ||
-          order.orderId.toLowerCase().includes(q);
-        const matchesSupplier = order.consignments.some(
-          (c) =>
-            c.supplierName.toLowerCase().includes(q) ||
-            c.originLocation.toLowerCase().includes(q) ||
-            c.destinationLocation.toLowerCase().includes(q) ||
-            c.items.some((i) => i.productTitle.toLowerCase().includes(q)),
-        );
-        if (!matchesRef && !matchesSupplier) return false;
-      }
-
-      return true;
-    })
-    .sort((a, b) => {
-      if (sortBy === 'newest') {
-        return (
-          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-        );
-      }
-      if (sortBy === 'oldest') {
-        return (
-          new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-        );
-      }
-      if (sortBy === 'amount_desc') {
-        return b.aggregateOrderTotal - a.aggregateOrderTotal;
-      }
-      if (sortBy === 'amount_asc') {
-        return a.aggregateOrderTotal - b.aggregateOrderTotal;
-      }
-      return 0;
-    });
-
+  const mode: OrdersRole = activeWorkspace === 'SELLER' ? 'SELLER' : 'BUYER';
+  if (status !== 'authenticated' || !user?.id || !businessId)
+    return (
+      <div className="space-y-3 p-6">
+        <p>{vt('m82245e58b4ff')}</p>
+        <Link href="/profile" className="text-[#165B33] underline">
+          {vt('m7234213a42c2')}{' '}
+        </Link>
+      </div>
+    );
+  const name =
+    user.businesses?.find((b) => b.id === businessId)?.name ||
+    (user.business?.id === businessId ? user.business.name : '') ||
+    'Selected business';
   return (
     <div className="container mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
-      {/* Breadcrumb Navigation */}
-      <div className="space-y-2">
-        <nav
-          aria-label="Breadcrumb"
-          className="flex items-center gap-2 font-mono text-xs text-[#526A5B]"
+      <nav
+        aria-label={vt('m2bd873d6c734')}
+        className="flex gap-2 text-xs text-[#526A5B]"
+      >
+        <Link href="/dashboard">{vt('m67b696468610')}</Link>
+        <span>/</span>
+        <span>{vt('mb7e8acdd522e')}</span>
+      </nav>
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight text-[#112218]">
+            {vt('mb7e8acdd522e')}{' '}
+          </h1>
+          <p className="mt-2 text-sm break-words text-[#526A5B]">
+            {mode === 'BUYER' ? vt('me87c8e7d446e') : vt('m05e9f7818f00')} ·{' '}
+            {name}
+          </p>
+        </div>
+        <div
+          role="group"
+          aria-label={vt('m2e85c77c1392')}
+          className="flex rounded-lg border border-[#D7E4DC] bg-white p-1"
         >
-          <Link href="/" className="transition-colors hover:text-[#104426]">
-            Dashboard
-          </Link>
-          <span>/</span>
-          <span className="font-bold text-[#112218]">
-            Orders &amp; Tracking
-          </span>
-        </nav>
-
-        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-          <div>
-            <h1 className="font-space flex items-center gap-2.5 text-2xl font-bold tracking-tight text-[#112218] sm:text-3xl">
-              <Truck className="h-7 w-7 text-[#165B33]" />
-              Wholesale Orders &amp; Transport
-            </h1>
-            <p className="mt-1 font-sans text-sm text-[#475D50]">
-              Track multi-consignment wholesale procurements, vehicle telemetry,
-              and simulated escrow payment records.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 self-start sm:self-auto">
-            <Badge
-              variant="demo"
-              className="px-2.5 py-1 font-mono text-xs font-bold"
-            >
-              {APP_CONFIG.simulatedPaymentDisclaimer}
-            </Badge>
+          {(['BUYER', 'SELLER'] as const)
+            .filter((role) => hasCapability?.(role) ?? role === mode)
+            .map((role) => (
+              <Button
+                key={role}
+                type="button"
+                variant={mode === role ? 'default' : 'ghost'}
+                className="h-11"
+                aria-pressed={mode === role}
+                onClick={() => setActiveWorkspace(role)}
+              >
+                {role === 'BUYER' ? vt('me87c8e7d446e') : vt('m05e9f7818f00')}
+              </Button>
+            ))}
+        </div>
+      </header>
+      <OrdersWorkspace
+        key={`${user.id}:${businessId}:${mode}`}
+        viewer={user.id}
+        businessId={businessId}
+        mode={mode}
+      />
+    </div>
+  );
+}
+function OrdersWorkspace({
+  viewer,
+  businessId,
+  mode,
+}: {
+  viewer: string;
+  businessId: string;
+  mode: OrdersRole;
+}) {
+  const vt = useWorkflowMessages();
+  const params = useSearchParams();
+  const client = useQueryClient();
+  const [view, setView] = useState<OrdersView>(() =>
+    parseOrdersView(
+      new URLSearchParams(params?.toString() ?? ''),
+      businessId,
+      mode,
+    ),
+  );
+  const returnTo = ordersReturnTo(view, businessId, mode);
+  useEffect(() => {
+    if (window.location.pathname + window.location.search !== returnTo)
+      window.history.replaceState(window.history.state, '', returnTo);
+  }, [returnTo]);
+  useEffect(() => {
+    const back = () =>
+      setView(
+        parseOrdersView(
+          new URLSearchParams(window.location.search),
+          businessId,
+          mode,
+        ),
+      );
+    window.addEventListener('popstate', back);
+    return () => window.removeEventListener('popstate', back);
+  }, [businessId, mode]);
+  const query = useQuery({
+    queryKey: [
+      ...vendorQueryKeys.orders(viewer, businessId),
+      'list',
+      mode,
+      view.page,
+    ],
+    queryFn: () =>
+      orderService.getDashboardOrders(businessId, mode, { page: view.page }),
+    refetchOnMount: 'always',
+    retry: false,
+  });
+  useEffect(() => {
+    if (query.data && query.data.page !== view.page)
+      setView((v) => ({ ...v, page: query.data.page }));
+  }, [query.data, view.page]);
+  const orders = (query.data?.orders ?? []).filter((order) =>
+    ownsOrderRole(order, businessId, mode),
+  );
+  const filtered = filterOrders(orders, view, businessId);
+  const [reference, setReference] = useState(''),
+    [lookupBusy, setLookupBusy] = useState(false),
+    [lookupError, setLookupError] = useState(''),
+    [found, setFound] = useState<AggregateOrder>();
+  const alive = useRef(true),
+    lookupLock = useRef(false);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const lookup = async () => {
+    const raw = reference.trim();
+    if (!raw || lookupLock.current) return;
+    lookupLock.current = true;
+    setLookupBusy(true);
+    setLookupError('');
+    setFound(undefined);
+    const validate = (
+      result: AggregateOrder | null | undefined,
+    ): AggregateOrder => {
+      const wanted = raw.toLowerCase();
+      if (
+        !result ||
+        !ownsOrderRole(result, businessId, mode) ||
+        (result.orderId?.toLowerCase() !== wanted &&
+          result.orderReference?.toLowerCase() !== wanted)
+      )
+        throw Error(
+          'No order found in this business’s current Buying/Selling view.',
+        );
+      return result!;
+    };
+    try {
+      const result = await client.fetchQuery({
+        queryKey: vendorQueryKeys.order(viewer, businessId, raw),
+        queryFn: async () =>
+          validate(await orderService.getOrderById(raw, businessId)),
+        staleTime: 0,
+        retry: false,
+      });
+      if (!alive.current) return;
+      setFound(validate(result));
+    } catch (reason) {
+      if (alive.current)
+        setLookupError(
+          reason instanceof Error
+            ? reason.message
+            : 'Order lookup failed. Try again.',
+        );
+    } finally {
+      lookupLock.current = false;
+      if (alive.current) setLookupBusy(false);
+    }
+  };
+  const counts = {
+    all: orders.length,
+    active: orders.filter((o) =>
+      [
+        'placed',
+        'confirmed',
+        'assigned',
+        'ready_for_dispatch',
+        'in_transit',
+        'delivery_pending_confirmation',
+      ].includes(o.status),
+    ).length,
+    delivered: orders.filter((o) => o.status === 'delivered').length,
+    issues: orders.filter((o) => o.status === 'issue_raised').length,
+    cancelled: orders.filter((o) => o.status === 'cancelled').length,
+  };
+  const cargoCount = orders.reduce(
+    (sum, o) =>
+      sum +
+      o.consignments.filter(
+        (c) => mode === 'BUYER' || c.supplierId === businessId,
+      ).length,
+    0,
+  );
+  const filteredView = Boolean(view.q || view.status !== 'all');
+  const detailsHref = (id: string) =>
+    `/orders/${encodeURIComponent(id)}?returnTo=${encodeURIComponent(returnTo)}`;
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="min-w-0 flex-1 text-sm text-[#526A5B]">
+          {query.data
+            ? vt('m617e10a7b5e1', {
+                v0: orders.length,
+                v1: orders.length === 1 ? 'order' : 'orders',
+                v2: orders.filter(
+                  (o) => orderNextAction(o, businessId).actionable,
+                ).length,
+                v3: cargoCount,
+                v4: cargoCount === 1 ? 'consignment' : 'consignments',
+              })
+            : query.isError
+              ? vt('m4a58e13ae458')
+              : vt('mf8eb77b8e7a0')}
+        </p>
+        <div className="flex shrink-0 gap-2">
+          {mode === 'BUYER' && (
             <Button
               asChild
-              className="shadow-stamp h-9 font-mono text-xs font-bold"
+              variant="outline"
+              className="hidden h-11 sm:inline-flex"
             >
-              <Link href="/catalogue">+ New Wholesale Order</Link>
+              <Link href="/catalogue">{vt('m485225c746e3')}</Link>
             </Button>
-          </div>
-        </div>
-      </div>
-
-      {/* Unregistered Business Prompt (Option A) */}
-      {!user?.business && (
-        <div className="flex flex-col items-start justify-between gap-4 rounded-lg border border-[#165B33] bg-[#F6F9F7] p-4 sm:flex-row sm:items-center">
-          <div className="flex items-start gap-3 sm:items-center">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#165B33] sm:mt-0" />
-            <div>
-              <p className="font-space text-sm font-bold text-[#112218]">
-                Business Registration Recommended
-              </p>
-              <p className="text-xs text-[#475D50]">
-                You are signed in as{' '}
-                <span className="font-mono font-bold">{user?.email}</span>. Link
-                your registered business to manage corporate procurement and
-                trade credit.
-              </p>
-            </div>
-          </div>
+          )}
           <Button
-            asChild
-            size="sm"
-            className="shrink-0 bg-[#165B33] text-white hover:bg-[#104426]"
+            type="button"
+            variant="outline"
+            className="h-11 w-11 px-0 sm:w-auto sm:px-4"
+            aria-label={vt('m75cf35f12c9a')}
+            disabled={query.isFetching}
+            onClick={() => void query.refetch()}
           >
-            <Link href="/profile">Register Business</Link>
+            <RefreshCw
+              aria-hidden
+              className={`mr-1 h-4 w-4 ${query.isFetching ? 'animate-spin' : ''}`}
+            />
+            <span className="hidden sm:inline">
+              {query.isFetching ? vt('m1c0def7be060') : vt('m75cf35f12c9a')}
+            </span>
           </Button>
         </div>
-      )}
-
-      {/* Metrics Row */}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <div className="shadow-earth-sm space-y-1 rounded-lg border border-[#D7E4DC] bg-white p-4 font-mono">
-          <span className="block text-[10px] text-[#526A5B] uppercase">
-            Total Orders
-          </span>
-          <div className="font-space num-tabular text-2xl font-bold text-[#112218]">
-            {orders.length}
-          </div>
-          <span className="text-[11px] text-[#475D50]">
-            Aggregate Procurements
-          </span>
-        </div>
-
-        <div className="shadow-earth-sm space-y-1 rounded-lg border border-[#D7E4DC] bg-white p-4 font-mono">
-          <span className="block text-[10px] text-[#526A5B] uppercase">
-            In Transit Corridors
-          </span>
-          <div className="font-space num-tabular text-2xl font-bold text-[#165B33]">
-            {inTransitCount}
-          </div>
-          <span className="flex items-center gap-1 text-[11px] font-bold text-[#15803D]">
-            <Truck className="h-3 w-3" /> Live GPS Relayed
-          </span>
-        </div>
-
-        <div className="shadow-earth-sm space-y-1 rounded-lg border border-[#D7E4DC] bg-white p-4 font-mono">
-          <span className="block text-[10px] text-[#526A5B] uppercase">
-            Delivered &amp; Settled
-          </span>
-          <div className="font-space num-tabular text-2xl font-bold text-[#15803D]">
-            {deliveredCount}
-          </div>
-          <span className="text-[11px] text-[#526A5B]">
-            Verified at APMC Mandi
-          </span>
-        </div>
-
-        <div className="shadow-earth-sm space-y-1 rounded-lg border border-[#D7E4DC] bg-white p-4 font-mono">
-          <span className="block text-[10px] text-[#526A5B] uppercase">
-            Inspection Discrepancies
-          </span>
-          <div className="font-space num-tabular text-2xl font-bold text-[#104426]">
-            {issuesCount}
-          </div>
-          <span className="text-[11px] text-[#526A5B]">Under Mandi Review</span>
-        </div>
       </div>
-
-      {/* Filter Tabs & Controls */}
-      <div className="space-y-4">
-        {/* Horizontal Status Pills */}
-        <div className="flex gap-2 overflow-x-auto border-b-2 border-[#D7E4DC] pb-1">
-          <button
-            type="button"
-            onClick={() => setFilterTab('all')}
-            className={`flex items-center gap-1.5 border-b-2 px-3 pb-2.5 font-mono text-xs font-bold whitespace-nowrap transition-all ${
-              filterTab === 'all'
-                ? 'border-[#165B33] text-[#165B33]'
-                : 'border-transparent text-[#526A5B] hover:text-[#112218]'
-            }`}
-          >
-            All Orders ({orders.length})
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setFilterTab('active')}
-            className={`flex items-center gap-1.5 border-b-2 px-3 pb-2.5 font-mono text-xs font-bold whitespace-nowrap transition-all ${
-              filterTab === 'active'
-                ? 'border-[#165B33] text-[#165B33]'
-                : 'border-transparent text-[#526A5B] hover:text-[#112218]'
-            }`}
-          >
-            Active &amp; In-Transit ({activeCount})
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setFilterTab('delivered')}
-            className={`flex items-center gap-1.5 border-b-2 px-3 pb-2.5 font-mono text-xs font-bold whitespace-nowrap transition-all ${
-              filterTab === 'delivered'
-                ? 'border-[#165B33] text-[#165B33]'
-                : 'border-transparent text-[#526A5B] hover:text-[#112218]'
-            }`}
-          >
-            Delivered &amp; Fulfilled ({deliveredCount})
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setFilterTab('issues')}
-            className={`flex items-center gap-1.5 border-b-2 px-3 pb-2.5 font-mono text-xs font-bold whitespace-nowrap transition-all ${
-              filterTab === 'issues'
-                ? 'border-[#165B33] text-[#165B33]'
-                : 'border-transparent text-[#526A5B] hover:text-[#112218]'
-            }`}
-          >
-            Issues / Disputes ({issuesCount})
-          </button>
-
-          {cancelledCount > 0 && (
-            <button
-              type="button"
-              onClick={() => setFilterTab('cancelled')}
-              className={`flex items-center gap-1.5 border-b-2 px-3 pb-2.5 font-mono text-xs font-bold whitespace-nowrap transition-all ${
-                filterTab === 'cancelled'
-                  ? 'border-[#165B33] text-[#165B33]'
-                  : 'border-transparent text-[#526A5B] hover:text-[#112218]'
-              }`}
-            >
-              Cancelled ({cancelledCount})
-            </button>
+      <section
+        aria-label={vt('m7e74a045d45e')}
+        className="space-y-4 rounded-xl border border-[#D7E4DC] bg-white p-4"
+      >
+        <div
+          role="group"
+          aria-label={vt('m5e1495103435')}
+          className="hidden flex-wrap gap-2 sm:flex"
+        >
+          {(['all', 'active', 'delivered', 'issues', 'cancelled'] as const).map(
+            (status) => (
+              <Button
+                key={status}
+                variant={view.status === status ? 'default' : 'ghost'}
+                type="button"
+                className="min-h-11"
+                aria-pressed={view.status === status}
+                onClick={() => setView((v) => ({ ...v, status }))}
+              >
+                {
+                  {
+                    all: 'All',
+                    active: 'Active',
+                    delivered: 'Delivered',
+                    issues: 'Issues',
+                    cancelled: 'Cancelled',
+                  }[status]
+                }{' '}
+                {query.data ? `(${counts[status]})` : ''}
+              </Button>
+            ),
           )}
         </div>
-
-        {/* Search & Sort Bar */}
-        <div className="flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-center">
-          <div className="relative flex flex-1 items-center gap-2">
-            <div className="relative flex-1">
-              <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#526A5B]" />
+        <div className="grid gap-3 sm:grid-cols-[1fr_230px]">
+          <label className="grid min-w-0 gap-1.5 text-sm">
+            <span>{vt('md98afd6dabdc')}</span>
+            <div className="relative">
+              <Search
+                aria-hidden
+                className="absolute top-3.5 left-3 h-4 w-4 text-[#526A5B]"
+              />
               <Input
-                type="text"
-                placeholder="Search by order ref (e.g. ORD-EB040438-164), commodity, mandi, or supplier name..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && searchQuery.trim()) {
-                    handleLookupOrder(searchQuery.trim());
-                  }
-                }}
-                className="h-9 w-full border border-[#D7E4DC] bg-white pl-9 font-mono text-xs"
+                className="h-11 pl-9"
+                placeholder={vt('m626dad29d0b0')}
+                value={view.q}
+                maxLength={160}
+                onChange={(event) =>
+                  setView((v) => ({ ...v, q: event.target.value }))
+                }
               />
             </div>
-            {searchQuery.trim() && (
-              <Button
-                size="sm"
-                onClick={() => handleLookupOrder(searchQuery.trim())}
-                disabled={lookupLoading}
-                className="h-9 shrink-0 bg-[#165B33] font-mono text-xs font-bold text-white hover:bg-[#104426]"
-              >
-                {lookupLoading ? 'Looking up...' : 'Find by Ref'}
-              </Button>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className="flex items-center gap-1 font-mono text-xs whitespace-nowrap text-[#526A5B]">
-              <ArrowUpDown className="h-3.5 w-3.5" /> Sort:
-            </span>
-            <Select value={sortBy} onValueChange={(val: any) => setSortBy(val)}>
-              <SelectTrigger className="h-9 w-[180px] border border-[#D7E4DC] bg-white font-mono text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="newest">Newest Placed</SelectItem>
-                <SelectItem value="oldest">Oldest Placed</SelectItem>
-                <SelectItem value="amount_desc">
-                  Order Value (High ➔ Low)
-                </SelectItem>
-                <SelectItem value="amount_asc">
-                  Order Value (Low ➔ High)
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+          </label>
+          <label className="hidden gap-1.5 text-sm sm:grid">
+            <span>{vt('mb7eea6be6fec')}</span>
+            <select
+              value={view.sort}
+              className="h-11 min-w-0 rounded-lg border border-[#D7E4DC] bg-white px-3 text-sm"
+              onChange={(event) =>
+                setView((v) => ({
+                  ...v,
+                  sort: event.target.value as OrdersView['sort'],
+                }))
+              }
+            >
+              <option value="actionable">{vt('mc151ab2cd159')}</option>
+              <option value="newest">{vt('mffb6f5764bdd')}</option>
+              <option value="oldest">{vt('m6e2ebdab3c02')}</option>
+              <option value="amount_desc">{vt('ma36dc2efebaa')}</option>
+              <option value="amount_asc">{vt('m305515385d85')}</option>
+            </select>
+          </label>
         </div>
-      </div>
-
-      {/* Orders List */}
-      {ordersQuery.isError && (
+        <details className="text-sm sm:hidden">
+          <summary className="cursor-pointer py-3 font-medium text-[#165B33]">
+            {vt('m06c934bbf25c')}{' '}
+            {view.status === 'all' ? vt('me655c2be4fa3') : view.status}
+          </summary>
+          <div className="mt-2 grid gap-3">
+            <label className="grid gap-1.5">
+              <span>{vt('m5e1495103435')}</span>
+              <select
+                className="h-11 min-w-0 rounded-lg border border-[#D7E4DC] bg-white px-3"
+                value={view.status}
+                onChange={(event) =>
+                  setView((v) => ({
+                    ...v,
+                    status: event.target.value as OrdersView['status'],
+                  }))
+                }
+              >
+                {(
+                  ['all', 'active', 'delivered', 'issues', 'cancelled'] as const
+                ).map((status) => (
+                  <option key={status} value={status}>
+                    {
+                      {
+                        all: 'All',
+                        active: 'Active',
+                        delivered: 'Delivered',
+                        issues: 'Issues',
+                        cancelled: 'Cancelled',
+                      }[status]
+                    }{' '}
+                    ({counts[status]})
+                  </option>
+                ))}
+              </select>
+            </label>{' '}
+            <label className="grid gap-1.5 text-sm">
+              <span>{vt('mb7eea6be6fec')}</span>
+              <select
+                value={view.sort}
+                className="h-11 min-w-0 rounded-lg border border-[#D7E4DC] bg-white px-3 text-sm"
+                onChange={(event) =>
+                  setView((v) => ({
+                    ...v,
+                    sort: event.target.value as OrdersView['sort'],
+                  }))
+                }
+              >
+                <option value="actionable">{vt('mc151ab2cd159')}</option>
+                <option value="newest">{vt('mffb6f5764bdd')}</option>
+                <option value="oldest">{vt('m6e2ebdab3c02')}</option>
+                <option value="amount_desc">{vt('ma36dc2efebaa')}</option>
+                <option value="amount_asc">{vt('m305515385d85')}</option>
+              </select>
+            </label>
+            <p className="text-xs text-[#526A5B]">{vt('mc8d5b4d87d93')} </p>
+          </div>
+        </details>
+        <p className="hidden text-xs text-[#526A5B] sm:block">
+          {vt('m48b49c22381b')}{' '}
+        </p>
+      </section>
+      {query.isError && (
         <div
           role="alert"
-          className="rounded-lg border border-[#165B33] bg-[#F6F9F7] p-4 text-sm text-[#104426]"
+          className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
         >
-          <p className="font-bold">Orders could not be loaded.</p>
-          <p>{ordersQuery.error.message}</p>
+          <p>
+            {vt('mbe3af6c602e4')} {query.error.message}
+          </p>
+          {query.data && <p>{vt('m457dbf771bf3')} </p>}
           <Button
+            type="button"
             variant="outline"
-            size="sm"
-            className="mt-3"
-            onClick={() => void ordersQuery.refetch()}
+            className="h-11"
+            onClick={() => void query.refetch()}
           >
-            Retry loading orders
+            {vt('m71dcd00855c4')}
           </Button>
         </div>
       )}
-      {loading ? (
-        <div className="space-y-4">
-          <Skeleton className="h-36 w-full" />
-          <Skeleton className="h-36 w-full" />
-          <Skeleton className="h-36 w-full" />
+      {query.data?.unavailableCount ? (
+        <section
+          aria-label={vt('m5934c0b6adac')}
+          className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+        >
+          <p role="status">
+            {query.data.unavailableCount} {vt('mdd49de60c83e')}{' '}
+          </p>
+          <ul className="flex flex-wrap gap-3">
+            {query.data.unavailableOrders.map((row) => (
+              <li key={row.id}>
+                <Link
+                  className="inline-flex min-h-11 items-center break-all underline"
+                  href={detailsHref(row.id)}
+                >
+                  {vt('med077f3d8125')} {row.reference}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {query.isPending ? (
+        <div
+          role="status"
+          aria-label={vt('m3eaa6b36b0b6')}
+          className="space-y-3"
+        >
+          <Skeleton className="h-52" />
+          <Skeleton className="h-52" />
         </div>
-      ) : ordersQuery.isError ? null : filteredOrders.length === 0 ? (
-        <div className="space-y-5 py-8">
-          <EmptyState
-            icon={Package}
-            title={
-              searchQuery
-                ? 'No Matching Orders in Local View'
-                : 'No Orders in this View'
-            }
-            description={
-              searchQuery
-                ? `No orders matching "${searchQuery}" in current tab. Use "Find by Ref" to query the server directly.`
-                : 'Explore wholesale commodities in the catalogue or import an active order reference below.'
-            }
-            action={
-              searchQuery ? (
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  <Button
-                    variant="outline"
-                    onClick={() => setSearchQuery('')}
-                    className="border-[#D7E4DC] font-mono text-xs"
-                  >
-                    Clear Search
-                  </Button>
-                  <Button
-                    onClick={() => handleLookupOrder(searchQuery.trim())}
-                    disabled={lookupLoading}
-                    className="bg-[#165B33] font-mono text-xs font-bold text-white hover:bg-[#104426]"
-                  >
-                    {lookupLoading
-                      ? 'Searching...'
-                      : `Search Server for "${searchQuery.trim()}"`}
-                  </Button>
-                </div>
-              ) : (
-                <Button asChild className="shadow-stamp font-bold">
-                  <Link href="/catalogue">Browse Wholesale Catalogue</Link>
-                </Button>
-              )
-            }
-          />
-
-          {/* Quick Track / Direct Lookup Card */}
-          <div className="shadow-earth-sm mx-auto max-w-md space-y-3 rounded-lg border border-[#D7E4DC] bg-white p-4 font-mono">
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 text-xs font-bold text-[#112218]">
-                <Search className="h-3.5 w-3.5 text-[#165B33]" /> Track Order by
-                Reference
-              </span>
-              <span className="text-[10px] text-[#526A5B]">
-                Direct Public Ref
-              </span>
-            </div>
-            <p className="font-sans text-[11px] text-[#475D50]">
-              Enter an order reference (e.g.{' '}
-              <span className="font-mono font-bold text-[#165B33]">
-                ORD-EB040438-164
-              </span>
-              ) or UUID to import and view here.
-            </p>
-            <div className="flex items-center gap-2">
-              <Input
-                type="text"
-                placeholder="e.g. ORD-EB040438-164"
-                value={lookupQuery}
-                onChange={(e) => setLookupQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && lookupQuery.trim()) {
-                    handleLookupOrder(lookupQuery.trim());
-                  }
-                }}
-                className="h-8 flex-1 border border-[#D7E4DC] bg-white font-mono text-xs"
-              />
-              <Button
-                size="sm"
-                onClick={() => handleLookupOrder(lookupQuery.trim())}
-                disabled={lookupLoading || !lookupQuery.trim()}
-                className="h-8 shrink-0 bg-[#165B33] font-mono text-xs font-bold text-white hover:bg-[#104426]"
-              >
-                {lookupLoading ? 'Finding...' : 'Find & Track'}
-              </Button>
-            </div>
-            {lookupError && (
-              <p className="font-mono text-[11px] text-[#104426]">
-                {lookupError}
-              </p>
-            )}
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {filteredOrders.map((order) => (
+      ) : query.data && filtered.length ? (
+        <section aria-label={vt('m88f77b113c3d')} className="space-y-4">
+          <p role="status" className="text-sm text-[#526A5B]">
+            {filtered.length} {vt('me0705e68b046')}{' '}
+            {filtered.length === 1 ? vt('m3eeb7e96e59c') : vt('m1c168adb00d2')}{' '}
+            {vt('m80078650c6d0')} {query.data.page}
+          </p>
+          {filtered.map((order) => (
             <OrderCard
               key={order.orderId}
               order={order}
               businessId={businessId}
-              onOrderUpdated={() => {
-                void ordersQuery.refetch();
-              }}
+              returnTo={returnTo}
             />
           ))}
+        </section>
+      ) : query.data ? (
+        <div className="space-y-3 rounded-xl border border-[#D7E4DC] bg-white p-8 text-center">
+          <Package aria-hidden className="mx-auto h-8 w-8 text-[#526A5B]" />
+          <h2 className="text-xl font-semibold">
+            {query.data.unavailableCount && orders.length === 0
+              ? vt('m0a6c17e3a280')
+              : query.data.totalCount === 0
+                ? vt('m104b6eb41be3')
+                : filteredView
+                  ? vt('m5b092c6ac5c1')
+                  : vt('mdc3ccad43e3a')}
+          </h2>
+          <p className="text-sm text-[#526A5B]">
+            {query.data.totalCount === 0
+              ? mode === 'BUYER'
+                ? vt('m822fce8a816d')
+                : vt('mdbfc0e62467b')
+              : vt('m10e34a12e38e')}
+          </p>
+          {filteredView && (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11"
+              onClick={() => setView((v) => ({ ...v, q: '', status: 'all' }))}
+            >
+              {vt('m7179ea0035fc')}{' '}
+            </Button>
+          )}
         </div>
+      ) : null}
+      {query.data && query.data.totalCount > 15 && (
+        <nav
+          aria-label={vt('mcb5eebad367d')}
+          className="flex flex-wrap items-center justify-between gap-3"
+        >
+          <p className="text-sm text-[#526A5B]">
+            {vt('m0a30a815d67d')} {query.data.page} {vt('m28391d3bc64e')}{' '}
+            {Math.ceil(query.data.totalCount / 15)} · {query.data.totalCount}{' '}
+            {vt('m32d29a622e6e')}{' '}
+            {query.data.limitReached ? vt('mcc5adf144297') : ''}
+          </p>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11"
+              disabled={query.isFetching || query.data.page <= 1}
+              onClick={() => setView((v) => ({ ...v, page: v.page - 1 }))}
+            >
+              {vt('m1208ec01f223')}{' '}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11"
+              disabled={query.isFetching || !query.data.hasMore}
+              onClick={() => setView((v) => ({ ...v, page: v.page + 1 }))}
+            >
+              {vt('mc08ac736a5e2')}{' '}
+            </Button>
+          </div>
+        </nav>
       )}
+      <section
+        aria-labelledby="order-lookup"
+        className="space-y-3 rounded-xl border border-[#D7E4DC] bg-white p-4"
+      >
+        <h2 id="order-lookup" className="font-semibold">
+          {vt('m9e021a09103d')}{' '}
+        </h2>
+        <p className="text-sm text-[#526A5B]">{vt('m8590169b43c6')} </p>
+        <form
+          className="flex flex-col gap-2 sm:flex-row"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void lookup();
+          }}
+        >
+          <label className="min-w-0 flex-1">
+            <span className="sr-only">{vt('m30d267a9ffa2')}</span>
+            <Input
+              placeholder={vt('m30d267a9ffa2')}
+              value={reference}
+              maxLength={128}
+              disabled={lookupBusy}
+              onChange={(event) => setReference(event.target.value)}
+            />
+          </label>
+          <Button
+            type="submit"
+            className="h-11"
+            disabled={lookupBusy || !reference.trim()}
+          >
+            {lookupBusy ? vt('m4115f461d951') : vt('m4e4119887045')}
+          </Button>
+        </form>
+        {lookupError && (
+          <p role="alert" className="text-sm text-red-700">
+            {lookupError}
+          </p>
+        )}
+        {found && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <p role="status" className="text-sm text-[#526A5B]">
+                {vt('ma338844a37f9')} {found.orderReference}
+              </p>
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-11"
+                onClick={() => setFound(undefined)}
+              >
+                {vt('m206f173f87e3')}{' '}
+              </Button>
+            </div>
+            <OrderCard
+              order={found}
+              businessId={businessId}
+              returnTo={returnTo}
+            />
+          </div>
+        )}
+      </section>
     </div>
   );
 }

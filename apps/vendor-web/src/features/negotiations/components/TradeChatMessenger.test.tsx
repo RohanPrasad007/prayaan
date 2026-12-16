@@ -29,6 +29,7 @@ const businessId = '550e8400-e29b-41d4-a716-446655440001';
 const sellerId = '550e8400-e29b-41d4-a716-446655440002';
 const mocks = vi.hoisted(() => ({
   activeBusinessId: '550e8400-e29b-41d4-a716-446655440001',
+  search: '',
   getNegotiations: vi.fn(),
   sendChatMessage: vi.fn(),
   rejectOffer: vi.fn(),
@@ -45,7 +46,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/features/auth/auth-context', () => ({
   useAuth: () => ({ status: 'authenticated', user: { id: 'user-1' } }),
 }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(mocks.search),
+  useRouter: () => ({ push: mocks.push }),
+}));
 vi.mock('@/features/workspace/workspace-context', () => ({
   useWorkspace: () => ({
     activeWorkspace: 'BUYER',
@@ -110,6 +114,7 @@ async function enabledButton(name: string | RegExp) {
 }
 
 beforeEach(() => {
+  mocks.search = '';
   mocks.activeBusinessId = businessId;
   for (const mock of Object.values(mocks)) {
     if (typeof mock !== 'string') mock.mockReset();
@@ -128,10 +133,10 @@ it('hides conversations from a different selected business', async () => {
   mocks.activeBusinessId = '550e8400-e29b-41d4-a716-446655440099';
   renderChat();
   expect(
-    await screen.findByText('No discussions match criteria.'),
+    await screen.findByText('No trade conversations yet.'),
   ).toBeInTheDocument();
   expect(
-    screen.queryByRole('button', { name: /Counter Offer/ }),
+    screen.queryByRole('button', { name: /Counter/ }),
   ).not.toBeInTheDocument();
   expect(screen.queryByText('Pune Mills')).not.toBeInTheDocument();
 });
@@ -149,7 +154,7 @@ it('requires the seller to publish a draft before response actions appear', asyn
     await screen.findByRole('button', { name: 'Publish offer to buyer' }),
   ).toBeInTheDocument();
   expect(
-    screen.queryByRole('button', { name: 'Counter Offer' }),
+    screen.queryByRole('button', { name: 'Counter' }),
   ).not.toBeInTheDocument();
   fireEvent.click(
     await waitFor(() => {
@@ -219,7 +224,7 @@ it('keeps counter terms editable when the connected API rejects them', async () 
   renderChat();
   fireEvent.click(
     await waitFor(() => {
-      const button = screen.getByRole('button', { name: 'Counter Offer' });
+      const button = screen.getByRole('button', { name: 'Counter' });
       expect(button).toBeEnabled();
       return button;
     }),
@@ -252,7 +257,7 @@ it('does not lock a deal locally when connected acceptance fails', async () => {
   mocks.getNegotiationById.mockResolvedValue(withOffer);
   mocks.acceptOffer.mockRejectedValue(new Error('Acceptance unavailable'));
   renderChat();
-  fireEvent.click(await enabledButton(/Accept & Lock Deal/));
+  fireEvent.click(await enabledButton(/Accept offer/));
   const dialog = await screen.findByRole('dialog');
   fireEvent.click(
     within(dialog).getByRole('button', { name: 'Accept & Lock Deal' }),
@@ -318,7 +323,7 @@ it('requires the real delivery gate before converting and never mutates the cart
     new Error('Conversion unavailable'),
   );
   renderChat();
-  fireEvent.click(await enabledButton(/Proceed to Freight & Cart/));
+  fireEvent.click(await enabledButton(/Create order/));
   expect(
     await screen.findByLabelText('Accepted agreement delivery gate'),
   ).toHaveTextContent(thread.id);
@@ -346,7 +351,7 @@ it("opens the accepted offer's own gate confirmation instead of the legacy cart 
   mocks.getNegotiationById.mockResolvedValue(accepted);
   mocks.convertOfferToCart.mockResolvedValue(undefined);
   renderChat();
-  fireEvent.click(await enabledButton(/Proceed to Freight & Cart/));
+  fireEvent.click(await enabledButton(/Create order/));
   expect(
     await screen.findByLabelText('Accepted agreement delivery gate'),
   ).toHaveTextContent(thread.id);
@@ -409,7 +414,7 @@ it('edits the second mixed-unit product while preserving the entire pinned count
     proposerBusinessId: businessId,
   });
   renderChat();
-  fireEvent.click(await enabledButton('Counter Offer'));
+  fireEvent.click(await enabledButton('Counter'));
   fireEvent.change(screen.getByLabelText('Unit price · Oil (₹/LITRE)'), {
     target: { value: '2.25' },
   });
@@ -442,7 +447,7 @@ it('edits the second mixed-unit product while preserving the entire pinned count
 });
 it('retains an unsaved counter draft and blocks it when a background revision changes', async () => {
   const view = renderChat();
-  fireEvent.click(await enabledButton('Counter Offer'));
+  fireEvent.click(await enabledButton('Counter'));
   const input = screen.getByLabelText('Unit price · Wheat (₹/MT)');
   fireEvent.change(input, { target: { value: '77.45' } });
   await act(async () => {
@@ -635,7 +640,7 @@ it('sends a message once and clears only the confirmed conversation draft', asyn
   };
   mocks.sendChatMessage.mockResolvedValue(updated);
   renderChat();
-  await enabledButton('Counter Offer');
+  await enabledButton('Counter');
   fireEvent.change(screen.getByLabelText('Message', { exact: true }), {
     target: { value: 'Confirm loading gate' },
   });
@@ -659,3 +664,117 @@ for (const status of ['rejected', 'withdrawn', 'expired', 'unknown'] as const) {
     expect(mocks.sendChatMessage).not.toHaveBeenCalled();
   });
 }
+
+it('opens the requested authorized conversation instead of the first row', async () => {
+  const second = {
+    ...thread,
+    id: '550e8400-e29b-41d4-a716-446655440004',
+    productTitle: 'Rice',
+  };
+  mocks.search = `offer=${second.id}`;
+  mocks.getNegotiations.mockResolvedValue([thread, second]);
+  mocks.getNegotiationById.mockResolvedValue(second);
+  renderChat();
+  await waitFor(() =>
+    expect(mocks.getNegotiationById).toHaveBeenCalledWith(second.id),
+  );
+  expect(mocks.getNegotiationById).not.toHaveBeenCalledWith(thread.id);
+});
+it('does not resolve an unauthorized deep link to a different first conversation', async () => {
+  mocks.search = 'offer=not-in-this-business';
+  renderChat();
+  await screen.findByRole('button', { name: /Wheat/ });
+  expect(mocks.getNegotiationById).not.toHaveBeenCalled();
+});
+
+it('retains text typed while an earlier message is being sent', async () => {
+  let resolve!: (value: NegotiationThread) => void;
+  mocks.sendChatMessage.mockImplementation(
+    () =>
+      new Promise<NegotiationThread>((done) => {
+        resolve = done;
+      }),
+  );
+  renderChat();
+  await enabledButton('Counter');
+  const input = screen.getByRole('textbox', { name: 'Message' });
+  fireEvent.change(input, { target: { value: 'First message' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+  await waitFor(() => expect(mocks.sendChatMessage).toHaveBeenCalledOnce());
+  fireEvent.change(input, { target: { value: 'Next message being drafted' } });
+  await act(async () => resolve(thread));
+  expect(input).toHaveValue('Next message being drafted');
+});
+
+it('does not jump on the first incoming message while reading terms and drafting', async () => {
+  const view = renderChat();
+  await enabledButton('Counter');
+  const log = screen.getByRole('log', { name: 'Trade messages' });
+  Object.defineProperty(log, 'scrollHeight', {
+    configurable: true,
+    value: 1000,
+  });
+  Object.defineProperty(log, 'clientHeight', {
+    configurable: true,
+    value: 300,
+  });
+  log.scrollTop = 100;
+  fireEvent.scroll(log);
+  fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), {
+    target: { value: 'My draft' },
+  });
+  act(() =>
+    view.client.setQueryData(
+      ['vendor', 'offer-detail', 'user-1', businessId, thread.id],
+      {
+        ...thread,
+        messages: [
+          {
+            id: 'first',
+            threadId: thread.id,
+            senderId: sellerId,
+            senderRole: 'seller',
+            senderName: 'Seller',
+            text: 'First incoming reply',
+            createdAt: '2026-12-14T00:00:00Z',
+          },
+        ],
+      },
+    ),
+  );
+  await screen.findByText('First incoming reply');
+  expect(log.scrollTop).toBe(100);
+  expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue(
+    'My draft',
+  );
+  expect(
+    screen.getByRole('button', { name: 'New messages · Jump to latest' }),
+  ).toBeInTheDocument();
+});
+
+it('keeps a counter draft mounted when only the background inbox refresh fails', async () => {
+  const view = renderChat();
+  fireEvent.click(await enabledButton('Counter'));
+  const price = screen.getByLabelText('Unit price · Wheat (₹/MT)');
+  fireEvent.change(price, { target: { value: '77.45' } });
+  mocks.getNegotiations.mockRejectedValue(
+    new Error('Inbox temporarily unavailable'),
+  );
+  await act(async () => {
+    await view.client.refetchQueries({
+      queryKey: ['vendor', 'trade-conversations'],
+    });
+  });
+  expect(price).toBeInTheDocument();
+  expect(price).toHaveValue('77.45');
+});
+
+it('does not offer accept or counter when the current proposer is unknown', async () => {
+  const unknown = { ...thread, proposerBusinessId: undefined };
+  mocks.getNegotiations.mockResolvedValue([unknown]);
+  mocks.getNegotiationById.mockResolvedValue(unknown);
+  renderChat();
+  await screen.findByText('Response status unavailable');
+  expect(screen.queryByRole('button', { name: 'Accept offer' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Counter' })).toBeNull();
+});

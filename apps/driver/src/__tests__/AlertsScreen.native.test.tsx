@@ -30,9 +30,11 @@ jest.mock('lucide-react-native', () => ({
   CheckCircle2: () => null,
 }));
 const mockDriver = { driverId: 'driver' };
-jest.mock('@/src/stores/useAuthStore', () => ({
-  useAuthStore: { getState: () => ({ driver: mockDriver }) },
-}));
+jest.mock('@/src/stores/useAuthStore', () => {
+  const useAuthStore = (select: any) => select({ driver: mockDriver });
+  useAuthStore.getState = () => ({ driver: mockDriver });
+  return { useAuthStore };
+});
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush }),
   useFocusEffect: (effect: any) =>
@@ -83,6 +85,7 @@ const notification = {
 } satisfies InAppNotification;
 beforeEach(() => {
   jest.clearAllMocks();
+  mockDriver.driverId = 'driver';
   jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   (notificationRepository.getNotifications as jest.Mock).mockResolvedValue({
     success: true,
@@ -190,3 +193,43 @@ it.each(Object.values(poolRouteNotificationVariants))(
     }
   },
 );
+
+it('labels an explicit trip destination as View trip even when its display type is general', async () => {
+  await render(<Alerts />);
+  await screen.findByText('Pickup ready');
+  expect(screen.getByText('VIEW TRIP →')).toBeTruthy();
+  expect(screen.getByText('Unread')).toBeTruthy();
+});
+
+it('clears old alert state on account switch and discards its late read', async () => {
+  let finish!: (value: unknown) => void;
+  (notificationRepository.getNotifications as jest.Mock).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const view = await render(<Alerts />);
+  await waitFor(() =>
+    expect(notificationRepository.getNotifications).toHaveBeenCalledTimes(1),
+  );
+  mockDriver.driverId = 'new-driver';
+  (notificationRepository.getNotifications as jest.Mock).mockResolvedValue({
+    success: true,
+    data: [
+      {
+        ...notification,
+        driverId: 'new-driver',
+        notificationId: 'new',
+        title: 'New account notice',
+      },
+    ],
+  });
+  await view.rerender(<Alerts />);
+  await screen.findByText('New account notice');
+  await languageAct(async () => {
+    finish({ success: true, data: [notification] });
+  });
+  expect(screen.queryByText('Pickup ready')).toBeNull();
+  expect(screen.getByText('New account notice')).toBeTruthy();
+});

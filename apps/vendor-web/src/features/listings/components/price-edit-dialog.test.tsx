@@ -33,7 +33,10 @@ describe('price edit mutation', () => {
   beforeEach(() => vi.mocked(listingService.updateListingPrice).mockReset());
 
   it('sends a price change for the active business and refreshes listings', async () => {
-    vi.mocked(listingService.updateListingPrice).mockResolvedValue(product);
+    vi.mocked(listingService.updateListingPrice).mockResolvedValue({
+      ...product,
+      sellerAskingPricePerUnit: 125,
+    });
     const onPriceUpdated = vi.fn();
     render(
       <QueryClientProvider

@@ -10,7 +10,10 @@ import { beforeEach, afterEach, it, expect, vi } from 'vitest';
 import { EditVehiclePage } from './view';
 import { vehicleService } from '@/services/vehicle.service';
 import { httpClient } from '@/api/client/httpClient';
-import { createSuccessFeedback } from '@/services/operationFeedback';
+import {
+  createErrorFeedback,
+  createSuccessFeedback,
+} from '@/services/operationFeedback';
 import {
   referenceCategories,
   referenceModels,
@@ -288,4 +291,28 @@ it('keeps editing closed when the backend does not supply authoritative edit fla
   expect(
     screen.queryByRole('button', { name: /SAVE CHANGES/i }),
   ).not.toBeInTheDocument();
+});
+
+it('allows idle edits without optional model metadata and retains measured draft after a server failure', async () => {
+  vi.mocked(vehicleService.getVehicleById).mockResolvedValue({
+    ...vehicle,
+    categoryName: '',
+    makeModel: '',
+  } as never);
+  const update = vi
+    .spyOn(vehicleService, 'safeUpdateVehicle')
+    .mockResolvedValue(
+      createErrorFeedback('Vehicle changed. Refresh before retrying.'),
+    );
+  mount();
+  const payload = await screen.findByTestId('edit-vehicle-payload');
+  fireEvent.change(payload, { target: { value: '12.345' } });
+  fireEvent.click(screen.getByRole('button', { name: /SAVE CHANGES/i }));
+  await waitFor(() => expect(update).toHaveBeenCalledOnce());
+  expect(payload).toHaveValue(12.345);
+  expect(screen.getByLabelText('Body description')).toHaveValue(
+    'Legacy custom body',
+  );
+  expect(screen.getByText('12.345 tonnes = 12,345 kg')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /SAVE CHANGES/i })).toBeEnabled();
 });

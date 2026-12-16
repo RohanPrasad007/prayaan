@@ -1,0 +1,29 @@
+{
+  "name": "@vt/i18n",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./react": "./src/react.tsx",
+    "./preference": "./src/preference.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test src/core.test.ts src/preference.test.ts"
+  },
+  "dependencies": {
+    "i18next": "27.2.12",
+    "react-i18next": "18.0.3"
+  },
+  "peerDependencies": {
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "tsx": "4.20.6",
+    "typescript": "7.0.2",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3"
+  }
+}

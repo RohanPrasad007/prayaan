@@ -117,7 +117,7 @@ test('admin queue supports navigation, kind filter, pagination, empty and error 
       .getByRole('link', { name: 'Review Desk' }),
   ).toHaveAttribute('aria-current', 'page');
   await expect(
-    page.getByRole('link', { name: /REGISTRATION CERTIFICATE/ }),
+    page.getByRole('link', { name: /Registration certificate/ }),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Next page' }).click();
   await expect(
@@ -136,7 +136,7 @@ test('admin queue supports navigation, kind filter, pagination, empty and error 
     .toBe(true);
   await page.getByLabel('Submission type').selectOption('');
   await expect(
-    page.getByRole('link', { name: /REGISTRATION CERTIFICATE/ }),
+    page.getByRole('link', { name: /Registration certificate/ }),
   ).toBeVisible();
   fail = true;
   await page.getByRole('button', { name: 'Refresh queue' }).click();
@@ -144,12 +144,12 @@ test('admin queue supports navigation, kind filter, pagination, empty and error 
     'Queue unavailable',
   );
   await expect(
-    page.getByRole('link', { name: /REGISTRATION CERTIFICATE/ }),
+    page.getByRole('link', { name: /Registration certificate/ }),
   ).toHaveCount(0);
   fail = false;
   await page.getByRole('button', { name: 'Refresh queue' }).click();
   await expect(
-    page.getByRole('link', { name: /REGISTRATION CERTIFICATE/ }),
+    page.getByRole('link', { name: /Registration certificate/ }),
   ).toBeVisible();
 });
 test('manual approval records real checks and expiry then reloads authoritative history; mobile and axe', async ({
@@ -442,7 +442,7 @@ test('changed history on preflight prevents a stale write; server denial hides p
   denied = true;
   await page.getByRole('button', { name: 'Refresh evidence' }).click();
   await expect(page.getByRole('main').getByRole('alert')).toContainText(
-    'Staff access revoked',
+    'Staff access denied',
   );
   await expect(page.getByAltText('Submitted document evidence')).toHaveCount(0);
 });
@@ -665,7 +665,15 @@ test('a definitive evidence conflict lets staff correct the decision rather than
   await page.goto(`/document-reviews/VEHICLE_DOCUMENT/${vehicle}`);
   await fillReview(page);
   await page.getByRole('button', { name: 'Save manual decision' }).click();
-  await expect(page.getByText('Stored evidence differs')).toBeVisible();
+  await expect(page.getByRole('main').getByRole('alert')).toContainText(
+    'DOCUMENT_EVIDENCE_MISSING',
+  );
+  await expect(page.getByRole('main').getByRole('alert')).toContainText(
+    'do not approve unseen evidence',
+  );
+  await expect(
+    page.getByText('Stored evidence differs', { exact: true }),
+  ).toHaveCount(0);
   await expect(page.getByLabel('Decision reason')).toBeEnabled();
   expect(
     await page.evaluate(

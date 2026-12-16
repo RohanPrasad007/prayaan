@@ -1,42 +1,48 @@
 'use client';
-import { BusinessReviews } from '@/features/reviews/business-reviews';
-
-import React, { use } from 'react';
+import { use } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import {
-  ArrowLeft,
-  MapPin,
-  ShieldCheck,
-  Truck,
-  Boxes,
-  Calendar,
-  Clock,
-  Package,
-  Loader2,
-} from 'lucide-react';
+import { ArrowLeft, MapPin, Package, Loader2 } from 'lucide-react';
 import { catalogueService } from '@/services';
-import { vendorPublicEnv } from '@/env/client';
 import { useAuth } from '@/features/auth/auth-context';
 import { useWorkspace } from '@/features/workspace/workspace-context';
 import { vendorQueryKeys } from '@/features/query/keys';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { BusinessReviews } from '@/features/reviews/business-reviews';
 import { BenchmarkComparisonCard } from '@/features/catalogue/components/benchmark-comparison-card';
 import { OfficialMandiReference } from '@/features/catalogue/components/official-mandi-reference';
 import { ProductProcurementCard } from '@/features/catalogue/components/product-procurement-card';
 import { UnitConversion } from '@/features/wholesale/unit-conversion';
-import { SaleUnitDetails } from '@/features/wholesale/sale-unit-details';
+import {
+  safeCatalogueReturn,
+  shippingPacking,
+} from '@/features/catalogue/catalogue-view';
+import {
+  useWorkflowError,
+  useWorkflowLocale,
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
 
 interface ProductDetailPageProps {
   params: Promise<{ id: string }>;
 }
-
 export default function ProductDetailPage({ params }: ProductDetailPageProps) {
+  const workflowError = useWorkflowError();
+
+  const workflowText = useWorkflowPresentation();
+
+  const workflowLocale = useWorkflowLocale();
+
+  const vt = useWorkflowMessages();
+
   const { id } = use(params);
   const { user, status } = useAuth();
   const { activeBusinessId } = useWorkspace();
+  const searchParams = useSearchParams();
+  const returnTo = safeCatalogueReturn(searchParams.get('returnTo'));
   const businessId = activeBusinessId || user?.business?.id || '';
   const productQuery = useQuery({
     queryKey: vendorQueryKeys.catalogueProduct(user?.id ?? '', businessId, id),
@@ -49,9 +55,9 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
   if (status === 'unauthenticated' || status === 'expired') {
     return (
       <p className="container mx-auto px-4 py-8">
-        Sign in to view this lot.{' '}
+        {vt('m60da928e97a3')}{' '}
         <Link href="/login" className="underline">
-          Go to sign in
+          {vt('m27a0d553bf29')}
         </Link>
       </p>
     );
@@ -59,7 +65,7 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
   if (status === 'authenticated' && !businessId) {
     return (
       <p role="alert" className="container mx-auto px-4 py-8">
-        Select an active business to view this lot.
+        {vt('m417c9abd084c')}
       </p>
     );
   }
@@ -67,9 +73,7 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
     return (
       <div className="container mx-auto space-y-3 px-4 py-24 text-center">
         <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" />
-        <p className="font-mono text-sm text-muted-foreground">
-          Loading consignment details...
-        </p>
+        <p className="text-sm text-muted-foreground">{vt('m8402c61dae01')}</p>
       </div>
     );
   }
@@ -87,26 +91,32 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
         </div>
         <h2 className="font-space text-2xl font-bold text-foreground">
           {productQuery.isError && !notFound
-            ? 'Lot unavailable'
-            : 'Lot Not Found'}
+            ? vt('mebce1277cb84')
+            : vt('m0a4613db0e15')}
         </h2>
         <p className="font-sans text-sm text-muted-foreground">
           {productQuery.isError && !notFound ? (
-            productQuery.error.message
+            workflowError(productQuery.error)
           ) : (
             <>
-              The requested agricultural listing with reference code{' '}
-              <code className="font-mono text-primary">&ldquo;{id}&rdquo;</code>{' '}
-              could not be located in the current mandi feed.
+              {vt('m59761e3503a9')}{' '}
+              <code className="font-mono text-primary">
+                {vt('mc2dcdc8db2cd')}
+                {id}
+                {vt('md1fc8381e22d')}
+              </code>{' '}
+              {vt('m0b44b4d395da')}
             </>
           )}
         </p>
         {productQuery.isError && !notFound && (
-          <Button onClick={() => void productQuery.refetch()}>Retry</Button>
+          <Button onClick={() => void productQuery.refetch()}>
+            {vt('m942087cc2d41')}
+          </Button>
         )}
         <Button asChild variant="outline">
-          <Link href="/catalogue">
-            <ArrowLeft className="mr-1.5 h-4 w-4" /> Return to Catalogue
+          <Link href={returnTo}>
+            <ArrowLeft className="mr-1.5 h-4 w-4" /> {vt('m795d6fc9bcf5')}
           </Link>
         </Button>
       </div>
@@ -114,343 +124,187 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
   }
 
   const product = productQuery.data;
-  const isOutOfStock =
-    product.supplyMode !== 'ON_DEMAND' &&
-    (product.availableQuantity <= 0 || product.status === 'out_of_stock');
-
+  const packing = shippingPacking(product),
+    pickup = product.pickupLocation;
+  const date = Date.parse(product.createdAt);
+  const availability =
+    product.status === 'draft'
+      ? 'Draft'
+      : product.status === 'inactive'
+        ? 'Unavailable'
+        : product.supplyMode === 'ON_DEMAND'
+          ? 'Made to order'
+          : product.availableQuantity < product.minimumOrderQuantity
+            ? 'Out of stock'
+            : 'In stock';
   return (
-    <div className="container mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
-      {/* Breadcrumb Navigation & Back Link */}
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <nav
-          aria-label="Breadcrumb"
-          className="flex items-center gap-2 font-mono text-xs text-muted-foreground"
-        >
-          <Link
-            href="/dashboard"
-            className="transition-colors hover:text-primary"
-          >
-            Dashboard
-          </Link>
-          <span>/</span>
-          <Link
-            href="/catalogue"
-            className="transition-colors hover:text-primary"
-          >
-            Catalogue
-          </Link>
-          <span>/</span>
-          <span className="font-bold text-[#165B33] uppercase">
-            {product.commodity}
-          </span>
-          <span>/</span>
-          <span className="max-w-xs truncate font-bold text-[#112218]">
-            {product.title}
-          </span>
-        </nav>
-
-        <Button
-          asChild
-          variant="outline"
-          size="sm"
-          className="h-8 self-start border border-[#D7E4DC] font-mono text-xs font-bold sm:self-auto"
-        >
-          <Link href="/catalogue">
-            <ArrowLeft className="mr-1.5 h-3.5 w-3.5" /> Back to Catalogue
-          </Link>
-        </Button>
-      </div>
-
-      {/* Hero Title & Seller Header */}
-      <div className="space-y-3 border-b-2 border-[#D7E4DC] pb-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge
-            variant="secondary"
-            className="border border-[#165B33] bg-[#E6F4EC] font-mono text-xs font-bold text-[#104426] uppercase"
-          >
-            {product.commodity}
-          </Badge>
-          {product.variety && (
-            <Badge
-              variant="outline"
-              className="border-[#D7E4DC] bg-white font-mono text-xs text-[#475D50]"
-            >
-              Variety: {product.variety}
-            </Badge>
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+      <Button asChild variant="ghost" className="min-h-11 px-0">
+        <Link href={returnTo}>
+          <ArrowLeft className="mr-2 h-4 w-4" />
+          {vt('m76a2f669b43a')}
+        </Link>
+      </Button>
+      <header className="space-y-3">
+        <div className="flex flex-wrap gap-2">
+          <Badge variant="outline">{workflowText(availability)}</Badge>
+          {product.productType && (
+            <Badge variant="secondary">{product.productType}</Badge>
           )}
-          <Badge
-            variant={isOutOfStock ? 'destructive' : 'outline'}
-            className="font-mono text-xs uppercase"
-          >
-            {product.supplyMode === 'ON_DEMAND'
-              ? 'Declared on-demand supply'
-              : isOutOfStock
-                ? 'Lot Exhausted (0 Available)'
-                : 'Active Mandi Lot'}
-          </Badge>
         </div>
-
-        <h1 className="font-space text-2xl font-bold tracking-tight text-[#112218] sm:text-4xl">
+        <h1 className="text-3xl font-semibold tracking-tight break-words sm:text-4xl">
           {product.title}
         </h1>
-
-        {/* Origin and Verified Merchant Info */}
-        <div className="flex flex-wrap items-center gap-3 text-xs text-[#475D50] sm:text-sm">
-          <div className="flex items-center gap-1.5 font-medium">
-            <MapPin className="h-4 w-4 shrink-0 text-[#165B33]" />
-            <span>{product.originLocation}</span>
-          </div>
-
-          <span className="text-[#D7E4DC]">•</span>
-
-          <div className="flex items-center gap-1.5 font-medium text-[#112218]">
-            <ShieldCheck className="h-4 w-4 shrink-0 text-[#15803D]" />
-            <span>
-              Supplier: <strong>{product.sellerBusinessName}</strong>
-            </span>
-          </div>
-
-          <span className="text-[#D7E4DC]">•</span>
-
-          {/* Merchant Verification Badge */}
-          <Badge
-            variant="outline"
-            className="border-[#15803D] bg-[#F4F9F4] px-2 py-0 font-mono text-[10px] text-[#15803D]"
+        <p className="text-base">
+          {vt('m928a5282613b')}{' '}
+          <strong>{product.sellerBusinessName || vt('m065580b69530')}</strong>
+        </p>
+        <p className="flex items-start gap-2 text-sm text-muted-foreground">
+          <MapPin className="mt-0.5 h-4 w-4 shrink-0" />
+          {product.originLocation || vt('mfafe35aa9525')}
+        </p>
+      </header>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="min-w-0 lg:col-start-2 lg:row-start-1">
+          <ProductProcurementCard
+            product={product}
+            fresh={!productQuery.isFetching}
+          />
+        </div>
+        <div className="min-w-0 space-y-5 lg:col-start-1 lg:row-start-1">
+          <section
+            aria-label={vt('m5dd0e61daaf1')}
+            className="space-y-4 rounded-xl border bg-white p-5"
           >
-            Listed Supplier
-          </Badge>
-        </div>
-      </div>
-
-      <BusinessReviews
-        businessId={product.sellerId}
-        label={product.sellerBusinessName || 'Seller business'}
-      />
-      {/* Main Two-Column Layout */}
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
-        {/* Left Column (Specs, Benchmark, Logistics) */}
-        <div className="space-y-6 lg:col-span-2">
-          {/* APMC Benchmark Segregated Presentation */}
-          <BenchmarkComparisonCard
-            askingPrice={product.sellerAskingPricePerUnit}
-            unit={product.unit}
-            benchmark={product.marketBenchmark}
-          />
-          <OfficialMandiReference
-            commodityId={product.commodityId}
-            state={product.originState}
-            unit={product.unit}
-            userId={user?.id ?? ''}
-            businessId={businessId}
-          />
-          <SaleUnitDetails
-            unit={product.unit}
-            unitsPerPack={product.unitsPerPack}
-            quantity={product.minimumOrderQuantity}
-          />
-          <UnitConversion
-            unit={product.unit}
-            quantity={product.minimumOrderQuantity}
-            userId={status === 'authenticated' ? (user?.id ?? '') : ''}
-            businessId={businessId}
-          />
-
-          {/* Specification Details Card */}
-          <Card className="shadow-earth-sm border border-[#D7E4DC] bg-white">
-            <CardHeader className="border-b border-[#D7E4DC] p-4 pb-3">
-              <CardTitle className="font-space flex items-center gap-2 text-base font-bold text-[#112218]">
-                <Boxes className="h-4 w-4 text-[#165B33]" />
-                Commodity &amp; Packaging Specifications
-              </CardTitle>
-            </CardHeader>
-
-            <CardContent className="space-y-4 p-4">
-              {product.description && (
-                <div className="rounded border border-[#D7E4DC] p-3 text-sm">
-                  <h3 className="font-bold">Seller listing notes</h3>
-                  <p className="whitespace-pre-wrap">{product.description}</p>
-                </div>
+            <h2 className="text-lg font-semibold">{vt('m5ea44e2223c4')}</h2>
+            <div className="rounded-lg bg-[#F0F5F2] p-4">
+              <p className="font-semibold">
+                {vt('m928a5282613b')} {product.unit}
+              </p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {vt('mf15f3738efd9')}
+              </p>
+            </div>
+            <h3 className="font-medium">{workflowText(packing.title)}</h3>
+            <p className="text-sm">{workflowText(packing.detail)}</p>
+            {packing.measurements && (
+              <p className="text-sm text-muted-foreground">
+                {workflowText(packing.measurements)}
+              </p>
+            )}
+            <p className="text-sm text-muted-foreground">
+              {vt('m39b806ff6e71')}
+            </p>
+          </section>
+          <section
+            aria-label={vt('mb6b4d72ca299')}
+            className="space-y-4 rounded-xl border bg-white p-5"
+          >
+            <h2 className="text-lg font-semibold">{vt('m14392fbf1bf7')}</h2>
+            <p className="font-medium">
+              {pickup?.address || product.originLocation || vt('mdec97bb9b1aa')}
+            </p>
+            {pickup?.city &&
+              pickup.city !== (pickup.address || product.originLocation) && (
+                <p className="text-sm text-muted-foreground">{pickup.city}</p>
               )}
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {product.category && (
-                  <div className="rounded border border-[#D7E4DC] bg-[#F0F5F2] p-3 font-mono">
-                    <span className="block text-[10px] text-[#526A5B] uppercase">
-                      B2B Category
-                    </span>
-                    <span className="block truncate text-sm font-bold text-[#112218]">
-                      {product.category}
-                    </span>
-                  </div>
-                )}
-
-                {product.subcategory && (
-                  <div className="rounded border border-[#D7E4DC] bg-[#F0F5F2] p-3 font-mono">
-                    <span className="block text-[10px] text-[#526A5B] uppercase">
-                      Subcategory
-                    </span>
-                    <span className="block truncate text-sm font-bold text-[#112218]">
-                      {product.subcategory}
-                    </span>
-                  </div>
-                )}
-
-                <div className="rounded border border-[#D7E4DC] bg-[#F0F5F2] p-3 font-mono">
-                  <span className="block text-[10px] text-[#526A5B] uppercase">
-                    Standardized Unit
-                  </span>
-                  <span className="text-sm font-bold text-[#112218]">
-                    {product.unit}
-                  </span>
+            <p className="text-sm">
+              {pickup?.confirmed
+                ? vt('m8b62b67b0235', {
+                    v0: pickup.gateVersion
+                      ? ` · gate version ${pickup.gateVersion}`
+                      : '',
+                  })
+                : vt('mca550f336f83')}
+            </p>
+            <div className="border-t pt-4">
+              <h3 className="font-medium">{vt('me4fa8d6cc7f6')}</h3>
+              <p className="mt-2 text-sm text-muted-foreground">
+                {vt('mdf8b6754f3e6')}
+              </p>
+              <p className="mt-2 text-sm">
+                {vt('m33fc1ec608ab')} <strong>{vt('m07bac7c1925d')}</strong>
+              </p>
+            </div>
+          </section>
+          {product.description && (
+            <section className="space-y-3 rounded-xl border bg-white p-5">
+              <h2 className="text-lg font-semibold">{vt('m6de2d3c4af70')}</h2>
+              <p className="text-sm break-words whitespace-pre-wrap">
+                {product.description}
+              </p>
+            </section>
+          )}
+          <details className="rounded-xl border bg-white p-5">
+            <summary className="min-h-6 cursor-pointer font-semibold">
+              {vt('m4c246c633818')}
+            </summary>
+            <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
+              {[
+                ['Category', product.category || 'Not recorded'],
+                ['Subcategory', product.subcategory || 'Not recorded'],
+                ['Variety', product.variety || 'Not recorded'],
+                ['Grade', product.grade || 'Not recorded'],
+                [
+                  'Listed',
+                  Number.isFinite(date)
+                    ? new Date(date).toLocaleDateString(workflowLocale, {
+                        dateStyle: 'medium',
+                      })
+                    : 'Date unavailable',
+                ],
+                ['Listing reference', product.id],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <dt className="text-muted-foreground">
+                    {workflowText(label)}
+                  </dt>
+                  <dd className="mt-1 font-medium break-words">{value}</dd>
                 </div>
-
-                <div className="rounded border border-[#D7E4DC] bg-[#F0F5F2] p-3 font-mono">
-                  <span className="block text-[10px] text-[#526A5B] uppercase">
-                    Quality Grade
-                  </span>
-                  <span className="text-sm font-bold text-[#112218]">
-                    {product.grade || 'Not provided'}
-                  </span>
-                </div>
-
-                <div className="rounded border border-[#D7E4DC] bg-[#F0F5F2] p-3 font-mono">
-                  <span className="block text-[10px] text-[#526A5B] uppercase">
-                    Packaging Type
-                  </span>
-                  <span className="text-sm font-bold text-[#112218]">
-                    {product.packagingType}
-                  </span>
-                </div>
-
-                <div className="rounded border border-[#D7E4DC] bg-[#F0F5F2] p-3 font-mono">
-                  <span className="block text-[10px] text-[#526A5B] uppercase">
-                    Available Volume
-                  </span>
-                  <span className="num-tabular text-sm font-bold text-[#112218]">
-                    {product.availableQuantity.toLocaleString()} {product.unit}
-                  </span>
-                </div>
-
-                <div className="rounded border border-[#D7E4DC] bg-[#F0F5F2] p-3 font-mono">
-                  <span className="block text-[10px] text-[#526A5B] uppercase">
-                    Minimum Order (MOQ)
-                  </span>
-                  <span className="num-tabular text-sm font-bold text-[#112218]">
-                    {product.minimumOrderQuantity.toLocaleString()}{' '}
-                    {product.unit}
-                  </span>
-                </div>
-
-                <div className="rounded border border-[#D7E4DC] bg-[#F0F5F2] p-3 font-mono">
-                  <span className="block text-[10px] text-[#526A5B] uppercase">
-                    Listing Reference
-                  </span>
-                  <span className="text-sm font-bold text-[#104426]">
-                    {product.id}
-                  </span>
-                </div>
-              </div>
-
-              {/* Pack details & handling specs */}
-              {(product.recommendedPack || product.handlingStorage) && (
-                <div className="space-y-2 rounded border border-[#D7E4DC] bg-[#F0F5F2] p-3 font-mono text-xs">
-                  {product.recommendedPack && (
-                    <div>
-                      <span className="block text-[10px] font-bold text-[#104426] uppercase">
-                        Standard Packaging Configuration:
-                      </span>
-                      <span className="text-[#112218]">
-                        {product.recommendedPack}
-                      </span>
-                    </div>
-                  )}
-                  {product.handlingStorage && (
-                    <div>
-                      <span className="block text-[10px] font-bold text-[#104426] uppercase">
-                        Handling &amp; Storage Protocols:
-                      </span>
-                      <span className="text-[#475D50]">
-                        {product.handlingStorage}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Timestamp & Feed verification */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#D7E4DC] pt-2 font-mono text-xs text-[#526A5B]">
-                <div className="flex items-center gap-1.5">
-                  <Calendar className="h-3.5 w-3.5" />
-                  <span>
-                    Listed:{' '}
-                    {new Date(product.createdAt).toLocaleDateString('en-IN', {
-                      dateStyle: 'medium',
-                    })}
-                  </span>
-                </div>
-                {product.lastPriceUpdatedAt && (
-                  <div className="flex items-center gap-1.5">
-                    <Clock className="h-3.5 w-3.5" />
-                    <span>
-                      Price Updated:{' '}
-                      {new Date(product.lastPriceUpdatedAt).toLocaleTimeString(
-                        'en-IN',
-                        { hour: '2-digit', minute: '2-digit' },
-                      )}
-                    </span>
-                  </div>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Freight & Pooled Consignment Eligibility Card */}
-          <Card className="shadow-earth-sm border border-[#D7E4DC] bg-white">
-            <CardHeader className="border-b border-[#D7E4DC] p-4 pb-3">
-              <CardTitle className="font-space flex items-center gap-2 text-base font-bold text-[#112218]">
-                <Truck className="h-4 w-4 text-[#165B33]" />
-                Corridor Freight &amp; Transport Coordination
-              </CardTitle>
-            </CardHeader>
-
-            <CardContent className="space-y-3 p-4">
-              <div className="flex items-start gap-3 rounded border border-[#D7E4DC] bg-[#F0F5F2] p-3">
-                <div className="mt-0.5 shrink-0 rounded border border-[#165B33] bg-[#E6F4EC] p-1.5 text-[#104426]">
-                  <Truck className="h-4 w-4" />
-                </div>
-                <div className="space-y-1 text-xs">
-                  <span className="font-space block font-bold text-[#112218]">
-                    Shared transport subject to route check
-                  </span>
-                  <p className="leading-relaxed text-[#475D50]">
-                    Pooling eligibility is checked after booking against the
-                    confirmed gates, cargo readiness, compatible vehicle
-                    capacity and current truck route. Listing availability alone
-                    does not confirm an available carrier.
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-2 font-mono text-xs text-[#475D50] sm:grid-cols-2">
-                <div className="flex items-center justify-between rounded border border-[#D7E4DC] bg-white p-2.5">
-                  <span>Dispatch Point:</span>
-                  <strong className="text-[#112218]">
-                    {product.originLocation}
-                  </strong>
-                </div>
-                <div className="flex items-center justify-between rounded border border-[#D7E4DC] bg-white p-2.5">
-                  <span>Transit Readiness:</span>
-                  <strong className="text-[#15803D]">
-                    Seller confirmation required
-                  </strong>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Right Column (Procurement, Order Stepper & Negotiation) */}
-        <div className="space-y-4">
-          <ProductProcurementCard product={product} />
+              ))}
+            </dl>
+            {product.handlingStorage && (
+              <p className="mt-4 text-sm">
+                {vt('m803717a6c355')} {product.handlingStorage}
+              </p>
+            )}
+          </details>
+          <details className="rounded-xl border bg-white p-5">
+            <summary className="min-h-6 cursor-pointer font-semibold">
+              {vt('m7aa1ced19f77')}
+            </summary>
+            <div className="mt-4 space-y-4">
+              <BenchmarkComparisonCard
+                askingPrice={product.sellerAskingPricePerUnit}
+                unit={product.unit}
+                benchmark={product.marketBenchmark}
+              />
+              <OfficialMandiReference
+                commodityId={product.commodityId}
+                state={product.originState}
+                unit={product.unit}
+                userId={user?.id ?? ''}
+                businessId={businessId}
+              />
+              <UnitConversion
+                unit={product.unit}
+                quantity={product.minimumOrderQuantity}
+                userId={status === 'authenticated' ? (user?.id ?? '') : ''}
+                businessId={businessId}
+              />
+            </div>
+          </details>
+          <details className="rounded-xl border bg-white p-5">
+            <summary className="min-h-6 cursor-pointer font-semibold">
+              {vt('m4cb862a77ede')}
+            </summary>
+            <div className="mt-4">
+              <BusinessReviews
+                businessId={product.sellerId}
+                label={product.sellerBusinessName || vt('me4581e4d0bd9')}
+              />
+            </div>
+          </details>
         </div>
       </div>
     </div>

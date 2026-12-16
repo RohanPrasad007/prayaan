@@ -1,3 +1,6 @@
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(state.search),
+}));
 import {
   act,
   fireEvent,
@@ -10,6 +13,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, expect, it, vi } from 'vitest';
 import ProfilePage from './page';
 const state = vi.hoisted(() => ({
+  search: '',
   userId: 'user-a',
   businessId: 'business-a',
   save: vi.fn(),
@@ -58,7 +62,9 @@ vi.mock('@/features/direct-bank/bank-beneficiary', () => ({
   BankBeneficiary: () => null,
 }));
 vi.mock('@/features/locations/business-gates', () => ({
-  BusinessGates: () => null,
+  BusinessGates: () => (
+    <section aria-label="Saved gates">Find an address</section>
+  ),
 }));
 beforeEach(() => {
   vi.clearAllMocks();
@@ -283,4 +289,33 @@ it('retires an old profile completion across a business/account switch', async (
   expect(state.refresh).not.toHaveBeenCalled();
   expect(screen.queryByText('Profile saved.')).not.toBeInTheDocument();
   expect(screen.getByLabelText('Display name')).toHaveValue('Original person');
+});
+
+it('keeps location setup focused and links to normal account management', async () => {
+  state.search = 'setup=gates';
+  try {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ProfilePage />
+      </QueryClientProvider>,
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Set up your locations' }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Account setup progress')).toBeInTheDocument();
+    expect(screen.getAllByRole('region', { name: 'Saved gates' })).toHaveLength(
+      1,
+    );
+    expect(
+      screen.getByRole('link', { name: 'Go to workspace' }),
+    ).toHaveAttribute('href', '/dashboard');
+    expect(
+      screen.queryByRole('heading', { name: 'Your account' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Manage profile & contacts' }),
+    ).toHaveAttribute('href', '/profile');
+  } finally {
+    state.search = '';
+  }
 });

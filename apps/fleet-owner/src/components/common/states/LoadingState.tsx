@@ -1,7 +1,9 @@
+'use client';
 import React from 'react';
 import { Card } from '../Card';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { useWorkflowPresentation } from '@/i18n/workflow-messages';
 
 export interface LoadingStateProps {
   title?: string;
@@ -16,6 +18,8 @@ export const LoadingState: React.FC<LoadingStateProps> = ({
   skeletonLines = 3,
   className,
 }) => {
+  const workflowText = useWorkflowPresentation();
+
   const widths = ['w-full', 'w-[70%]', 'w-[85%]', 'w-[60%]', 'w-[90%]'];
 
   return (
@@ -29,7 +33,7 @@ export const LoadingState: React.FC<LoadingStateProps> = ({
     >
       <div>
         <h2 className="m-0 mb-4 flex items-center justify-between font-archivo text-[15px] font-extrabold text-ink">
-          <span>{title}</span>
+          <span>{workflowText(title)}</span>
           <span className="inline-block h-2 w-2 animate-ping rounded-full bg-rust" />
         </h2>
 
@@ -47,7 +51,7 @@ export const LoadingState: React.FC<LoadingStateProps> = ({
 
         {message && (
           <p className="mt-3 font-archivo text-xs font-medium text-ink-muted">
-            {message}
+            {workflowText(message)}
           </p>
         )}
       </div>

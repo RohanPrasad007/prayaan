@@ -1,3 +1,4 @@
+import { readWebPresentationLanguage } from '@vt/i18n';
 import { readAppValue, removeAppValue } from '@/lib/compatible-storage';
 import { vendorPublicEnv } from '@/env/client';
 import {
@@ -71,6 +72,7 @@ export async function vtFetch<T>(
   const headers = new Headers(customHeaders);
   headers.set('Accept', 'application/json');
   headers.set('X-VT-App', 'vendor');
+  headers.set('X-VT-Language', readWebPresentationLanguage());
   headers.delete('Authorization');
 
   if (body !== undefined && !(body instanceof FormData)) {

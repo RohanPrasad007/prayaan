@@ -11,22 +11,27 @@ import {
 } from '@react-email/components';
 import { emailProductName } from './email-brand.js';
 import { render } from '@react-email/render';
+import {
+  otpMessageCopy,
+  presentationLocales,
+  resolvePresentationLanguage,
+} from './presentation-language.js';
 
 export async function renderOtpEmail(
   code: string,
   purpose: 'sign-in' | 'action confirmation',
   configuredProductName?: string,
+  language: unknown = 'en',
 ) {
   const productName = emailProductName(configuredProductName);
+  const copy = otpMessageCopy(language, productName, code);
   const subject =
-    purpose === 'sign-in'
-      ? `Your ${productName} sign-in code`
-      : `Confirm your ${productName} action`;
-  const text = `Your ${productName} ${purpose} code is ${code}. It expires in 5 minutes. If you did not request this code, ignore this email.`;
+    purpose === 'sign-in' ? copy.signInSubject : copy.actionSubject;
+  const text = purpose === 'sign-in' ? copy.signInText : copy.actionText;
   const html = await render(
     createElement(
       Html,
-      null,
+      { lang: presentationLocales[resolvePresentationLanguage(language)] },
       createElement(Head),
       createElement(Preview, null, subject),
       createElement(
@@ -47,11 +52,13 @@ export async function renderOtpEmail(
               backgroundColor: '#fff',
             },
           },
-          createElement(Heading, null, `${productName} verification`),
+          createElement(Heading, null, copy.heading),
           createElement(
             Text,
             null,
-            `Use this code to ${purpose === 'sign-in' ? 'sign in' : 'confirm your action'}:`,
+            purpose === 'sign-in'
+              ? copy.signInInstruction
+              : copy.actionInstruction,
           ),
           createElement(
             Section,
@@ -65,11 +72,7 @@ export async function renderOtpEmail(
             },
             code,
           ),
-          createElement(
-            Text,
-            null,
-            'The code expires in 5 minutes. If you did not request it, ignore this email.',
-          ),
+          createElement(Text, null, copy.expiry),
         ),
       ),
     ),

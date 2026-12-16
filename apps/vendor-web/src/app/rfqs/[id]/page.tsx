@@ -27,12 +27,23 @@ import { Skeleton } from '@vt/ui/components/skeleton';
 import { BidComparisonMatrix } from '@/features/rfq/components/bid-comparison-matrix';
 import { SubmitBidDialog } from '@/features/rfq/components/submit-bid-dialog';
 import { TradeMandiReference } from '@/features/catalogue/components/trade-mandi-reference';
+import {
+  useWorkflowError,
+  useWorkflowLocale,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
 
 interface RFQDetailPageProps {
   params: Promise<{ id: string }>;
 }
 
 export default function RFQDetailPage({ params }: RFQDetailPageProps) {
+  const workflowError = useWorkflowError();
+
+  const workflowLocale = useWorkflowLocale();
+
+  const vt = useWorkflowMessages();
+
   const { id } = use(params);
   const queryClient = useQueryClient();
   const { user, status } = useAuth();
@@ -62,16 +73,16 @@ export default function RFQDetailPage({ params }: RFQDetailPageProps) {
   if (status === 'authenticated' && !businessId) {
     return (
       <p role="alert" className="container mx-auto px-4 py-8">
-        Select an active business to view this RFQ.
+        {vt('mb1688ecc937b')}
       </p>
     );
   }
   if (status === 'unauthenticated' || status === 'expired') {
     return (
       <p className="container mx-auto px-4 py-8">
-        Sign in to view this RFQ.{' '}
+        {vt('m2e2c51f28e0b')}{' '}
         <Link href="/login" className="underline">
-          Go to sign in
+          {vt('m27a0d553bf29')}
         </Link>
       </p>
     );
@@ -95,22 +106,28 @@ export default function RFQDetailPage({ params }: RFQDetailPageProps) {
     return (
       <div className="container mx-auto max-w-xl space-y-4 px-4 py-16 text-center">
         <h2 className="font-space text-2xl font-bold text-[#112218]">
-          {rfqQuery.isError && !notFound ? 'RFQ unavailable' : 'RFQ Not Found'}
+          {rfqQuery.isError && !notFound
+            ? vt('m0078adb4d886')
+            : vt('m6bd749ce64ff')}
         </h2>
         <p className="text-sm text-[#475D50]">
           {rfqQuery.isError && !notFound ? (
-            rfqQuery.error.message
+            workflowError(rfqQuery.error)
           ) : (
             <>
-              No Request for Quotation found with identifier &ldquo;{id}&rdquo;.
+              {vt('m4635027e94d7')}
+              {id}
+              {vt('m4039b0b4c28a')}
             </>
           )}
         </p>
         {rfqQuery.isError && !notFound && (
-          <Button onClick={() => void rfqQuery.refetch()}>Retry</Button>
+          <Button onClick={() => void rfqQuery.refetch()}>
+            {vt('m942087cc2d41')}
+          </Button>
         )}
         <Button asChild className="shadow-stamp font-bold">
-          <Link href="/rfqs">View All RFQs</Link>
+          <Link href="/rfqs">{vt('m9b5a007ff140')}</Link>
         </Button>
       </div>
     );
@@ -125,26 +142,26 @@ export default function RFQDetailPage({ params }: RFQDetailPageProps) {
     <div className="container mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
       {rfqQuery.isError && (
         <p role="alert" className="text-sm text-red-700">
-          Refresh failed: {rfqQuery.error.message}
+          {vt('md141c4cd3d0e')} {workflowError(rfqQuery.error)}
         </p>
       )}
       {acceptBid.isError && (
         <p role="alert" className="text-sm text-red-700">
-          Could not accept quotation: {acceptBid.error.message}
+          {vt('m888491b36866')} {workflowError(acceptBid.error)}
         </p>
       )}
       {/* Breadcrumb Navigation */}
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <nav
-          aria-label="Breadcrumb"
+          aria-label={vt('m2bd873d6c734')}
           className="flex items-center gap-2 font-mono text-xs text-[#526A5B]"
         >
           <Link href="/" className="transition-colors hover:text-[#104426]">
-            Dashboard
+            {vt('m67b696468610')}
           </Link>
           <span>/</span>
           <Link href="/rfqs" className="transition-colors hover:text-[#104426]">
-            RFQs
+            {vt('m4c591b286c7e')}
           </Link>
           <span>/</span>
           <span className="font-bold text-[#112218]">{rfq.id}</span>
@@ -157,7 +174,7 @@ export default function RFQDetailPage({ params }: RFQDetailPageProps) {
           className="h-8 self-start border border-[#D7E4DC] font-mono text-xs font-bold sm:self-auto"
         >
           <Link href="/rfqs">
-            <ArrowLeft className="mr-1.5 h-3.5 w-3.5" /> All RFQs
+            <ArrowLeft className="mr-1.5 h-3.5 w-3.5" /> {vt('m71ed9c3f333f')}
           </Link>
         </Button>
       </div>
@@ -175,7 +192,7 @@ export default function RFQDetailPage({ params }: RFQDetailPageProps) {
           <div>
             <div className="mb-1 flex items-center gap-2">
               <span className="font-mono text-xs font-bold tracking-wider text-[#165B33] uppercase">
-                RFQ Ref: {rfq.id}
+                {vt('mdc29d44dffc3')} {rfq.id}
               </span>
               <Badge
                 variant={
@@ -184,9 +201,9 @@ export default function RFQDetailPage({ params }: RFQDetailPageProps) {
                 className="font-mono text-xs font-bold uppercase"
               >
                 {isAwarded
-                  ? 'Awarded'
+                  ? vt('m2a70b0b82afb')
                   : isOpen
-                    ? 'Open for Quotes'
+                    ? vt('mdfca34c8b56a')
                     : rfq.status.replaceAll('_', ' ')}
               </Badge>
             </div>
@@ -213,47 +230,50 @@ export default function RFQDetailPage({ params }: RFQDetailPageProps) {
           <div className="rounded border border-[#D7E4DC] bg-[#F0F5F2] p-2.5">
             <span className="block text-[10px] text-[#526A5B] uppercase">
               {(rfq.items?.length ?? 0) > 1
-                ? 'Requested Items'
-                : 'Target Quantity'}
+                ? vt('md595f7533e1a')
+                : vt('m1636e6015d90')}
             </span>
             <strong className="num-tabular text-base text-[#112218]">
               {(rfq.items?.length ?? 0) > 1
-                ? `${rfq.items!.length} separate item lines`
+                ? vt('mcedbcc48d25f', { v0: rfq.items!.length })
                 : `${rfq.targetQuantity} ${rfq.unit}`}
             </strong>
           </div>
 
           <div className="rounded border border-[#D7E4DC] bg-[#F0F5F2] p-2.5">
             <span className="block text-[10px] text-[#526A5B] uppercase">
-              Quotes Received
+              {vt('ma26a2b522508')}
             </span>
             <strong className="num-tabular text-base text-[#104426]">
-              {rfq.bids.length} Submitted
+              {rfq.bids.length} {vt('m64900440a8c9')}
             </strong>
           </div>
 
           <div className="rounded border border-[#D7E4DC] bg-[#F0F5F2] p-2.5">
             <span className="block text-[10px] text-[#526A5B] uppercase">
-              Submission Deadline
+              {vt('me59db4f98363')}
             </span>
             <strong className="text-xs text-[#112218]">
-              {new Date(rfq.submissionDeadline).toLocaleDateString('en-IN', {
-                dateStyle: 'medium',
-              })}
+              {new Date(rfq.submissionDeadline).toLocaleDateString(
+                workflowLocale,
+                {
+                  dateStyle: 'medium',
+                },
+              )}
             </strong>
           </div>
 
           <div className="rounded border border-[#D7E4DC] bg-[#F0F5F2] p-2.5">
             <span className="block text-[10px] text-[#526A5B] uppercase">
-              Target Fulfillment
+              {vt('m47af26f13f27')}
             </span>
             <strong className="text-xs text-[#112218]">
               {rfq.targetFulfillmentDate
                 ? new Date(rfq.targetFulfillmentDate).toLocaleDateString(
-                    'en-IN',
+                    workflowLocale,
                     { dateStyle: 'medium' },
                   )
-                : 'Not specified'}
+                : vt('mdc12bec5d71f')}
             </strong>
           </div>
         </div>
@@ -262,12 +282,14 @@ export default function RFQDetailPage({ params }: RFQDetailPageProps) {
           <div className="flex items-center gap-1.5">
             <MapPin className="h-3.5 w-3.5 text-[#165B33]" />
             <span>
-              Destination: <strong>{rfq.deliveryDestination}</strong>
+              {vt('m0c109e62332e')} <strong>{rfq.deliveryDestination}</strong>
             </span>
           </div>
           {rfq.preferredTerms && (
             <p className="pl-5 text-[11px] text-[#526A5B] italic">
-              Preferred Terms: &ldquo;{rfq.preferredTerms}&rdquo;
+              {vt('mca67b60da590')}
+              {rfq.preferredTerms}
+              {vt('md1fc8381e22d')}
             </p>
           )}
         </div>
@@ -275,10 +297,10 @@ export default function RFQDetailPage({ params }: RFQDetailPageProps) {
 
       {rfq.items && (
         <section
-          aria-label="All requested RFQ items"
+          aria-label={vt('m07b34f7b8f24')}
           className="space-y-3 rounded border bg-white p-4"
         >
-          <h2 className="font-semibold">Requested items</h2>
+          <h2 className="font-semibold">{vt('m6a861867e8ac')}</h2>
           {rfq.items.map((item) => (
             <div key={item.id} className="border-b py-2">
               <h3 className="font-semibold">
@@ -323,7 +345,7 @@ export default function RFQDetailPage({ params }: RFQDetailPageProps) {
       )}
       <div className="space-y-3">
         <h3 className="font-space text-base font-bold tracking-wide text-[#112218] uppercase">
-          Seller Quote Comparison Matrix
+          {vt('m0194a72deaa2')}
         </h3>
 
         <BidComparisonMatrix

@@ -1,614 +1,735 @@
+'use client';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@vt/ui/components/dialog';
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/i18n/field';
 import { FreightPriceSummary } from '@/features/freight/FreightPriceSummary';
 import { RequestVehicleFit } from '@/features/vehicle-fit/VehicleFitPanel';
 import { RequestRoadPanel } from '@/features/locations/RequestRoadPanel';
 import { FreightBankInstructions } from '@/features/bank/FreightBankPayments';
-import React, { useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
+import { RequestFacts } from '@/features/requests/RequestFacts';
+import { actionable, stage } from '@/features/requests/queue';
+import { useRequestMessages } from '@/i18n/requests';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
+import { formatInr } from '@vt/ui/lib/format';
 import { Link, useParams } from '@/lib/navigation';
-import { ROUTES } from '@/routes/paths';
 import { transportRequestService } from '@/services/transportRequest.service';
 import { apiOwnerRepository } from '@/api/repositories/apiOwner.repository';
+import { apiAssignmentRepository } from '@/api/repositories/apiAssignment.repository';
+import { ApiError } from '@/api/client/apiError';
 import { useAuth } from '@/context/AuthContext';
-import { TransportRequest, resolveRequestStatus } from '@/models';
-import { OperationBanner } from '@/components/common/OperationBanner';
-import { Modal } from '@/components/common/Modal';
+import type { TransportRequest } from '@/models';
 import { Button } from '@/components/common/Button';
-import { StatusBadge } from '@/components/common/StatusBadge';
-import { EmptyState } from '@/components/common/states/EmptyState';
-import { useLocalOperation } from '@/hooks/useLocalOperation';
-import { Field, FieldError, FieldLabel } from '@vt/ui/components/field';
-import {
-  formatIndiaDateTime,
-  formatIndiaTime,
-  formatInr,
-} from '@vt/ui/lib/format';
 
-const rejectSchema = z.object({
-  reason: z
-    .string()
-    .trim()
-    .min(3, 'A valid rejection reason note is required.')
-    .max(500, 'Use at most 500 characters.'),
-});
-type RejectValues = z.infer<typeof rejectSchema>;
-
-export const TransportRequestDetailPage: React.FC = () => {
-  const { id } = useParams<{ id: string }>();
+export function TransportRequestDetailPage() {
+  const { id = '' } = useParams<{ id: string }>();
   const { session } = useAuth();
-  const queryClient = useQueryClient();
   const userId = session?.user?.userId ?? session?.userId ?? '';
-  const businessId = apiOwnerRepository.getActiveBusinessId();
-  const queryKey = [
-    'fleet',
-    'transport-request',
-    userId,
-    businessId,
-    id,
-  ] as const;
-  const requestQuery = useQuery({
-    queryKey,
-    queryFn: () => transportRequestService.getRequestById(id!),
-    enabled: Boolean(id && userId && businessId),
+  const businessId = apiOwnerRepository.getActiveBusinessId() || '';
+  const { t } = useRequestMessages();
+  return id && userId && businessId ? (
+    <RequestDetail
+      key={`${userId}:${businessId}:${id}`}
+      {...{ id, userId, businessId }}
+    />
+  ) : (
+    <p role="alert">{t('detailScope')}</p>
+  );
+}
+
+function RequestDetail({
+  id,
+  userId,
+  businessId,
+}: {
+  id: string;
+  userId: string;
+  businessId: string;
+}) {
+  const { t, locale } = useRequestMessages(),
+    vt = useWorkflowMessages(),
+    errorText = useWorkflowError(),
+    client = useQueryClient();
+  const heading = useRef<HTMLHeadingElement>(null),
+    trigger = useRef<HTMLButtonElement | null>(null);
+  const live = useRef(false),
+    lock = useRef(false);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+  const inScope = () =>
+    live.current && apiOwnerRepository.getActiveBusinessId() === businessId;
+  const key = ['fleet', 'transport-request', userId, businessId, id];
+  const query = useQuery({
+    queryKey: key,
+    queryFn: () => transportRequestService.getRequestById(id),
+    retry: false,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: false,
+  });
+  const request = query.data;
+  const owned = request?.ownerBusinessId === businessId;
+  const recovery = useQuery({
+    queryKey: [
+      'fleet',
+      'request-dispatch-state',
+      userId,
+      businessId,
+      request?.id,
+    ],
+    queryFn: () => apiAssignmentRepository.resolveDispatch(request!.id),
+    enabled: Boolean(request && owned),
+    retry: false,
+    refetchOnWindowFocus: false,
     refetchOnMount: 'always',
   });
-  const request = requestQuery.data ?? null;
-  const estimate = request?.freightEstimate ?? null;
-  const isLoading = requestQuery.isPending && requestQuery.isFetching;
-  const loadError = requestQuery.isError
-    ? requestQuery.error instanceof Error
-      ? requestQuery.error.message
-      : 'Could not load transport request.'
-    : null;
-
-  // Modals state
-  const [isAcceptOpen, setIsAcceptOpen] = useState<boolean>(false);
-  const [isRejectOpen, setIsRejectOpen] = useState<boolean>(false);
-  const rejectInFlight = useRef(false);
+  const [dialog, setDialog] = useState<'accept' | 'decline' | null>(null);
+  const [message, setMessage] = useState(''),
+    [failure, setFailure] = useState(''),
+    [reconcile, setReconcile] = useState(false);
   const {
-    register: registerReject,
-    handleSubmit: handleRejectSubmit,
-    reset: resetReject,
-    setError: setRejectFieldError,
-    formState: { errors: rejectErrors, isSubmitting: isRejectSubmitting },
-  } = useForm<RejectValues>({
-    resolver: zodResolver(rejectSchema),
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<{ reason: string }>({
+    resolver: zodResolver(
+      z.object({
+        reason: z
+          .string()
+          .trim()
+          .min(3, t('reasonError'))
+          .max(500, t('reasonError')),
+      }),
+    ),
     defaultValues: { reason: '' },
   });
-
-  const { execute, loading, feedback, clearFeedback } =
-    useLocalOperation<TransportRequest>();
-
-  // Accept Request with explicit confirmation (PRD 2.8)
-  const handleConfirmAccept = async () => {
-    setIsAcceptOpen(false);
-    if (!id) return;
-    const res = await execute(() =>
-      transportRequestService.safeAcceptRequest(id),
-    );
-    if (res.success && res.data) {
-      queryClient.setQueryData(queryKey, res.data);
-      void queryClient.invalidateQueries({
-        queryKey: ['fleet', 'transport-requests', userId, businessId],
-      });
-    }
-  };
-
-  // Reject Request with explicit confirmation and validation (PRD 2.9)
-  const submitReject = handleRejectSubmit(async (values) => {
-    if (!id) return;
-    const res = await execute(() =>
-      transportRequestService.safeRejectRequest(id, values.reason),
-    );
-    if (res.success && res.data) {
-      queryClient.setQueryData(queryKey, res.data);
-      void queryClient.invalidateQueries({
-        queryKey: ['fleet', 'transport-requests', userId, businessId],
-      });
-      setIsRejectOpen(false);
-      resetReject();
-    } else if (res.fieldErrors?.reason) {
-      setRejectFieldError('reason', { message: res.fieldErrors.reason });
-    }
+  const mutation = useMutation({
+    mutationFn: ({
+      action,
+      reason,
+      requestId,
+    }: {
+      action: 'accept' | 'decline';
+      reason?: string;
+      requestId: string;
+    }) =>
+      action === 'accept'
+        ? transportRequestService.safeAcceptRequest(requestId)
+        : transportRequestService.safeRejectRequest(requestId, reason),
+    retry: false,
   });
-
-  const handleConfirmReject = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (rejectInFlight.current) return;
-    rejectInFlight.current = true;
-    void submitReject(event).finally(() => {
-      rejectInFlight.current = false;
-    });
+  const fresh = query.isSuccess && !query.isFetching && !query.isError;
+  const dispatchFresh =
+    owned && recovery.isSuccess && !recovery.isError && !recovery.isFetching;
+  const dispatch = recovery.data;
+  const canDecide = Boolean(
+    request &&
+    fresh &&
+    actionable(request, businessId) &&
+    (!owned || (dispatchFresh && dispatch?.mode === 'NEW')),
+  );
+  const canAccept = canDecide && request?.freightStatus === 'ACCEPTED',
+    canDecline = canDecide && owned;
+  const refresh = async () => {
+    if (lock.current) return;
+    const [readback, recovered] = await Promise.all([
+      query.refetch(),
+      owned ? recovery.refetch() : Promise.resolve(null),
+    ]);
+    if (inScope() && readback.isSuccess && (!owned || recovered?.isSuccess)) {
+      setReconcile(false);
+      setFailure('');
+    }
   };
-
-  if (isLoading) {
+  const submit = async (reason?: string) => {
+    if (
+      !request ||
+      !dialog ||
+      lock.current ||
+      !inScope() ||
+      reconcile ||
+      !(dialog === 'accept' ? canAccept : canDecline)
+    )
+      return;
+    lock.current = true;
+    try {
+      const result = await mutation.mutateAsync({
+        action: dialog,
+        reason,
+        requestId: request.id,
+      });
+      if (!inScope()) return;
+      const saved = result.data;
+      if (
+        !result.success ||
+        !saved ||
+        saved.id !== request.id ||
+        saved.ownerBusinessId !== businessId ||
+        saved.status !== (dialog === 'accept' ? 'ACCEPTED' : 'REJECTED')
+      ) {
+        setFailure(
+          result.success
+            ? t('reconcile')
+            : errorText(result.message || t('reconcile')),
+        );
+        setReconcile(true);
+        return;
+      }
+      // Decision responses are partial: retain independently fetched cargo, gates and price.
+      client.setQueryData<TransportRequest>(key, (old) =>
+        old
+          ? {
+              ...old,
+              status: saved.status,
+              sourceStatus: saved.status,
+              ownerBusinessId: saved.ownerBusinessId,
+              ownershipKnown: true,
+              rejectionReason: saved.rejectionReason ?? old.rejectionReason,
+              decidedAt: saved.decidedAt ?? old.decidedAt,
+              planningState: saved.planningState ?? old.planningState,
+            }
+          : old,
+      );
+      setMessage(t(dialog === 'accept' ? 'accepted' : 'declined'));
+      setDialog(null);
+      reset();
+      void client.invalidateQueries({ queryKey: key });
+      void client.invalidateQueries({
+        queryKey: ['fleet', 'request-dispatch-state', userId, businessId],
+      });
+      void client.invalidateQueries({
+        queryKey: ['fleet', 'transport-requests', userId, businessId],
+      });
+    } catch (error) {
+      if (inScope()) {
+        setFailure(
+          errorText(error instanceof Error ? error.message : t('reconcile')),
+        );
+        setReconcile(true);
+      }
+    } finally {
+      lock.current = false;
+    }
+  };
+  const reject = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void handleSubmit((values) => submit(values.reason))(event);
+  };
+  const denied = [query.error, recovery.error].some(
+    (error) => error instanceof ApiError && [401, 403].includes(error.status),
+  );
+  const foreign =
+    request &&
+    (request.ownershipKnown === false ||
+      (request.ownerBusinessId && !owned) ||
+      (request.id !== id && request.publicRef !== id));
+  if (denied || foreign)
+    return (
+      <div role="alert">
+        <p>{t('detailUnavailable')}</p>
+        <Link
+          to="/transport-requests"
+          className="inline-flex min-h-11 items-center underline"
+        >
+          {t('title')}
+        </Link>
+      </div>
+    );
+  if (!request)
     return (
       <div
-        data-testid="request-detail-loading"
-        className="p-8 text-center font-archivo font-extrabold text-ink"
+        data-testid={
+          query.isFetching ? 'request-detail-loading' : 'request-not-found'
+        }
+        className="space-y-3"
       >
-        <div className="animate-pulse font-mono text-xs tracking-[0.09em] text-ink-muted uppercase">
-          LOADING TRANSPORT REQUEST DETAILS...
-        </div>
-      </div>
-    );
-  }
-
-  if (loadError && !request) {
-    return (
-      <EmptyState
-        title="Transport request unavailable"
-        description={loadError}
-        actionLabel="TRY AGAIN"
-        onAction={() => void requestQuery.refetch()}
-      />
-    );
-  }
-
-  // Not Found State (PRD 2.5: Missing request shows not-found state)
-  if (!request) {
-    return (
-      <div data-testid="request-not-found" className="space-y-4">
-        <EmptyState
-          title={`Transport Request "${id || 'Unknown'}" Not Found`}
-          description="The requested freight shipment could not be located in this business. It may have expired or been removed."
-          badgeText="NOT FOUND"
-        />
-        <div className="pt-2">
-          <Link
-            to={ROUTES.TRANSPORT_REQUESTS}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-sand-canvas px-5 py-2.5 font-archivo text-[12.5px] font-extrabold tracking-[0.05em] text-ink uppercase no-underline hover:bg-white"
-          >
-            &larr; BACK TO ALL REQUESTS
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
-  const isAccepted = request.status === 'ACCEPTED';
-  const isRejected = request.status === 'REJECTED';
-  const canDecide = request.status === 'NEW' || request.status === 'REVIEWING';
-
-  // Format schedule dates safely (PRD 2.4: Missing data is not replaced with invented values)
-  const pickupStartFormatted = request.origin?.windowStart
-    ? formatIndiaDateTime(request.origin.windowStart)
-    : null;
-
-  const pickupEndFormatted = request.origin?.windowEnd
-    ? formatIndiaTime(request.origin.windowEnd)
-    : null;
-
-  const deadlineFormatted = request.deadlineAt
-    ? formatIndiaDateTime(request.deadlineAt)
-    : null;
-
-  const receivedFormatted = request.receivedAt
-    ? formatIndiaDateTime(request.receivedAt)
-    : null;
-
-  return (
-    <div data-testid="transport-request-detail-page" className="space-y-[14px]">
-      <RequestVehicleFit
-        key={`${userId}:${businessId}:${id}`}
-        requestId={id!}
-        userId={userId}
-        businessId={businessId || ''}
-      />
-      <RequestRoadPanel
-        key={`${userId}:${businessId}:${request.consignmentId}`}
-        userId={userId}
-        businessId={businessId || ''}
-        consignmentId={request.consignmentId}
-        origin={request.origin}
-        destination={request.destination}
-      />
-      {loadError && (
-        <div
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+        <p role={query.isFetching ? 'status' : 'alert'}>
+          {query.isFetching
+            ? t('detailLoading')
+            : query.isError
+              ? t('sourceFailure')
+              : t('detailUnavailable')}
+        </p>
+        <Button
+          variant="secondary"
+          disabled={query.isFetching}
+          onClick={() => void refresh()}
         >
-          {loadError} The last confirmed request is still shown.{' '}
-          <button
-            type="button"
-            className="underline"
-            onClick={() => void requestQuery.refetch()}
-          >
-            Retry
-          </button>
-        </div>
-      )}
-      <FreightBankInstructions consignmentId={request.consignmentId} />
-      {/* ── Top Header Row ── */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          {/* Back link */}
+          {t('detailRefresh')}
+        </Button>
+        <Link
+          to="/transport-requests"
+          className="inline-flex min-h-11 items-center underline"
+        >
+          {t('title')}
+        </Link>
+      </div>
+    );
+  const state = stage(request);
+  const planAllowed =
+    fresh &&
+    dispatchFresh &&
+    !reconcile &&
+    !mutation.isPending &&
+    request.freightStatus === 'ACCEPTED' &&
+    ['NEW', 'REVIEWING', 'ACCEPTED'].includes(state) &&
+    ['NEW', 'RESUME'].includes(dispatch?.mode ?? '') &&
+    (state === 'ACCEPTED' || dispatch?.mode === 'RESUME');
+  const reference = request.displayRef || request.publicRef || request.id;
+  const ready =
+    typeof request.cargoReady === 'boolean'
+      ? request.cargoReady
+      : request.consignmentStatus === 'READY';
+  const shortDate = (value?: string) =>
+    value && Number.isFinite(Date.parse(value))
+      ? new Intl.DateTimeFormat(locale, {
+          timeZone: 'Asia/Kolkata',
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        }).format(new Date(value))
+      : t('unknown');
+  const open = (action: 'accept' | 'decline', target: HTMLButtonElement) => {
+    if (
+      lock.current ||
+      reconcile ||
+      !(action === 'accept' ? canAccept : canDecline)
+    )
+      return;
+    trigger.current = target;
+    reset();
+    setFailure('');
+    setDialog(action);
+  };
+  return (
+    <div data-testid="transport-request-detail-page" className="space-y-5">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0 space-y-2">
           <Link
-            to={ROUTES.TRANSPORT_REQUESTS}
-            className="mb-1.5 inline-flex items-center gap-1 font-mono text-[10.5px] font-bold tracking-[0.08em] text-ink-muted uppercase no-underline hover:underline"
+            to="/transport-requests"
+            className="inline-flex min-h-11 items-center text-sm text-ink-muted underline"
           >
-            &larr; ALL TRANSPORT REQUESTS
+            ← {t('title')}
           </Link>
-
-          <h1 className="m-0 font-archivo text-[26px] leading-[1.2] font-extrabold tracking-tight text-ink">
-            {request.displayRef || request.id}
+          <h1
+            ref={heading}
+            tabIndex={-1}
+            className="text-3xl font-bold break-words text-ink"
+          >
+            {reference}
           </h1>
-
-          <div className="mt-1 flex items-center gap-2">
-            <StatusBadge
-              status={request.status}
-              resolver={resolveRequestStatus}
-            />
-            {receivedFormatted && (
-              <span className="font-archivo text-[12px] font-medium text-ink-muted">
-                Received {receivedFormatted} IST
-              </span>
+          <p className="flex flex-wrap gap-2 text-sm">
+            <span className="rounded-full border border-line bg-white px-3 py-1">
+              {t(state)}
+            </span>
+            <span className="py-1 text-ink-muted">
+              {t(owned ? 'own' : 'pool')}
+            </span>
+          </p>
+          <p className="text-sm text-ink-muted">
+            {t('received')} · {shortDate(request.receivedAt)} · {t('indiaTime')}
+          </p>
+        </div>
+        <Button
+          variant="secondary"
+          disabled={
+            query.isFetching || recovery.isFetching || mutation.isPending
+          }
+          onClick={() => void refresh()}
+        >
+          {t('detailRefresh')}
+        </Button>
+      </header>
+      {query.isError && (
+        <p
+          role="alert"
+          className="rounded-card border border-line bg-white p-4"
+        >
+          {t('stale')} {errorText(query.error)}
+        </p>
+      )}
+      {message && (
+        <p
+          role="status"
+          className="rounded-card border border-line bg-white p-4"
+        >
+          {message}
+        </p>
+      )}
+      {failure && !dialog && <p role="alert">{failure}</p>}
+      <section
+        aria-labelledby="planning-title"
+        className="space-y-4 rounded-card border border-line bg-white p-5 sm:p-6"
+      >
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+          <div className="max-w-2xl space-y-2">
+            <h2 id="planning-title" className="text-xl font-bold">
+              {t('planning')}
+            </h2>
+            <p className="text-sm leading-relaxed text-ink-muted">
+              {t('boundary')}
+            </p>
+            <p className="text-sm">{t('earlyPlanning')}</p>
+          </div>
+          <div className="flex shrink-0 flex-wrap gap-3">
+            {canAccept && (
+              <Button
+                data-testid="accept-request-btn"
+                disabled={reconcile || mutation.isPending}
+                onClick={(event) => open('accept', event.currentTarget)}
+              >
+                {t('accept')}
+              </Button>
+            )}
+            {planAllowed && (
+              <Link
+                data-testid="assign-vehicle-btn"
+                to={`/transport-requests/${encodeURIComponent(request.id)}/select-vehicle`}
+                className="inline-flex min-h-11 items-center justify-center rounded-btn bg-rust px-5 text-sm font-bold text-white no-underline hover:bg-primary-hover"
+              >
+                {t(dispatch?.mode === 'RESUME' ? 'resume' : 'startPlan')}
+              </Link>
+            )}
+            {fresh &&
+              dispatchFresh &&
+              !mutation.isPending &&
+              dispatch?.mode === 'ASSIGNED' &&
+              dispatch.assignmentId && (
+                <Link
+                  to={`/assignments/${encodeURIComponent(dispatch.assignmentId)}`}
+                  className="inline-flex min-h-11 items-center rounded-btn bg-rust px-5 text-sm font-bold text-white"
+                >
+                  {t('assignment')}
+                </Link>
+              )}
+            {canDecline && (
+              <Button
+                variant="secondary"
+                data-testid="reject-request-btn"
+                disabled={reconcile || mutation.isPending}
+                onClick={(event) => open('decline', event.currentTarget)}
+              >
+                {t('decline')}
+              </Button>
             )}
           </div>
         </div>
-
-        {/* Action Buttons (PRD 2.8 & PRD 2.9) */}
-        <div className="flex items-center gap-3">
-          {canDecide && (
-            <Button
-              variant="secondary"
-              data-testid="reject-request-btn"
-              onClick={() => {
-                resetReject({ reason: '' });
-                clearFeedback();
-                setIsRejectOpen(true);
-              }}
-              disabled={loading}
-              className="h-11 px-6 text-[12.5px] uppercase"
-            >
-              REJECT REQUEST
-            </Button>
-          )}
-
-          {(isAccepted || canDecide) && (
-            <Link
-              to={`/transport-requests?poolRequestId=${encodeURIComponent(request.id)}#on-route-pooling`}
-              className="inline-flex h-11 items-center rounded-btn border border-line bg-white px-4 text-sm font-bold"
-            >
-              Add to travelling trip →
-            </Link>
-          )}
-          {isAccepted ? (
-            request.consignmentStatus === 'PENDING' ||
-            request.planningState === 'AWAITING_SELLER' ? (
-              <div className="flex items-center gap-2">
-                <span className="rounded-chip border border-amber-delay/40 bg-alert-amber px-3 py-1.5 font-mono text-xs font-semibold text-[#854D0E] uppercase">
-                  Awaiting Seller Readiness
-                </span>
-                <Link
-                  to={`/transport-requests/${request.id}/select-vehicle`}
-                  data-testid="assign-vehicle-btn"
-                  className="inline-flex h-10 cursor-pointer items-center justify-center rounded-btn border border-line bg-white px-4 font-archivo text-[12.5px] font-bold text-ink-muted no-underline transition-colors hover:bg-surface-subtle"
-                  title="Seller must declare consignment ready before trip planning"
-                >
-                  Allocate Vehicle &rarr;
-                </Link>
-              </div>
-            ) : (
-              <Link
-                to={`/transport-requests/${request.id}/select-vehicle`}
-                data-testid="assign-vehicle-btn"
-                className="inline-flex h-10 cursor-pointer items-center justify-center rounded-btn bg-rust px-5 font-archivo text-[13px] font-bold text-white no-underline shadow-sm transition-colors hover:bg-primary-hover"
-              >
-                Assign Vehicle &rarr;
-              </Link>
-            )
-          ) : isRejected ? (
-            <span className="rounded-chip border border-red-interlock/40 bg-alert-red px-3 py-1.5 font-mono text-xs font-semibold text-chip-error-text uppercase">
-              Declined
-            </span>
-          ) : (
-            <Button
-              variant="primary"
-              data-testid="accept-request-btn"
-              onClick={() => setIsAcceptOpen(true)}
-              isLoading={loading}
-              className="h-10 px-5 text-[13px]"
-            >
-              Accept Request
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {/* ── Operation Feedback Banner ── */}
-      <OperationBanner feedback={feedback} onDismiss={clearFeedback} />
-
-      {/* Rejection justification banner if rejected */}
-      {isRejected && request.rejectionReason && (
-        <div
-          data-testid="rejection-reason-banner"
-          className="rounded-card border border-red-interlock/40 bg-alert-red p-4"
-        >
-          <div className="mb-1 font-mono text-[10.5px] font-bold tracking-wider text-red-interlock uppercase">
-            Decline Justification Note
-          </div>
-          <div className="font-archivo text-[13px] text-ink">
-            {request.rejectionReason}
-          </div>
-        </div>
-      )}
-
-      {/* ── Main Grid Layout: 2 Columns ── */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        {/* Left Column (2 spans) */}
-        <div className="flex flex-col gap-4 lg:col-span-2">
-          {/* Card 1: Route & Cargo & Constraints (PRD 2.4: No invented values) */}
-          <div className="flex flex-col justify-between rounded-card border border-line bg-white p-5 shadow-sm">
-            {/* Route Section */}
-            <div>
-              <div className="mb-2 font-mono text-[10.5px] font-semibold tracking-[0.08em] text-ink-muted uppercase">
-                Route &amp; Schedule
-              </div>
-              <div className="my-1 flex flex-wrap items-center gap-2">
-                <span className="font-archivo text-[20px] font-bold text-ink">
-                  {request.origin?.locationName || 'Origin not specified'}
-                </span>
-                <span className="mx-1 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface-subtle text-[10px] font-bold text-rust">
-                  →
-                </span>
-                <span className="font-archivo text-[20px] font-bold text-ink">
-                  {request.destination?.locationName ||
-                    'Destination not specified'}
-                </span>
-              </div>
-              <div className="mt-1 space-y-0.5 font-archivo text-[12px] font-medium text-ink-muted">
-                <div>
-                  Accepted freight distance:{' '}
-                  {request.freightEstimate?.source === 'PLATFORM_TARIFF' &&
-                  request.freightEstimate.distanceKm > 0
-                    ? `${request.freightEstimate.distanceKm} km (pricing snapshot; current road reference below)`
-                    : 'No authoritative accepted road distance supplied'}
-                </div>
-                {pickupStartFormatted && (
-                  <div>
-                    Pickup window: {pickupStartFormatted}
-                    {pickupEndFormatted ? ` – ${pickupEndFormatted}` : ''}
-                  </div>
-                )}
-                {deadlineFormatted && (
-                  <div>Delivery deadline: {deadlineFormatted}</div>
-                )}
-              </div>
-            </div>
-
-            {/* Divider */}
-            <div className="my-4 border-t border-line" />
-
-            {/* Cargo & Constraints Section (PRD 2.4) */}
-            {[
-              'SELLER_PROFILE_CONFIRMED',
-              'SELLER_SHIPMENT_PACKING_CONFIRMED',
-            ].includes(request.cargo?.measurementSource ?? '') && (
-              <p role="status" className="mb-3 text-sm">
-                Seller-confirmed profile allowances reserve physical capacity,
-                including full outer packages for partial packs. These are not
-                scale measurements. Review floor space, stacking, orientation
-                and door clearance before dispatch.
+        <div className="grid gap-4 border-t border-line pt-4 text-sm sm:grid-cols-2">
+          <div>
+            <h3 className="mb-1 font-semibold">{t('fleetNext')}</h3>
+            <p>
+              {!['NEW', 'REVIEWING', 'ACCEPTED'].includes(state)
+                ? t('detailClosed')
+                : request.freightStatus !== 'ACCEPTED'
+                  ? t('freightBlock')
+                  : !owned
+                    ? t('claimFirst')
+                    : recovery.isError
+                      ? t('recoveryFailure')
+                      : recovery.isFetching
+                        ? t('checkingPlan')
+                        : dispatch?.mode === 'NEW'
+                          ? t(state === 'ACCEPTED' ? 'newPlan' : 'acceptFirst')
+                          : dispatch?.mode === 'RESUME'
+                            ? t('resumeHelp')
+                            : dispatch?.mode === 'ASSIGNED'
+                              ? t('assignedHelp')
+                              : dispatch?.mode === 'CLOSED'
+                                ? t('detailClosed')
+                                : t('blockedPlan')}
+            </p>
+            {dispatchFresh && dispatch?.reason && (
+              <p className="mt-2 text-ink-muted">
+                {errorText(dispatch.reason)}
               </p>
             )}
-            <div>
-              <div className="mb-3 font-mono text-[10px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-                CARGO &amp; CONSTRAINTS
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse">
-                  <thead>
-                    <tr className="border-b border-line text-left">
-                      <th className="w-[20%] pb-2 font-mono text-[10px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-                        COMMODITY
-                      </th>
-                      <th className="w-[20%] pb-2 font-mono text-[10px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-                        WEIGHT
-                      </th>
-                      <th className="w-[20%] pb-2 font-mono text-[10px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-                        VOLUME
-                      </th>
-                      <th className="w-[20%] pb-2 font-mono text-[10px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-                        BODY TYPE
-                      </th>
-                      <th className="w-[20%] pb-2 font-mono text-[10px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-                        PACKAGING
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td className="py-2.5 font-archivo text-[13px] font-bold text-ink">
-                        {request.cargo?.commodityName || 'Commercial freight'}
-                      </td>
-                      <td className="py-2.5 font-mono text-[13px] font-bold text-ink">
-                        {request.cargo?.weightTonnes !== undefined
-                          ? `${request.cargo.weightTonnes} t`
-                          : '—'}
-                      </td>
-                      <td className="py-2.5 font-mono text-[13px] font-bold text-ink">
-                        {request.cargo?.volumeM3 !== undefined
-                          ? `${request.cargo.volumeM3} m³`
-                          : '—'}
-                      </td>
-                      <td className="py-2.5 font-archivo text-[13px] font-medium text-ink">
-                        {request.requiredBodyType || 'Closed container'}
-                      </td>
-                      <td className="py-2.5 font-archivo text-[13px] font-medium text-ink">
-                        {request.cargo?.packageType || 'Palletized'}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            {dispatch?.trip && (
+              <p className="mt-2 break-words text-ink-muted">
+                {t('recordedPlan')} ·{' '}
+                {dispatch.trip.publicRef || dispatch.trip.id} · {t('revision')}{' '}
+                {dispatch.trip.version}
+                <br />
+                {shortDate(dispatch.trip.plannedStartAt)} →{' '}
+                {shortDate(dispatch.trip.plannedEndAt)} · {t('indiaTime')}
+              </p>
+            )}
           </div>
-
-          {/* Card 2: Handling & Operational Notes */}
-          <div className="rounded-card border border-line bg-white p-5 shadow-sm">
-            <div className="mb-2 font-mono text-[10.5px] font-semibold tracking-[0.08em] text-ink-muted uppercase">
-              Handling &amp; Operational Notes
-            </div>
-            <p className="m-0 font-archivo text-[13px] leading-relaxed font-medium text-ink">
-              {request.cargo?.handlingNotes || 'No handling notes provided.'}
+          <div>
+            <h3 className="mb-1 font-semibold">{t('readinessTitle')}</h3>
+            <p>
+              {t(
+                ready
+                  ? 'ready'
+                  : request.cargoReady === false ||
+                      request.consignmentStatus === 'PENDING'
+                    ? 'preparing'
+                    : 'readinessUnknown',
+              )}
             </p>
+            <p className="mt-2 text-ink-muted">{t('pickupBoundary')}</p>
           </div>
         </div>
-
-        {/* Right Column (1 span) */}
-        <div className="flex flex-col gap-4">
-          <div data-testid="freight-estimate-card" className="space-y-3">
-            <FreightPriceSummary request={request} />
-            {estimate?.lineItems && estimate.lineItems.length > 0 && (
-              <div className="space-y-2 rounded-card border border-line bg-white p-5">
-                <h3 className="font-archivo text-sm font-bold">
-                  Recorded price breakdown
-                </h3>
-                {estimate.lineItems.map((item) => (
+      </section>
+      {state === 'REJECTED' && request.rejectionReason && (
+        <section
+          data-testid="rejection-reason-banner"
+          className="rounded-card border border-line bg-white p-5"
+        >
+          <h2 className="font-semibold">{t('recordedDecline')}</h2>
+          <p className="mt-2 break-words whitespace-pre-wrap">
+            {request.rejectionReason}
+          </p>
+        </section>
+      )}
+      <div className="grid items-start gap-5 lg:grid-cols-3">
+        <section
+          aria-labelledby="cargo-title"
+          className="min-w-0 space-y-5 rounded-card border border-line bg-white p-5 sm:p-6 lg:col-span-2"
+        >
+          <h2 id="cargo-title" className="text-xl font-bold">
+            {t('cargoGates')}
+          </h2>
+          <div className="grid gap-4 border-b border-line pb-5 sm:grid-cols-2">
+            <div>
+              <h3 className="text-sm text-ink-muted">{t('pickupGate')}</h3>
+              <p className="mt-1 text-lg font-semibold break-words">
+                {request.origin?.locationName || t('unknown')}
+              </p>
+            </div>
+            <div>
+              <h3 className="text-sm text-ink-muted">{t('deliveryGate')}</h3>
+              <p className="mt-1 text-lg font-semibold break-words">
+                {request.destination?.locationName || t('unknown')}
+              </p>
+            </div>
+          </div>
+          <RequestFacts request={request} />
+          <div className="border-t border-line pt-4 text-sm">
+            <h3 className="mb-1 text-ink-muted">{vt('m84cb6c3d4fd1')}</h3>
+            <p className="break-words whitespace-pre-wrap">
+              {request.cargo?.handlingNotes || t('unknown')}
+            </p>
+          </div>
+          {[
+            'SELLER_PROFILE_CONFIRMED',
+            'SELLER_SHIPMENT_PACKING_CONFIRMED',
+          ].includes(request.cargo?.measurementSource ?? '') && (
+            <p className="text-sm text-ink-muted">{vt('m906c76f38f82')}</p>
+          )}
+          <dl className="grid gap-4 border-t border-line pt-4 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-ink-muted">{t('body')}</dt>
+              <dd>{request.requiredBodyType || t('unknown')}</dd>
+            </div>
+            <div>
+              <dt className="text-ink-muted">{t('packing')}</dt>
+              <dd>{request.cargo?.packageType || t('unknown')}</dd>
+            </div>
+          </dl>
+        </section>
+        <div data-testid="freight-estimate-card" className="min-w-0 space-y-3">
+          <FreightPriceSummary request={request} />
+          {Boolean(request.freightEstimate?.lineItems?.length) && (
+            <details className="rounded-card border border-line bg-white">
+              <summary className="min-h-11 cursor-pointer p-4 font-semibold">
+                {vt('m6a93d3f9e3a4')}
+              </summary>
+              <dl className="space-y-3 p-4 pt-0">
+                {request.freightEstimate!.lineItems!.map((item) => (
                   <div
                     key={item.id}
-                    className="flex justify-between gap-3 text-sm"
+                    className="flex flex-wrap justify-between gap-2 text-sm"
                   >
-                    <span>{item.label}</span>
-                    <span className="font-mono">
+                    <dt>{item.label}</dt>
+                    <dd>
                       {item.formattedAmount ||
-                        formatInr(item.amountMinor / 100)}
-                    </span>
+                        formatInr(item.amountMinor / 100, locale)}
+                    </dd>
                   </div>
                 ))}
-              </div>
-            )}
-          </div>
-          {/* Card 4: Dispatch Protocol Notice */}
-          <div className="rounded-card border border-line bg-surface-subtle p-5">
-            <div className="mb-2 font-mono text-[10.5px] font-semibold tracking-[0.08em] text-ink-muted uppercase">
-              Dispatch Protocol
-            </div>
-            <div className="font-archivo text-[12.5px] leading-relaxed font-medium text-ink-muted">
-              Upon acceptance, this trip will transition to your active dispatch
-              queue for vehicle and driver allocation. Assigned drivers receive
-              mobile dispatch alerts with a 1-hour acknowledgement window.
-            </div>
-          </div>
+              </dl>
+            </details>
+          )}
         </div>
       </div>
-
-      {/* ── Confirmation Modal: Accept Request (PRD 2.8) ── */}
-      <Modal
-        isOpen={isAcceptOpen}
-        onClose={() => setIsAcceptOpen(false)}
-        title={`Accept Request ${request.displayRef || request.id}?`}
-      >
-        <div className="space-y-4">
-          <p className="font-archivo text-[13px] leading-relaxed text-ink">
-            Accepting commits your fleet to pickup cargo at{' '}
-            <strong>{request.origin?.locationName || 'Origin'}</strong> on{' '}
-            <strong>{pickupStartFormatted || 'a date to be confirmed'}</strong>.
-            {estimate?.formattedTotal || request.formattedEstimate ? (
-              <>
-                {' '}
-                Recorded freight amount:{' '}
-                <strong>
-                  {estimate?.formattedTotal || request.formattedEstimate}
-                </strong>
-                .
-              </>
-            ) : (
-              <> No freight amount has been recorded.</>
-            )}
-          </p>
-          {request.estimatedTransitMinutes && (
-            <p className="text-xs">
-              Estimated pickup-to-delivery: {request.estimatedTransitMinutes}{' '}
-              minutes, including stop allowances and travel buffer.
-            </p>
-          )}
-          {request.estimatedDeliveryAt && (
-            <p className="text-xs">
-              Current delivery estimate:{' '}
-              {new Date(request.estimatedDeliveryAt).toLocaleString()}
-            </p>
-          )}
-          <div className="flex justify-end gap-3 pt-2">
-            <Button variant="secondary" onClick={() => setIsAcceptOpen(false)}>
-              Keep Reviewing
-            </Button>
-            <Button
-              variant="primary"
-              data-testid="confirm-accept-btn"
-              onClick={handleConfirmAccept}
-              isLoading={loading}
-              className="border-sage bg-sage text-white hover:opacity-95"
-            >
-              Confirm Acceptance
-            </Button>
-          </div>
-        </div>
-      </Modal>
-
-      {/* ── Confirmation Modal: Reject Request (PRD 2.9) ── */}
-      <Modal
-        isOpen={isRejectOpen}
-        onClose={() => setIsRejectOpen(false)}
-        title={`Decline Request ${request.displayRef || request.id}?`}
-      >
-        <form onSubmit={handleConfirmReject} className="space-y-4">
-          <p className="font-archivo text-[13px] leading-relaxed text-ink">
-            Please provide a reason for declining this shipper load request.
-            This reason is logged in your workspace dispatch audit trail.
-          </p>
-          <Field data-invalid={!!rejectErrors.reason}>
-            <FieldLabel
-              htmlFor="reject-reason"
-              className="mb-1 block font-mono text-[10.5px] font-bold tracking-wider text-ink-muted uppercase"
-            >
-              Rejection Reason Note *
-            </FieldLabel>
-            <textarea
-              id="reject-reason"
-              data-testid="reject-reason-input"
-              {...registerReject('reason')}
-              rows={3}
-              placeholder="e.g. Insufficient payload capacity, schedule conflict..."
-              className="w-full rounded-card border border-line bg-white p-2.5 font-archivo text-[13px] text-ink outline-none focus:border-rust"
+      <section aria-labelledby="context-title" className="space-y-3">
+        <h2 id="context-title" className="text-lg font-bold">
+          {t('supporting')}
+        </h2>
+        <details className="rounded-card border border-line bg-white">
+          <summary className="min-h-11 cursor-pointer p-4 font-semibold">
+            {t('roadContext')}
+          </summary>
+          <div className="p-4 pt-0">
+            <RequestRoadPanel
+              userId={userId}
+              businessId={businessId}
+              consignmentId={request.consignmentId}
+              origin={request.origin}
+              destination={request.destination}
             />
-            {rejectErrors.reason && (
-              <FieldError data-testid="reject-reason-error">
-                {rejectErrors.reason.message}
-              </FieldError>
-            )}
-          </Field>
-          {feedback?.success === false && (
-            <p role="alert" className="font-archivo text-xs text-red-interlock">
-              {feedback.message}
-            </p>
-          )}
-          <div className="flex justify-end gap-3 pt-2">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setIsRejectOpen(false)}
-            >
-              Keep Request
-            </Button>
-            <Button
-              variant="primary"
-              type="submit"
-              data-testid="confirm-reject-btn"
-              isLoading={loading}
-              disabled={loading || isRejectSubmitting}
-              className="border-red-interlock bg-alert-red text-red-interlock hover:bg-[#FBE3E1]"
-            >
-              Confirm Rejection
-            </Button>
           </div>
-        </form>
-      </Modal>
+        </details>
+        <details className="rounded-card border border-line bg-white">
+          <summary className="min-h-11 cursor-pointer p-4 font-semibold">
+            {t('fitContext')}
+          </summary>
+          <div className="p-4 pt-0">
+            <RequestVehicleFit
+              requestId={request.id}
+              userId={userId}
+              businessId={businessId}
+            />
+          </div>
+        </details>
+        <details className="rounded-card border border-line bg-white">
+          <summary className="min-h-11 cursor-pointer p-4 font-semibold">
+            {t('bankContext')}
+          </summary>
+          <div className="p-4 pt-0">
+            <FreightBankInstructions consignmentId={request.consignmentId} />
+          </div>
+        </details>
+        {['NEW', 'REVIEWING', 'ACCEPTED'].includes(state) && (
+          <Link
+            to={`/transport-requests?poolRequestId=${encodeURIComponent(request.id)}#on-route-pooling`}
+            className="inline-flex min-h-11 items-center text-sm underline"
+          >
+            {t('pooling')}
+          </Link>
+        )}
+      </section>
+      <Dialog
+        open={Boolean(dialog)}
+        onOpenChange={(open) => {
+          if (!open && !lock.current) setDialog(null);
+        }}
+      >
+        <DialogContent
+          className="max-h-[90dvh] overflow-y-auto"
+          showCloseButton={!mutation.isPending}
+          onEscapeKeyDown={(event) => {
+            if (lock.current) event.preventDefault();
+          }}
+          onInteractOutside={(event) => {
+            if (lock.current) event.preventDefault();
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            (trigger.current?.isConnected
+              ? trigger.current
+              : heading.current
+            )?.focus();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>
+              {t(dialog === 'decline' ? 'decline' : 'accept')} · {reference}
+            </DialogTitle>
+            <DialogDescription>
+              {t(dialog === 'decline' ? 'declineHelp' : 'boundary')}
+            </DialogDescription>
+          </DialogHeader>
+          <RequestFacts request={request} />
+          {(!fresh || !(dialog === 'accept' ? canAccept : canDecline)) && (
+            <p role="alert">{t('noLonger')}</p>
+          )}
+          {failure && <p role="alert">{failure}</p>}
+          {reconcile && <p role="alert">{t('reconcile')}</p>}
+          {dialog === 'decline' ? (
+            <form onSubmit={reject}>
+              <FieldGroup>
+                <Field data-invalid={Boolean(errors.reason)}>
+                  <FieldLabel htmlFor="reject-reason">{t('reason')}</FieldLabel>
+                  <textarea
+                    id="reject-reason"
+                    data-testid="reject-reason-input"
+                    {...register('reason')}
+                    rows={4}
+                    disabled={mutation.isPending}
+                    aria-invalid={Boolean(errors.reason)}
+                    aria-describedby={
+                      errors.reason ? 'reason-error' : undefined
+                    }
+                    className="w-full rounded border border-line p-3"
+                  />
+                  {errors.reason && (
+                    <FieldError
+                      id="reason-error"
+                      data-testid="reject-reason-error"
+                    >
+                      {errors.reason.message}
+                    </FieldError>
+                  )}
+                </Field>
+                <div className="flex flex-wrap gap-3">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={mutation.isPending}
+                    onClick={() => setDialog(null)}
+                  >
+                    {t('cancel')}
+                  </Button>
+                  <Button
+                    type="submit"
+                    data-testid="confirm-reject-btn"
+                    isLoading={mutation.isPending}
+                    disabled={!canDecline || reconcile}
+                  >
+                    {t('declineConfirm')}
+                  </Button>
+                </div>
+              </FieldGroup>
+            </form>
+          ) : (
+            <div className="flex flex-wrap gap-3">
+              <Button
+                variant="secondary"
+                disabled={mutation.isPending}
+                onClick={() => setDialog(null)}
+              >
+                {t('cancel')}
+              </Button>
+              <Button
+                data-testid="confirm-accept-btn"
+                isLoading={mutation.isPending}
+                disabled={!canAccept || reconcile}
+                onClick={() => void submit()}
+              >
+                {t('confirm')}
+              </Button>
+            </div>
+          )}
+          {reconcile && (
+            <Button
+              variant="secondary"
+              disabled={
+                query.isFetching || recovery.isFetching || mutation.isPending
+              }
+              onClick={() => void refresh()}
+            >
+              {t('detailRefresh')}
+            </Button>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
-};
-
+}
 export default TransportRequestDetailPage;

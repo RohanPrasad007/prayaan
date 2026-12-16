@@ -18,6 +18,7 @@ export async function prepareBookingFreight(
   buyerBusinessId: string,
   items: readonly { lotId: string; quantity: number }[],
   destinationInput: unknown,
+  awardedRfqBidId?: string,
 ) {
   if (
     !items.length ||
@@ -42,6 +43,32 @@ export async function prepareBookingFreight(
         'LOT_NOT_FOUND',
         'One or more published listings are unavailable',
       );
+    // Resolve only the authenticated Buyer's accepted award. No client-supplied
+    // origin override can enter pricing through this internal bid identifier.
+    const awarded = awardedRfqBidId
+      ? await client.query(
+          `select b.seller_business_id,b.origin_location
+           from app.rfq_bids b join app.rfqs r on r.id=b.rfq_id
+           where b.id=$1 and b.status='ACCEPTED' and r.status='AWARDED'
+             and r.awarded_bid_id=b.id and r.buyer_business_id=$2`,
+          [awardedRfqBidId, buyerBusinessId],
+        )
+      : null;
+    const pickup = awarded?.rows[0];
+    if (awardedRfqBidId && !pickup)
+      throw new ApiError(409, 'BID_NOT_ACCEPTED', 'Accepted bid not found');
+    if (pickup?.origin_location) {
+      const current = await client.query(
+        'select app.rfq_bid_pickup_is_current($1) as current',
+        [awardedRfqBidId],
+      );
+      if (!current.rows[0]?.current)
+        throw new ApiError(
+          409,
+          'STALE_LOCATION_VERSION',
+          'The awarded pickup gate changed. Review the quotation and confirm the current gate before creating an order.',
+        );
+    }
     const lines: CheckoutLotLine[] = items.map((item) => {
       const lot = lots.rows.find((l) => l.id === item.lotId)!;
       if (lot.seller_business_id === buyerBusinessId)
@@ -60,7 +87,18 @@ export async function prepareBookingFreight(
           'LOT_UNAVAILABLE',
           'Listing quantity is unavailable',
         );
-      return { lot, quantity: String(item.quantity) };
+      if (pickup && lot.seller_business_id !== pickup.seller_business_id)
+        throw new ApiError(
+          409,
+          'BID_LOT_MISMATCH',
+          'The awarded Seller must own every listing',
+        );
+      return {
+        lot: pickup?.origin_location
+          ? { ...lot, origin_location: pickup.origin_location }
+          : lot,
+        quantity: String(item.quantity),
+      };
     });
     const destination = await bookingLocationSnapshot(
       client,

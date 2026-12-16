@@ -1,7 +1,9 @@
+'use client';
 import React from 'react';
 import { Button } from '../Button';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { useWorkflowPresentation } from '@/i18n/workflow-messages';
 
 export interface RetryStateProps {
   title?: string;
@@ -24,6 +26,8 @@ export const RetryState: React.FC<RetryStateProps> = ({
   onCancel,
   className,
 }) => {
+  const workflowText = useWorkflowPresentation();
+
   return (
     <div
       role="alert"
@@ -37,11 +41,11 @@ export const RetryState: React.FC<RetryStateProps> = ({
       <div>
         <h2 className="m-0 flex items-start gap-2 font-archivo text-[14px] font-extrabold text-ink">
           <span className="shrink-0 font-mono text-red-interlock">✕</span>
-          <span>{title}</span>
+          <span>{workflowText(title)}</span>
         </h2>
         {description && (
           <p className="m-0 mt-2 font-archivo text-[12px] leading-relaxed font-medium text-ink-muted">
-            {description}
+            {workflowText(description)}
           </p>
         )}
       </div>
@@ -54,7 +58,7 @@ export const RetryState: React.FC<RetryStateProps> = ({
           onClick={onRetry}
           isLoading={isRetrying}
         >
-          {retryLabel}
+          {workflowText(retryLabel)}
         </Button>
         {cancelLabel && onCancel && (
           <Button

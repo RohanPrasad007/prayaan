@@ -1,5 +1,33 @@
 # VT technical requirements document
 
+**Fleet vehicle selection — 14 December:** scoped Query reads retain same-business
+drafts while suspending actions on errors. The available path passes exact vehicle
+ID; travelling ADD keeps the current trip and assignment. Existing preview legs
+reuse the road geometry/provenance model with no invented line or position.
+Changed discovery facts invalidate review, parent failures suspend assignment and
+wrong-trip claim responses require exact idempotent reconciliation. Limits come
+from the server projection. [Verification](../testing/ux/fleet-vehicle-selection/verification.md).
+No API/schema/env/dependency change.
+
+**Fleet Request Details — 14 December:** actor/business/request-keyed Query reads
+use the existing validated dispatch-state contract for NEW/RESUME/ASSIGNED/CLOSED/
+BLOCKED presentation. No trip write is added; downstream versioned reconciliation
+remains authoritative. Shared Dialog/Field, RHF/Zod and Query mutations require
+exact decision identities, retain full source facts across partial responses and
+require explicit readback after ambiguity. Foreign/denied content is withheld and
+retired callbacks cannot confirm another scope. Queue/detail share physical facts
+and India-time formatting. [Verification](../testing/ux/fleet-request-detail/verification.md).
+No API/schema/env/dependency change.
+
+**Fleet request queue — 14 December:** actor/business-keyed Query reads/mutations
+require exact response identity, business and decision status before confirmed
+cache updates. Foreign/late roster data is rejected and captured business is
+rechecked before decision writes. Raw status/ownership/readiness preserves unknowns;
+cargo tonnes retain source kg precision. Acceptance issues no implicit trips POST
+or fallback timestamps. Shared Dialog/ToggleGroup/Field and RHF handle validation,
+focus and readback. [Verification and scope](../testing/ux/fleet-request-queue/verification.md).
+No API/schema/env/dependency change.
+
 [Party-supplied e-way packet files](../architecture/party-eway-packet-files.md) now open/download as validated PDF, PNG or JPEG in Fleet and Driver, with exact packet identities, expiry and scoped offline handling. [Verification and independent QA](../testing/party-eway-packet-files-2026-12-13.md) distinguish local fixtures from hosted/native acceptance. No migration or environment changes.
 
 [Fleet split and consignment progress](../architecture/fleet-split-progress.md) now joins planned/actual stop order, measured cargo by load/leg, proof, receipts, readiness delays and exceptions in Assignment Details. [Local verification and independent QA](../testing/fleet-split-progress-2026-12-13.md) preserve scope/version and hosted/native evidence boundaries. Migration198 adds a narrow owner-only stop-proof lookup; no environment changes.
@@ -463,9 +491,38 @@ Applied migration 168 provides composite seller/unit and profile-version foreign
 
 Pending Fleet email OTP must survive mailbox tab/app switches and unauthenticated focus/restore/reload. Preserve only the pending email hint; never retain private authenticated data on that basis. Explicit logout clears it. See the [scoped session contract](../architecture/fleet-scoped-sessions.md) and [regression checks](../testing/fleet-pending-otp-2026-12-11.md).
 
+## Shared project localization contract
+
+The [project localization contract](../architecture/project-localization.md) covers
+bundled English/Hindi/Kannada namespaces in all websites, shared UI and Driver.
+Public presentation preferences remain independent of authentication, business
+selection, Query keys, form drafts and mutation/idempotency protocols. Typed
+resources enforce exact key/interpolation parity; reviewed helper outputs and
+reference labels translate at display boundaries without changing source records.
+
+Validated `X-VT-Language` travels through clients/Admin proxy and request-local API
+context for OTP/export presentation. Explicit actor-only `PATCH /me/language`
+saves the recipient language separately; milestone email and Expo push use that
+preference with English fallback. Migration 201 adds its constrained profile
+column under unchanged RLS and is applied to the canonical `vt-staging` in `tester`.
+No new environment key, paid provider or runtime translation service is needed.
+
+Invoice/proof/packet/HTML labels use requested export language while snapshots,
+canonical packet revisions, evidence provenance and exact money remain unchanged.
+Local script-capable fonts and positioned shaped glyphs avoid silent replacement.
+[Verification](../testing/project-localization-2026-12-14.md) separates local checks
+and controlled rendering from fluent review, hosted release and physical Android QA.
+
 ## Driver localization presentation contract
 
-[Driver full-app localization](../architecture/driver-app-localization.md) uses the existing Zustand/AsyncStorage preference, one typed English/Hindi catalog, required interpolation parameters and pure presentation helpers. Routes subscribe without changing data-fetch dependencies; original business records, stable machine codes and request/storage/idempotency protocols are preserved. Standard system fonts provide Hindi fallback and display formatters use the selected locale. Local guards cover source/metadata, worker notification-template drift and translated comparisons; [coverage and verification](../testing/driver-app-localization-2026-12-12.md) keep real device/hosted evidence explicit. No new dependency, migration, env variable or translation service is required.
+[Driver localization](../architecture/driver-app-localization.md) retains the existing
+Zustand/AsyncStorage store and `vt_driver_language` key, extending its typed catalogue
+to English/Hindi/Kannada. Native alerts/share titles, system notifications, map
+controls and accessibility language follow the same public preference. Request,
+queue, identity, input and idempotency contracts stay unchanged. Explicit recipient
+preference is separate from device language. Standard system fonts supply Indic
+fallback. Source guards cover native alerts/share copy, metadata, template drift
+and translated machine comparisons; fluent/device acceptance remains independent.
 
 ## Explicit listing packing corrections
 
@@ -476,3 +533,107 @@ For a controlled example use KG, 50 KG/pack, 80 × 50 × 25 cm, 51 kg gross/pack
 ## Concurrent-account session verification
 
 Read-only session checks use bounded per-app/IP budgets while retaining shared sign-in/OTP abuse protection. Vendor/Fleet coalesce completed focus bursts, honor throttling deadlines and keep private drafts hidden/inert during temporary verification failure. Fresh same-identity confirmation can restore the view; genuine changed/revoked authority clears it. No cached session bypass authorizes work. See [current lifecycle and evidence](../architecture/session-read-budgets.md); actual hosted acceptance remains separate.
+
+Admin root document presentation uses the stable language provider and pathname-aware locale effect for title/description plus document lang. It retains server English fallback and robots restrictions. Neither route metadata nor locale becomes an auth, private query or mutation identity. The bounded Admin AST source guard runs locally and before commit, using exact path/kind/text/count/reason exceptions plus scoped typed presenters; catalogue parity is separate. Computed/imported builders and cross-app coverage still need review.
+
+Fleet adds the existing managed @vt/i18n workspace around stable QueryClient/AuthProvider instances. Its stable root language provider owns selected document language and localized metadata; auth/onboarding no longer mount competing document-language effects. RHF/Zod keep stable validation identities, and actual service failures preserve original messages while exposing bounded protocol codes to localized UI recovery. Locale never enters account/query/request/storage/idempotency identities or auth/timer effects. See the project localization contract and focused Fleet browser gate.
+
+Fleet ProtectedRoute presentation uses the composed vtFleetAccess namespace while retaining AuthContext and all actor/context/redirect/hidden-content predicates. Guard errors use stable local diagnostic identities rather than backend prose. A known signOutError disables identity retry while explicit signOut retries revocation. The existing loader receives explicit translated copy/language and a named progressbar; no parallel engine or auth effect is introduced.
+
+Fleet onboarding adds a typed namespace and stable Zod error identities without changing normalization/schema constraints. A synchronous confirmed-create ref and readonly state prevent repeat creation while explicit recovery only refreshes identity. An in-memory boundary records the created business/actor for navigation; ProtectedRoute still validates authoritative context and uses Dashboard unless that exact READY pair matches. Blank contact is omitted rather than replacing an existing display name. The business POST/profile PATCH contracts and persistence limits remain explicit; this client guard does not establish replay safety after an unknown network outcome.
+
+### Fleet navigation localization continuation
+
+Fleet vtFleetNavigation composes into the existing per-tree language provider. Region lang boundaries distinguish translated shell from English page content. SOS title updates through a ref without changing the notification effect dependencies; identity/subscription/poll calls and URL/record values stay independent of locale. Portal Suspense reuses the translated access loader. Global title/description are now localized at the stable root; page-owned overrides still require their own translation.
+
+### Fleet Dashboard localization continuation
+
+Fleet vtFleetDashboard translates presentation without changing actor/business Query keys or enabled gates. Bounded error codes replace arbitrary server prose; failed refresh retains the prior snapshot with explicit stale recovery. Known review/availability codes map to localized labels; unknown states cannot imply approval. Selected Indian number/Asia-Kolkata date display does not modify source values. Shared Button/ErrorState accept optional loading text with legacy defaults retained.
+
+### Dashboard static copy contract
+
+`check-fleet-dashboard-localization.mjs` reuses the existing strict inventory and
+exact occurrence matcher with Fleet-specific scope and explicit exceptions. All
+Dashboard source modules are walked automatically; only its exact typed namespace
+has catalogue-object treatment. Presenter implementations remain scanned. Current
+scope is three files/seven technical occurrences. Five policy regressions and the
+existing Admin/inventory gates verify fail-closed behavior; root tests and Husky
+include the check. No app runtime/authorization/Query behavior changes.
+
+### Shared web metadata and document ownership
+
+VtDocumentMetadata extracts Admin's existing guarded metadata observer into
+@vt/i18n/react. Admin retains its route reset key; Fleet uses translated static
+app metadata at its stable root. Only one Fleet VtDocumentLanguage owner remains;
+auth/onboarding retain region language without nested document effects. Head/body
+streamed descriptions, robots and original records retain their existing handling;
+cleanup disconnects and restores initial title/description. Query/Auth/session and
+pending operations are independent of presentation. Server metadata is an English
+fallback before hydration; unconverted Fleet content stays explicitly English.
+
+### Converted Fleet static copy contract
+
+`check-fleet-localization.mjs` combines explicit converted surface directories,
+root/access components and seven registered catalogues with the existing strict
+inspector/exact matcher and Dashboard policy. Additional exceptions cover only
+stable field/error/catalogue identities, guard diagnostics and GSTIN. Context and
+occurrence drift fails; original records stay opaque. Current31files/26technical
+occurrences are local scoped enforcement, not an import-graph or full-app proof.
+The root/Husky gate uses the broader command; focused Dashboard checks remain.
+
+### Fleet notification locale boundary
+
+`vtFleetNotifications` adds typed EN/HI/KN inbox controls while preserving exact
+source titles/messages and user/business/page Query keys. Locale changes do not
+restart the10s foreground poll or invoke read mutations. Read-one/read-all retain
+the starting business. Pending action locks suppress rapid duplicates; old-scope
+completion cannot navigate or toast into the current scope. Translated error
+identities replace raw service prose. Explicit stale retry, truthful page-empty
+copy, locale/Asia-Kolkata dates and semantic wrapped row buttons are covered by
+unit and controlled HTTP browser checks. Server recipient-template localization
+and upstream timestamp normalization remain outside this client slice.
+
+### Fleet Profile locale boundary
+
+vtFleetProfile covers connected account/business/subscription/ratings and logout
+presentation. Profile and ratings retain existing actor/business Query keys, no
+locale dependency and independent fetch/retry behavior. Known status labels map
+without granting authority; unknown status stays unavailable. Server errors use
+bounded diagnostics, stale data is labeled and logout uses a synchronous pending
+lock without raw revocation logging. The independent summary preserves original
+decimal scores and the API's current fixed completed-consignment policy. A pure
+useRatingScope helper is shared with unchanged trip review mutations; the original
+public FleetReliability export remains. Source guard now covers31files/26technical
+occurrences. No server contract/schema/env/dependency change.
+
+### Vendor Catalogue browsing and procurement
+
+Catalogue URL state sanitizes supported filters/sort/page and retains an internal
+return path from Product Details. Origin/stock filtering and unit-grouped sorting
+apply to the disclosed up-to50loaded records; this is not global server paging or
+cross-unit price equivalence. Product cards/details retain original source records
+and versioned packing/pickup facts without inferring fit/readiness/verification.
+Procurement keeps the existing cart PUT quantity-replacement contract, locks
+duplicate pending submits and requires matching listing/Seller/unit/quantity
+readback before success. Ambiguous outcomes retain input and direct the Buyer to
+inspect the current cart. Existing permission, price, packing and checkout gates
+remain authoritative. [Verification](../testing/ux/catalogue/verification.md)
+separates controlled local gates from authenticated/device acceptance.
+
+### Fleet Dashboard operational overview — 14 December 2026
+
+Fleet Dashboard shares one assignment read for disjoint status summaries, acknowledgement attention and vehicle conflicts. Operational sections settle independently with same-scope stale retention; entitlement/context remain gated. Four trip cards maximum use existing authorized detail/GPS endpoints, response identity guards and local age timers with no polling. Conservative stop evidence never authorizes execution. No API/env/schema/dependency change.
+[Contract, controlled verification and independent QA](../testing/ux/fleet-dashboard/verification.md).
+
+### Fleet Vehicles list/detail — 14 December 2026
+
+Vehicles uses actor/business Query keys, independent assignment reads, conservative capped-response handling and cached-denial withholding. Detail requires the existing authoritative server edit-state read. Private document previews validate the existing signed ticket, scope, URL, bounded stream and MIME/signatures before creating revocable local Blob URLs. No API/env/schema/dependency change.
+[Implementation contract, local evidence and independent QA](../testing/ux/fleet-vehicles/verification.md).
+
+### Fleet Add/Edit Vehicle — 14 December 2026
+
+Fleet Add/Edit reuses React Hook Form/Zod, actor/business-keyed form instances and existing service/API permissions. Shared fieldset and payload-conversion presentation never infer physical capacity. Authoritative detail flags guard idle vs completion actions; completion retains the narrow endpoint, audit note and transaction-level fit checks, adds consent invalidation on changed length and confirmed outcome after identity/value readback. Optional model metadata cannot invisibly block idle saving. [Evidence and acceptance boundaries](../testing/ux/fleet-vehicle-forms/verification.md). No API/schema/env/dependency change.
+
+### Fleet Drivers list/detail — 14 December 2026
+
+Fleet Drivers retains raw account/KYC status alongside operational mapping, validates roster/detail scope, and keys drafts/actions to actor/business. Independent reads allow vehicle/assignment failures without hiding the primary profile; exact non-terminal assignments and the existing100-record cap bound availability claims. Shared Dialog/Field primitives handle registration focus/scroll; activation conflicts never synthesize ACTIVE, clipboard feedback follows write resolution, and partial email responses merge only the confirmed email. The shared Driver approval heading uses valid live-region semantics. [Verification and boundaries](../testing/ux/fleet-drivers/verification.md). No API/schema/env/dependency change.

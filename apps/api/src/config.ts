@@ -30,6 +30,11 @@ export const configSchema = z
       z.url().optional(),
     ),
     BETTER_AUTH_SECRET: z.string().min(32),
+    JUDGE_DEMO_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
+    JUDGE_DEMO_INSTALLATION_ID: z.uuid().optional(),
     BETTER_AUTH_URL: z.url(),
     AUTH_SESSION_RATE_MAX: z.preprocess(
       (value) => (value === '' ? undefined : value),
@@ -39,6 +44,7 @@ export const configSchema = z
     VENDOR_WEB_ORIGIN: z.url().optional(),
     VENDOR_WEB_ORIGINS: z.string().optional(),
     FLEET_WEB_ORIGINS: z.string().optional(),
+    DRIVER_WEB_ORIGINS: z.string().optional(),
     WEB_ORIGINS: z.string().optional(),
     CRON_SECRET: z.string().min(16).optional(),
     WORKER_PUBLIC_URL: z.preprocess(
@@ -249,7 +255,17 @@ export const configSchema = z
         message: 'Console OTP delivery is unavailable on deployed builds',
       });
     }
-    if (value.NODE_ENV === 'production' && value.EMAIL_OTP_MODE !== 'smtp') {
+    if (value.JUDGE_DEMO_ENABLED && !value.JUDGE_DEMO_INSTALLATION_ID)
+      context.addIssue({
+        code: 'custom',
+        path: ['JUDGE_DEMO_INSTALLATION_ID'],
+        message: 'An isolated judge installation ID is required',
+      });
+    if (
+      value.NODE_ENV === 'production' &&
+      value.EMAIL_OTP_MODE !== 'smtp' &&
+      !value.JUDGE_DEMO_ENABLED
+    ) {
       context.addIssue({
         code: 'custom',
         path: ['EMAIL_OTP_MODE'],
@@ -352,7 +368,10 @@ export function isAllowedAppOrigin(
         ]
       : scope === 'fleet'
         ? [config.WEB_ORIGIN, ...(config.FLEET_WEB_ORIGINS?.split(',') ?? [])]
-        : [config.BETTER_AUTH_URL];
+        : [
+            config.BETTER_AUTH_URL,
+            ...(config.DRIVER_WEB_ORIGINS?.split(',') ?? []),
+          ];
   return configured.some((value) => {
     if (!value?.trim()) return false;
     try {

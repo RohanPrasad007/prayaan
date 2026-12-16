@@ -23,8 +23,12 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Field, FieldError, FieldLabel } from '@vt/ui/components/field';
+import { Field, FieldError, FieldLabel } from '@/i18n/field';
 import { TradeMandiReference } from '@/features/catalogue/components/trade-mandi-reference';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
 
 const schema = z.object({
   lines: z
@@ -75,6 +79,10 @@ function ScopedQuote({
   onQuoteSubmitted,
   trigger,
 }: Props) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const { user, status } = useAuth();
   const { activeBusinessId, hasCapability } = useWorkspace();
   const businessId = activeBusinessId || user?.business?.id || '';
@@ -210,26 +218,24 @@ function ScopedQuote({
       <DialogTrigger asChild>
         {trigger || (
           <Button disabled={!permitted || rfq.status !== 'open'}>
-            Submit Supplier Quote
+            {vt('m2da19c26a2f3')}
           </Button>
         )}
       </DialogTrigger>
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Quote every requested item</DialogTitle>
+          <DialogTitle>{vt('m12f9f59d9fd2')}</DialogTitle>
         </DialogHeader>
-        <p>
-          Each item keeps its own unit. INR line totals round to paise before
-          being added; freight and payment are separate.
-        </p>
-        {error && <p role="alert">{error}</p>}
+        <p>{vt('m9d8a023f973a')}</p>
+        {error && <p role="alert">{workflowError(error)}</p>}
         {success ? (
           <>
             <p role="status">
-              Commercial quotation submitted! All {items.length} item lines were
-              confirmed by the server.
+              {vt('me203164a6fcb')} {items.length} {vt('md52b9b74a8bc')}
             </p>
-            <Button onClick={() => setOpen(false)}>Close quotation</Button>
+            <Button onClick={() => setOpen(false)}>
+              {vt('mfe11748055e1')}
+            </Button>
           </>
         ) : (
           <form onSubmit={submit} noValidate className="space-y-4">
@@ -237,7 +243,7 @@ function ScopedQuote({
               {items.map((item, index) => (
                 <section
                   key={item.id}
-                  aria-label={`Quote ${item.title}`}
+                  aria-label={vt('m1fbdfa9d4fc1', { v0: item.title })}
                   className="space-y-2 rounded border p-3"
                 >
                   <h3 className="font-semibold">
@@ -245,7 +251,7 @@ function ScopedQuote({
                     {item.variety ? ` · ${item.variety}` : ''}
                   </h3>
                   <p>
-                    Requested: {item.quantity} {item.unit}
+                    {vt('m65d7deb02f4b')} {item.quantity} {item.unit}
                   </p>
                   <TradeMandiReference
                     contextId={`${rfq.id}:${item.id}:quotation`}
@@ -255,7 +261,7 @@ function ScopedQuote({
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Field>
                       <FieldLabel htmlFor={`quote-price-${item.id}`}>
-                        Offered Price (₹ / {item.unit}) · {item.title}
+                        {vt('md24421be588a')} {item.unit}) · {item.title}
                       </FieldLabel>
                       <Input
                         id={`quote-price-${item.id}`}
@@ -280,7 +286,8 @@ function ScopedQuote({
                     </Field>
                     <Field>
                       <FieldLabel htmlFor={`quote-quantity-${item.id}`}>
-                        Offered Volume ({item.unit}) · {item.title}
+                        {vt('m1582bdd6a2cf')}
+                        {item.unit}) · {item.title}
                       </FieldLabel>
                       <Input
                         id={`quote-quantity-${item.id}`}
@@ -304,25 +311,23 @@ function ScopedQuote({
                     </Field>
                   </div>
                   <p>
-                    Line total:{' '}
+                    {vt('mb49f117e924c')}{' '}
                     {totals[index] === null
-                      ? 'Enter a valid price and quantity'
+                      ? vt('mefc67fb55684')
                       : rfqMoney(totals[index]!)}
                   </p>
                 </section>
               ))}
               <p role="status">
-                {partial
-                  ? 'Partial quantities — not directly comparable with a full request.'
-                  : 'All requested quantities — directly comparable.'}
+                {partial ? vt('m113cfdf40539') : vt('m19acbe6ad587')}
               </p>
               <p className="font-semibold">
-                Calculated Commercial Total:{' '}
-                {total === null ? 'Complete every item' : rfqMoney(total)}
+                {vt('m2882f5deeaa8')}{' '}
+                {total === null ? vt('m25ef992cf944') : rfqMoney(total)}
               </p>
               <Field>
                 <FieldLabel htmlFor="multi-quote-validity">
-                  Quote Validity (Days)
+                  {vt('m4c833ea91379')}
                 </FieldLabel>
                 <Input
                   id="multi-quote-validity"
@@ -336,7 +341,7 @@ function ScopedQuote({
                 </FieldError>
               </Field>
               <label className="block">
-                Pickup gate city
+                {vt('m7704f7404ef6')}
                 <Input
                   value={gate.city}
                   onChange={(event) =>
@@ -349,7 +354,7 @@ function ScopedQuote({
                 />
               </label>
               <label className="block">
-                Pickup gate address
+                {vt('m933ff0a395c3')}
                 <Input
                   value={gate.address}
                   onChange={(event) =>
@@ -373,9 +378,7 @@ function ScopedQuote({
                 type="submit"
                 disabled={!permitted || mutation.isPending || total === null}
               >
-                {mutation.isPending
-                  ? 'Transmitting Quotation...'
-                  : 'Submit Commercial Quotation'}
+                {mutation.isPending ? vt('m4657d0db4cb9') : vt('m0ce0b20ed7d4')}
               </Button>
             </fieldset>
           </form>

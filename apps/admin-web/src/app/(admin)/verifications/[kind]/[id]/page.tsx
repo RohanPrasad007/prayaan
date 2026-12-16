@@ -17,17 +17,22 @@ import {
 } from '@/components/platform-shell';
 import { platformFetch, PlatformError } from '@/lib/platform';
 import { DocumentReview } from '@/components/document-review-form';
+import { indianLocales } from '@vt/i18n';
+import { useVtNamespace } from '@vt/i18n/react';
+import { useVerificationPresentation } from '@/i18n/use-verification-presentation';
 import {
-  approvalBlocker,
-  documentLabel,
-  documentStatus,
-} from '@/lib/verification-labels';
+  isSubjectBlocker,
+  subjectBlockerMessages,
+} from '@/i18n/subject-review';
+import { DocumentReviewError } from '@/lib/review-errors';
 import {
   hasPendingReview,
   isDefinitiveReviewError,
   isDocumentId,
 } from '@/lib/document-reviews';
 import {
+  EntityVerificationError,
+  type EntityVerificationErrorCode,
   decisionAttempt,
   hasPendingEntityDecision,
   isEntityKind,
@@ -37,15 +42,43 @@ import {
   type Verification,
 } from '@/lib/entity-verifications';
 
+type SubjectError = {
+  key:
+    | EntityVerificationErrorCode
+    | 'unavailable'
+    | 'failed'
+    | 'finish'
+    | 'confirm'
+    | 'denied';
+  code?: string;
+};
+function entityError(
+  caught: unknown,
+  fallback: 'unavailable' | 'failed',
+): SubjectError {
+  if (caught instanceof EntityVerificationError)
+    return { key: caught.code, code: caught.code };
+  if (caught instanceof DocumentReviewError)
+    return { key: fallback, code: caught.code };
+  if (caught instanceof PlatformError)
+    return {
+      key: [401, 403].includes(caught.status) ? 'denied' : fallback,
+      code:
+        caught.code && /^[A-Z][A-Z0-9_]{1,79}$/.test(caught.code)
+          ? caught.code
+          : `HTTP_${caught.status}`,
+    };
+  return { key: fallback };
+}
 export default function VerificationPage() {
+  const { t, language } = useVtNamespace('vtAdminSubject');
   const { kind, id } = useParams<{ kind: string; id: string }>();
   const staff = usePlatformStaff();
   const params = useSearchParams();
   if (!isEntityKind(kind) || !isDocumentId(id))
     return (
-      <p role="alert">
-        Invalid entity reference.{' '}
-        <Link href="/verifications">Return to queue</Link>
+      <p lang={indianLocales[language]} role="alert">
+        {t('invalid')} <Link href="/verifications">{t('queue')}</Link>
       </p>
     );
   return (
@@ -72,6 +105,20 @@ function VerificationForm({
   targetDocument: string | null;
   returnTo: string;
 }) {
+  const { t, language } = useVtNamespace('vtAdminSubject');
+  const verification = useVerificationPresentation();
+  const { documentLabel, documentStatus, number } = verification;
+  const blockerLabel = (value: string) => {
+    if (value === 'Active enrolled subject and business required')
+      return t('blocker.active');
+    const separator = value.indexOf(':');
+    const reason = separator < 0 ? '' : value.slice(separator + 1).trim();
+    return separator >= 0 && isSubjectBlocker(reason)
+      ? t(`blocker.${subjectBlockerMessages[reason]}`, {
+          document: documentLabel(value.slice(0, separator)),
+        })
+      : value;
+  };
   const handledTarget = useRef<string | null>(null);
   const [pendingFinal, setPendingFinal] = useState(false);
   const [fresh, setFresh] = useState(false);
@@ -94,8 +141,8 @@ function VerificationForm({
     };
   }, []);
   const [data, setData] = useState<Verification | null>(null);
-  const [error, setError] = useState('');
-  const [receipt, setReceipt] = useState('');
+  const [error, setError] = useState<SubjectError | null>(null);
+  const [receipt, setReceipt] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [decision, setDecision] = useState<Decision['decision']>('APPROVE');
   const [reason, setReason] = useState('');
@@ -144,7 +191,7 @@ function VerificationForm({
           setPendingDocuments(
             unresolved.filter((item): item is string => Boolean(item)),
           );
-          setError('');
+          setError(null);
         }
       })
       .catch((e) => {
@@ -152,7 +199,7 @@ function VerificationForm({
           setConfirmed(false);
           if (e instanceof PlatformError && [401, 403].includes(e.status))
             setData(null);
-          setError(e.message || 'Verification unavailable');
+          setError(entityError(e, 'unavailable'));
         }
       });
     return () => controller.abort();
@@ -183,21 +230,17 @@ function VerificationForm({
         pendingDocuments.length > 0 ||
         data.documents.some((doc) => doc.id && activities[doc.id]))
     ) {
-      setError(
-        'Finish the current document decision and refresh requirements before deciding.',
-      );
+      setError({ key: 'finish' });
       return;
     }
     if (!confirmed || reason.trim().length < 5 || reason.trim().length > 1000) {
-      setError(
-        'Confirm the independent review and enter a reason of 5–1000 characters.',
-      );
+      setError({ key: 'confirm' });
       return;
     }
     lock.current = true;
     setBusy(true);
-    setError('');
-    setReceipt('');
+    setError(null);
+    setReceipt(false);
     let attempt: Awaited<ReturnType<typeof decisionAttempt>> | undefined;
     try {
       attempt = await decisionAttempt(actor, kind, id, {
@@ -234,7 +277,8 @@ function VerificationForm({
               : 'VERIFIED') ||
         result.data.revision !== attempt.body.expectedRevision + 1
       )
-        throw new Error(
+        throw new EntityVerificationError(
+          'ENTITY_REPLY_UNCONFIRMED',
           'Decision response could not be confirmed. Retry the same decision.',
         );
       attempt.clear();
@@ -245,7 +289,7 @@ function VerificationForm({
       setConfirmed(false);
       setFresh(false);
       setRefresh((v) => v + 1);
-      setReceipt('Final decision recorded. Current status is shown below.');
+      setReceipt(true);
     } catch (e) {
       if (!live.current) return;
       if (attempt && isDefinitiveReviewError(e)) {
@@ -255,31 +299,57 @@ function VerificationForm({
         setFresh(false);
         setRefresh((v) => v + 1);
       } else if (attempt) setUncertain(true);
-      setError(e instanceof Error ? e.message : 'Decision failed');
+      setError(entityError(e, 'failed'));
     } finally {
       lock.current = false;
       if (live.current) setBusy(false);
     }
   }
+  const finalGuidance = busy
+    ? t('saving')
+    : uncertain || pendingFinal
+      ? null
+      : !fresh
+        ? t('checking')
+        : pendingDocuments.length > 0
+          ? t('finishDocument')
+          : data?.documents.some((doc) => doc.id && activities[doc.id])
+            ? t('finishDocument')
+            : decision === 'APPROVE' &&
+                data &&
+                ['APPROVED', 'VERIFIED'].includes(data.status)
+              ? t('alreadyApproved')
+              : decision === 'APPROVE' && !data?.canApprove
+                ? t('approvalBlocked')
+                : reason.trim().length < 5 || reason.trim().length > 1000
+                  ? t('reasonNeeded')
+                  : !confirmed
+                    ? t('confirmationNeeded')
+                    : null;
   return (
-    <>
+    <div lang={indianLocales[language]}>
       <PageHeading
-        eyebrow={kind === 'DRIVER' ? 'Driver review' : 'Vehicle review'}
-        title={data?.label || 'Driver and Vehicle Verification'}
-        description={`Review the documents here, then explicitly approve or reject. This is a ${BRAND_NAME} human review, not issuer verification.`}
+        eyebrow={t(`eyebrow.${kind}`)}
+        title={data?.label || t('title')}
+        description={t('help', { brand: BRAND_NAME })}
       />
-      <Link href={returnTo}>Return to verification queue</Link>
-      {missingTarget && (
-        <p role="alert">
-          The linked document is missing, replaced or not available in this
-          subject. No other document was opened automatically. Review the
-          current submissions below.
+      <Link
+        className="text-forest mr-3 mb-4 inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
+        href={returnTo}
+      >
+        {t('returnQueue')}
+      </Link>
+      {missingTarget && <p role="alert">{t('missing')}</p>}
+      {receipt && <p role="status">{t('receipt')}</p>}
+      {error && (
+        <p role="alert" className="my-4 rounded-xl bg-red-50 p-4 text-red-800">
+          {t(`errors.${error.key}`)}{' '}
+          {error.code && <span className="font-mono">{error.code}</span>}
         </p>
       )}
-      {receipt && <p role="status">{receipt}</p>}
-      {error && <p role="alert">{error}</p>}
       <Button
         variant="outline"
+        className="mb-5 min-h-11"
         disabled={busy || uncertain}
         onClick={() => {
           setConfirmed(false);
@@ -287,38 +357,45 @@ function VerificationForm({
           setRefresh((v) => v + 1);
         }}
       >
-        Reload current status
+        {t('reload')}
       </Button>
-      {!data && !error && <p role="status">Loading current evidence…</p>}
+      {!data && !error && <p role="status">{t('loading')}</p>}
       {data && (
         <>
-          <Panel>
+          <Panel className="mb-6">
             <p className="text-muted-foreground">
               {data.businessName} · {data.publicRef}
             </p>
+            <p className="mt-2 text-sm text-slate-600">
+              {t('recordedStatus', {
+                status: verification.status(data.status),
+              })}
+            </p>
             <h2 className="mt-3 text-xl font-semibold" role="status">
               {['VERIFIED', 'APPROVED'].includes(data.status) && data.canApprove
-                ? `${kind === 'DRIVER' ? 'Driver' : 'Vehicle'} approved`
+                ? t(`approved.${kind}`)
                 : data.status === 'REJECTED'
-                  ? 'Rejected · review the requirements below'
+                  ? t('rejected')
                   : data.canApprove
-                    ? 'Documents complete · awaiting final Admin approval'
-                    : 'Documents need attention'}
+                    ? t('ready')
+                    : t('attention')}
             </h2>
             {data.status === 'REJECTED' && (
               <p className="break-words whitespace-pre-wrap">
-                {data.finalDecision?.reason ||
-                  'Current final rejection reason unavailable. Reload to check.'}
+                {data.finalDecision?.reason || t('reasonUnavailable')}
               </p>
             )}
             <p className="mt-2">
-              {
-                data.documents.filter(
-                  (doc) => doc.required !== false && doc.current,
-                ).length
-              }{' '}
-              of {data.documents.filter((doc) => doc.required !== false).length}{' '}
-              required documents reviewed.
+              {verification.t('progress', {
+                reviewed: number(
+                  data.documents.filter(
+                    (doc) => doc.required !== false && doc.current,
+                  ).length,
+                ),
+                required: number(
+                  data.documents.filter((doc) => doc.required !== false).length,
+                ),
+              })}
             </p>
             {nextDocument?.id && (
               <Button
@@ -328,14 +405,14 @@ function VerificationForm({
                 disabled={busy || uncertain || pendingFinal}
                 onClick={() => openDocument(nextDocument.id!)}
               >
-                Review next document ·{' '}
-                {documentLabel(nextDocument.documentType)}
+                {t('nextDocument', {
+                  document: documentLabel(nextDocument.documentType),
+                })}
               </Button>
             )}
             {!nextDocument && !data.canApprove && (
               <p className="mt-3 h-auto max-w-full text-left whitespace-normal">
-                Ask the owner to complete missing uploads or resolve the
-                eligibility blockers below before final approval.
+                {t('missingUploads')}
               </p>
             )}
             {data.canApprove &&
@@ -344,101 +421,162 @@ function VerificationForm({
                   href="#final-review-decision"
                   className="mt-3 inline-block font-semibold underline"
                 >
-                  Go to final approval
+                  {t('finalApproval')}
                 </a>
               )}
-            {!fresh && (
-              <p role="status">
-                Checking current requirements… Final approval is paused.
-              </p>
-            )}
+            {!fresh && <p role="status">{t('checking')}</p>}
             {pendingDocuments.length > 0 && (
-              <p role="alert">
-                A document decision has an unresolved result. Open that document
-                and retry the exact decision before final approval.
-              </p>
+              <p role="alert">{t('pendingDocument')}</p>
             )}
             <details className="mt-3 text-sm">
-              <summary className="cursor-pointer">Decision record</summary>
+              <summary className="cursor-pointer">
+                {t('decisionRecord')}
+              </summary>
               <p>
-                Revision {data.revision} · Status {data.status}. Decisions
-                remain audited separately.
+                {t('revision', {
+                  revision: number(data.revision),
+                  status: data.status,
+                })}
               </p>
             </details>
           </Panel>
-          <fieldset
-            disabled={busy || uncertain || pendingFinal}
-            className="min-w-0 space-y-4"
-          >
-            <legend className="mb-3 text-lg font-semibold">
-              Review documents
-            </legend>
-            {data.documents.map((doc) => (
-              <section
-                key={doc.id ?? doc.documentType}
-                id={`document-${doc.id ?? doc.documentType}`}
-                tabIndex={-1}
-                className="rounded-lg border p-4"
-                aria-label={documentLabel(doc.documentType)}
+          <div className="grid items-start gap-5 xl:grid-cols-[15rem_minmax(0,1fr)]">
+            <nav
+              aria-label={t('documentChecklist')}
+              className="rounded-2xl border border-slate-200 bg-white p-4 xl:sticky xl:top-4"
+            >
+              <h2 className="mb-3 font-semibold">{t('documentChecklist')}</h2>
+              <ul className="space-y-2">
+                {data.documents.map((doc) => (
+                  <li key={doc.id ?? doc.documentType}>
+                    {doc.id ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className={`h-auto min-h-12 w-full items-start justify-start border px-3 py-3 text-left whitespace-normal ${activeDocument === doc.id ? 'border-emerald-200 bg-emerald-50' : 'border-transparent'}`}
+                        disabled={busy || uncertain || pendingFinal}
+                        aria-current={
+                          activeDocument === doc.id ? 'step' : undefined
+                        }
+                        onClick={() => openDocument(doc.id!)}
+                      >
+                        <span>
+                          <span className="block font-semibold">
+                            {documentLabel(doc.documentType)}
+                          </span>
+                          <span className="mt-1 block text-xs font-normal text-slate-600">
+                            {documentStatus(doc)}
+                          </span>
+                        </span>
+                      </Button>
+                    ) : (
+                      <div className="rounded-lg bg-slate-50 p-3 text-sm">
+                        <p className="font-semibold">
+                          {documentLabel(doc.documentType)}
+                        </p>
+                        <p className="mt-1 text-slate-600">{t('askUpload')}</p>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <a
+                href="#final-review-decision"
+                className="text-forest mt-4 inline-flex min-h-11 items-center text-sm font-semibold underline"
               >
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h3 className="font-semibold">
-                      {documentLabel(doc.documentType)}{' '}
-                      {doc.required === false ? '(optional)' : ''}
-                    </h3>
-                    <p>{documentStatus(doc)}</p>
+                {t('finalApproval')}
+              </a>
+            </nav>
+            <fieldset
+              disabled={busy || uncertain || pendingFinal}
+              className="min-w-0 space-y-4"
+            >
+              <legend className="mb-3 text-lg font-semibold">
+                {t('reviewDocuments')}
+              </legend>
+              {data.documents.map((doc) => (
+                <section
+                  key={doc.id ?? doc.documentType}
+                  id={`document-${doc.id ?? doc.documentType}`}
+                  tabIndex={-1}
+                  className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5"
+                  aria-label={documentLabel(doc.documentType)}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h3 className="font-semibold">
+                        {documentLabel(doc.documentType)}{' '}
+                        {doc.required === false ? t('optional') : ''}
+                      </h3>
+                      <p>{documentStatus(doc)}</p>
+                      <p className="mt-1 text-sm text-slate-600">
+                        {t('documentExpiry', {
+                          date: doc.reviewExpiresOn
+                            ? verification.date(doc.reviewExpiresOn)
+                            : t('expiryUnavailable'),
+                        })}
+                      </p>
+                    </div>
+                    {doc.id ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="min-h-11"
+                        aria-label={t(
+                          activeDocument === doc.id
+                            ? 'hideLabel'
+                            : 'reviewLabel',
+                          { document: documentLabel(doc.documentType) },
+                        )}
+                        aria-expanded={activeDocument === doc.id}
+                        onClick={() => {
+                          setConfirmed(false);
+                          setOpened((previous) =>
+                            new Set(previous).add(doc.id!),
+                          );
+                          setActiveDocument(
+                            activeDocument === doc.id ? null : doc.id,
+                          );
+                        }}
+                      >
+                        {t(activeDocument === doc.id ? 'hide' : 'review')}
+                      </Button>
+                    ) : (
+                      <p className="text-sm">{t('askUpload')}</p>
+                    )}
                   </div>
-                  {doc.id ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      aria-label={`${activeDocument === doc.id ? 'Hide' : 'Review'} document · ${documentLabel(doc.documentType)}`}
-                      aria-expanded={activeDocument === doc.id}
-                      onClick={() => {
-                        setConfirmed(false);
-                        setOpened((previous) => new Set(previous).add(doc.id!));
-                        setActiveDocument(
-                          activeDocument === doc.id ? null : doc.id,
-                        );
-                      }}
-                    >
-                      {activeDocument === doc.id
-                        ? 'Hide document'
-                        : 'Review document'}
-                    </Button>
-                  ) : (
-                    <p className="text-sm">
-                      Ask the owner to upload this document.
-                    </p>
+                  {doc.id && opened.has(doc.id) && (
+                    <div hidden={activeDocument !== doc.id} className="mt-4">
+                      <DocumentReview
+                        id={doc.id}
+                        kind={
+                          kind === 'DRIVER'
+                            ? 'DRIVER_ASSET'
+                            : 'VEHICLE_DOCUMENT'
+                        }
+                        actor={actor}
+                        embedded
+                        onSaved={onDocumentSaved}
+                        onActivity={onActivity}
+                      />
+                    </div>
                   )}
-                </div>
-                {doc.id && opened.has(doc.id) && (
-                  <div hidden={activeDocument !== doc.id} className="mt-4">
-                    <DocumentReview
-                      id={doc.id}
-                      kind={
-                        kind === 'DRIVER' ? 'DRIVER_ASSET' : 'VEHICLE_DOCUMENT'
-                      }
-                      actor={actor}
-                      embedded
-                      onSaved={onDocumentSaved}
-                      onActivity={onActivity}
-                    />
-                  </div>
-                )}
-              </section>
-            ))}
-          </fieldset>
-          <Panel>
+                </section>
+              ))}
+            </fieldset>
+          </div>
+          <Panel className="mt-6 border-emerald-200">
+            <p className="text-forest mb-3 text-sm font-semibold">
+              {t('finalStep')}
+            </p>
             {data.blockers.length > 0 && (
               <ul
-                aria-label="Approval blockers"
-                className="mt-3 list-inside list-disc"
+                aria-label={t('blockers')}
+                className="mb-5 list-inside list-disc space-y-2 rounded-xl bg-amber-50 p-4 text-sm text-amber-950"
               >
                 {data.blockers.map((blocker) => (
                   <li key={blocker}>
-                    {approvalBlocker(blocker)}
+                    {blockerLabel(blocker)}
                     {data.documents.find((doc) =>
                       blocker.startsWith(doc.documentType + ':'),
                     )?.id && (
@@ -454,21 +592,29 @@ function VerificationForm({
                           document.getElementById(`document-${docId}`)?.focus();
                         }}
                       >
-                        Review this document
+                        {t('reviewThis')}
                       </a>
                     )}
                   </li>
                 ))}
               </ul>
             )}
-            <form id="final-review-decision" tabIndex={-1} onSubmit={submit}>
+            <form
+              id="final-review-decision"
+              tabIndex={-1}
+              onSubmit={submit}
+              aria-describedby={
+                finalGuidance ? 'final-decision-guidance' : undefined
+              }
+            >
               <fieldset disabled={busy || uncertain} className="space-y-4">
                 <legend className="text-lg font-semibold">
-                  Final {kind === 'DRIVER' ? 'Driver' : 'vehicle'} decision
+                  {t(`final.${kind}`)}
                 </legend>
-                <label htmlFor="entity-decision">Decision</label>
+                <label htmlFor="entity-decision">{t('decision')}</label>
                 <NativeSelect
                   id="entity-decision"
+                  className="min-h-11"
                   value={decision}
                   onChange={(e) => {
                     setDecision(e.target.value as Decision['decision']);
@@ -476,13 +622,13 @@ function VerificationForm({
                   }}
                 >
                   <NativeSelectOption value="APPROVE">
-                    Approve
+                    {t('approve')}
                   </NativeSelectOption>
-                  <NativeSelectOption value="REJECT">Reject</NativeSelectOption>
+                  <NativeSelectOption value="REJECT">
+                    {t('reject')}
+                  </NativeSelectOption>
                 </NativeSelect>
-                <label htmlFor="entity-reason">
-                  Decision reason (shared with owner)
-                </label>
+                <label htmlFor="entity-reason">{t('reason')}</label>
                 <Textarea
                   id="entity-reason"
                   required
@@ -500,16 +646,17 @@ function VerificationForm({
                     checked={confirmed}
                     onChange={(e) => setConfirmed(e.target.checked)}
                   />
-                  I reviewed these requirements independently of the submitter
-                  and understand this is not issuer verification.
+                  {t('confirm')}
                 </label>
               </fieldset>
               <Button
-                className="mt-4"
+                className="bg-forest mt-4 min-h-12 text-white"
                 type="submit"
                 disabled={
                   busy ||
                   !confirmed ||
+                  reason.trim().length < 5 ||
+                  reason.trim().length > 1000 ||
                   (!(uncertain || pendingFinal) &&
                     (!fresh ||
                       pendingDocuments.length > 0 ||
@@ -522,21 +669,27 @@ function VerificationForm({
                 }
               >
                 {busy
-                  ? 'Saving decision…'
+                  ? t('saving')
                   : uncertain || pendingFinal
-                    ? 'Retry exact decision'
-                    : `${decision === 'APPROVE' ? 'Approve' : 'Reject'} ${kind === 'DRIVER' ? 'Driver' : 'vehicle'}`}
+                    ? t('retry')
+                    : t(`actions.${decision}.${kind}`)}
               </Button>
-              {(uncertain || pendingFinal) && (
-                <p role="alert">
-                  The result is uncertain. Retry the exact decision with its
-                  saved key before making another decision.
+              {finalGuidance && (
+                <p
+                  id="final-decision-guidance"
+                  role="status"
+                  className="mt-3 rounded-xl bg-slate-50 p-4 text-sm text-slate-700"
+                >
+                  {finalGuidance}
                 </p>
+              )}
+              {(uncertain || pendingFinal) && (
+                <p role="alert">{t('uncertain')}</p>
               )}
             </form>
           </Panel>
         </>
       )}
-    </>
+    </div>
   );
 }

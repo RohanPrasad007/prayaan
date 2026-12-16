@@ -1,6 +1,8 @@
+'use client';
 import * as React from 'react';
 import { LucideIcon, PackageOpen } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useWorkflowPresentation } from '@/i18n/workflow-messages';
 
 export interface EmptyStateProps extends React.HTMLAttributes<HTMLDivElement> {
   icon?: LucideIcon;
@@ -17,6 +19,8 @@ export function EmptyState({
   className,
   ...props
 }: EmptyStateProps) {
+  const workflowText = useWorkflowPresentation();
+
   return (
     <div
       className={cn(
@@ -29,10 +33,10 @@ export function EmptyState({
         <Icon className="h-6 w-6 stroke-[2]" />
       </div>
       <h3 className="font-space mb-1 text-base font-bold text-foreground">
-        {title}
+        {workflowText(title)}
       </h3>
       <p className="mb-4 max-w-sm font-sans text-sm leading-relaxed text-muted-foreground">
-        {description}
+        {workflowText(description)}
       </p>
       {action && <div className="mt-1">{action}</div>}
     </div>

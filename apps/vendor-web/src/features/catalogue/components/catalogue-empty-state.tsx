@@ -1,42 +1,50 @@
-"use client";
+'use client';
 
-import React from "react";
-import { PackageSearch, RotateCcw } from "lucide-react";
-import { EmptyState } from "@/components/ui/empty-state";
-import { Button } from "@/components/ui/button";
+import React from 'react';
+import { PackageSearch, RotateCcw } from 'lucide-react';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Button } from '@/components/ui/button';
+import { useWorkflowMessages } from '@/i18n/workflow-messages';
 
 interface CatalogueEmptyStateProps {
   onResetFilters: () => void;
   searchQuery?: string;
+  hasFilters?: boolean;
 }
 
 export function CatalogueEmptyState({
   onResetFilters,
   searchQuery,
+  hasFilters = true,
 }: CatalogueEmptyStateProps) {
+  const vt = useWorkflowMessages();
+
   return (
     <div className="py-8">
       <EmptyState
         icon={PackageSearch}
         title={
           searchQuery
-            ? `No listings found for "${searchQuery}"`
-            : "No commodities match your current filters"
+            ? vt('mc4f09b2925e0', { v0: searchQuery })
+            : hasFilters
+              ? vt('m769440d93faf')
+              : vt('m9f626bcdc7a5')
         }
-        description="Try relaxing your filter criteria, broadening price thresholds, or resetting mandi origins to discover live agricultural listings."
+        description={hasFilters ? vt('me5c85b2b3a67') : vt('m540eb142e82a')}
         action={
-          <Button
-            onClick={onResetFilters}
-            variant="default"
-            size="sm"
-            className="mt-2 font-bold"
-          >
-            <RotateCcw className="w-4 h-4 mr-1.5" />
-            Reset All Filters
-          </Button>
+          hasFilters ? (
+            <Button
+              onClick={onResetFilters}
+              variant="default"
+              size="sm"
+              className="mt-2 font-bold"
+            >
+              <RotateCcw className="mr-1.5 h-4 w-4" />
+              {vt('m86d7f02ca40a')}
+            </Button>
+          ) : undefined
         }
       />
     </div>
   );
 }
-

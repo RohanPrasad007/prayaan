@@ -1,5 +1,28 @@
 # VT product requirements document
 
+**Fleet Select Vehicle / Pooling — 14 December:** Available truck and Add to
+travelling truck are explicit paths. Roster eligibility, static fit, current
+schedule/reservation, Seller readiness and physical review remain independent.
+The existing preview presents returned road geometry, stops, extra travel, load
+ETAs and capacity together; pickup-search distance is distinct from GPS quality.
+Assignment requires the current versioned preview and explicit fit/access review.
+[Behavior and acceptance boundaries](../testing/ux/fleet-vehicle-selection/verification.md).
+
+**Fleet Request Details — 14 December:** early transport planning may proceed
+before Seller readiness, subject to current approved freight and server checks.
+Pickup remains separate. Existing plans resume through the existing planning flow;
+recorded assignments open directly and closed/blocked states cannot restart.
+Cargo/gates/freight precede contextual road, fit and bank details. Confirmations
+retain failed drafts and unknowns never imply approval or permission.
+[Behavior, screenshots and QA boundaries](../testing/ux/fleet-request-detail/verification.md).
+
+**Fleet Transport Requests queue — 14 December:** actionable returned work comes
+first, with separate Fleet/open-pool ownership, freight, readiness and decision
+states. Acceptance reserves the request only; planning, assignment, dispatch and
+pickup have their own checks. Decline records the existing validated reason;
+unconfirmed actions retain drafts and require readback. Counts/search are bounded
+to the existing 100-record API. [Behavior, evidence and independent QA](../testing/ux/fleet-request-queue/verification.md).
+
 [Party-supplied e-way packet files](../architecture/party-eway-packet-files.md) now open/download as validated PDF, PNG or JPEG in Fleet and Driver, with exact packet identities, expiry and scoped offline handling. [Verification and independent QA](../testing/party-eway-packet-files-2026-12-13.md) distinguish local fixtures from hosted/native acceptance. No migration or environment changes.
 
 [Fleet split and consignment progress](../architecture/fleet-split-progress.md) now joins planned/actual stop order, measured cargo by load/leg, proof, receipts, readiness delays and exceptions in Assignment Details. [Local verification and independent QA](../testing/fleet-split-progress-2026-12-13.md) preserve scope/version and hosted/native evidence boundaries. Migration198 adds a narrow owner-only stop-proof lookup; no environment changes.
@@ -465,9 +488,24 @@ The [listing packing contract](../api/listing-packing-handoff.md) requires expli
 
 Pending Fleet email OTP must survive mailbox tab/app switches and unauthenticated focus/restore/reload. Preserve only the pending email hint; never retain private authenticated data on that basis. Explicit logout clears it. See the [scoped session contract](../architecture/fleet-scoped-sessions.md) and [regression checks](../testing/fleet-pending-otp-2026-12-11.md).
 
+## Project language rollout
+
+The [English/Hindi/Kannada rollout](../architecture/project-localization.md)
+covers Admin, Fleet, Vendor/Buyer, Driver and shared controls with a public
+presentation preference. Changing language preserves identity, authorization,
+private drafts, selected business, pending requests and offline mutations. Original
+names, addresses, identifiers, human statements and uploaded records stay original;
+curated app-owned reference labels and exact system messages translate for display.
+An explicit Profile action separately saves recipient email/push language. OTPs and
+exports follow the requested language without changing financial or evidence records.
+
+The consolidated implementation passes local automated verification. Hindi/Kannada
+safety wording still requires fluent review and Rohan's independent Android/full
+journey acceptance; local browser checks do not establish hosted/device readiness.
+
 ## Driver language support
 
-Driver supports English and Hindi throughout sign-in/activation, KYC, dashboard/duty, assigned work, pickup/load/delivery, pooled stops, documents/history, notifications, help/support, permissions/incidents, SOS and offline recovery. App language is available before login and persists as device UI preference. Names, addresses, commodity text, plates, references, supplied documents and human-authored statements remain verbatim; language must not change account identity or operational authorization. [Implementation boundaries and acceptance](../architecture/driver-app-localization.md) distinguish controlled verification from independent device/font/TalkBack QA.
+Driver supports English, Hindi and Kannada throughout sign-in/activation, KYC, dashboard/duty, assigned work, pickup/load/delivery, pooled stops, documents/history, notifications, help/support, permissions/incidents, SOS and offline recovery. App language is available before login and persists as device UI preference. Names, addresses, commodity text, plates, references, supplied documents and human-authored statements remain verbatim; language must not change account identity or operational authorization. [Implementation boundaries and acceptance](../architecture/driver-app-localization.md) distinguish controlled verification from independent device/font/TalkBack QA.
 
 ## Explicit listing packing corrections
 
@@ -478,3 +516,81 @@ For a controlled example use KG, 50 KG/pack, 80 × 50 × 25 cm, 51 kg gross/pack
 ## Concurrent-account session verification
 
 Read-only session checks use bounded per-app/IP budgets while retaining shared sign-in/OTP abuse protection. Vendor/Fleet coalesce completed focus bursts, honor throttling deadlines and keep private drafts hidden/inert during temporary verification failure. Fresh same-identity confirmation can restore the view; genuine changed/revoked authority clears it. No cached session bypass authorizes work. See [current lifecycle and evidence](../architecture/session-read-budgets.md); actual hosted acceptance remains separate.
+
+Admin invalid-reference guidance and client document language/title/description follow the selected language, including navigation. Original business records and external services retain their source language; server metadata has an English fallback and robots remain noindex/nofollow.
+
+New Admin presentation literals are checked locally before commit against a narrow, occurrence-bound technical policy; catalogue parity and workflow tests remain required. This bounded static check does not establish full-product coverage or fluent/hosted acceptance. Admin loading and case-filter hints follow the selected language without changing protocol values.
+
+Fleet pre-authentication now supports draft English/Hindi/Kannada with a persistent public selector. Email/OTP drafts, cooldowns, requests and authoritative session/context gates survive locale changes. Other Fleet page workflows remain English with an explicit partial-coverage notice; document language/title/description now follow the root selection. Resend availability is distinct from server OTP expiry; independent inbox/device/fluent acceptance remains required.
+
+Fleet workspace-access recovery and explicit business choice support draft English/Hindi/Kannada without changing authority, membership or selected-business values. Public locale controls remain available when private content is hidden; failed sign-out requires explicit revocation retry and cannot restore the old session. Other normal portal workflows remain outside this slice; global metadata is covered by the later root presentation below; onboarding form evidence follows below.
+
+Fleet onboarding now supports draft English/Hindi/Kannada, translated state labels with original stored values, associated validation, explicit confirmed-save recovery and actor/business-bound service-area navigation. Blank optional contact preserves the original profile; phone/city/state/GSTIN are not persisted by this form and its notice says so. Known activation evidence is distinct from a generic403. Unknown creation outcomes, other normal portal content and independent acceptance remain separate work.
+
+### Fleet navigation localization continuation
+
+Fleet navigation, route breadcrumbs, mobile controls, Footer and SOS titles now support draft English/Hindi/Kannada with a persistent language selector and explicit partial-coverage disclosure. Original records and incident messages remain unchanged; other normal page content remains English; global title/description follow the selection. The shell does not claim live connection health. Full-project localization and fluent/device acceptance remain pending.
+
+### Fleet Dashboard localization continuation
+
+Fleet Dashboard now uses the selected draft English/Hindi/Kannada for counts, recovery, subscription cues and operational attention states. Original business and shipment records remain verbatim. Document attention distinguishes actual review states; no returned attention items is not a certificate of compliance. Existing demo subscription price/disclosure and authorization gates remain.
+
+### Dashboard localization regression prevention
+
+New static English copy in the converted Fleet Dashboard is blocked by a local
+source check, including the previously missed background-refresh retry action.
+This is a bounded safeguard for that workflow. Full Fleet/cross-app coverage and
+fluent/physical-device acceptance remain requirements, not claimed completion.
+
+### Fleet document presentation
+
+Fleet browser language and app title/description follow the selected public locale
+across authentication, onboarding and portal navigation. Original user records
+stay original and untranslated page regions keep explicit English semantics.
+Global metadata translation does not complete the remaining page workflows or
+fluent/physical-device acceptance.
+
+### Converted Fleet copy regression prevention
+
+The local source guard now also covers translated Fleet sign-in/OTP, onboarding,
+access recovery, navigation and root locale alongside Dashboard. New static prose
+cannot hide behind a technical code or catalogue helper. This remains bounded
+regression prevention; remaining routes/apps and fluent/device QA are unfinished.
+
+### Fleet Profile localization
+
+Connected Fleet Profile, account/workspace/subscription states, independent rating
+summary and explicit logout support draft English/Hindi/Kannada. Names, contacts,
+references and score precision remain original. Missing/stale/failed data cannot
+pretend to be a current verified workspace or positive unrated history. Read-only
+billing/operating-area links and authorization remain; no profile-editing feature
+is introduced or removed. Other Fleet flows and fluent/device/hosted acceptance
+remain on the full localization rollout.
+
+### Fleet notification localization
+
+Fleet inbox controls support draft English/Hindi/Kannada, including unread
+counts, paging, read actions and recovery. Original notification titles and
+messages are explicitly retained as source records. Language selection cannot
+mark read, reset page, replay a read request or cross the selected business.
+Empty pages cannot claim the whole inbox is caught up. Keyboard opening and
+read failure recovery preserve the original authorized internal target. Recipient
+notification/email translation and fluent/native acceptance remain unfinished.
+
+### Fleet Dashboard operational overview — 14 December 2026
+
+The Fleet overview prioritizes decisions and exceptions, clearly bounds counts to returned business records, separates availability from dispatch eligibility, and provides setup and evidence-based trip/GPS guidance. Unknown and stale sections cannot imply zero, approval or a clear inbox. Original data and dispatch policy remain unchanged.
+[Contract, controlled verification and independent QA](../testing/ux/fleet-dashboard/verification.md).
+
+### Fleet Vehicles list/detail — 14 December 2026
+
+Fleet Vehicles shows registration first, separates recorded approval/operational availability/assignment, presents exact physical limits, and puts missing details, expiry and rejected reasons beside their next actions. Unknown checks do not imply availability, approval or confirmed missing documents. Previewing an original file does not verify authenticity.
+[Implementation contract, local evidence and independent QA](../testing/ux/fleet-vehicles/verification.md).
+
+### Fleet Add/Edit Vehicle — 14 December 2026
+
+Fleet vehicle forms separate actual measured cargo limits from advisory model references. Idle edits and assigned missing-length completion remain mutually exclusive; missing permission facts never authorize editing. Failed saves retain drafts, measured consent resets when length changes, and completion is not dispatch approval. [Behavior, local evidence and independent acceptance](../testing/ux/fleet-vehicle-forms/verification.md).
+
+### Fleet Drivers list/detail — 14 December 2026
+
+Drivers must distinguish account activation, recorded KYC, duty and exact current assignment evidence. The roster next action opens the actual blocking assignment or the relevant profile workflow; missing facts, bounded checks and recorded approval cannot imply dispatch readiness. Missing contacts remain unknown; code generation is not activation, and clipboard success requires confirmation. [Contract, evidence and independent QA](../testing/ux/fleet-drivers/verification.md).

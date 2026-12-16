@@ -13,10 +13,16 @@ import { useAuth } from '@/context/AuthContext';
 import { apiOwnerRepository } from '@/api/repositories/apiOwner.repository';
 import { httpClient } from '@/api/client/httpClient';
 import { CorrectedTripPlanner } from '@/features/locations/CorrectedTripPlanner';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
 
 export default function AddressChangesPage() {
+  const vt = useWorkflowMessages();
+
   return (
-    <Suspense fallback={<p>Loading gate reviews…</p>}>
+    <Suspense fallback={<p>{vt('m902bea2b583f')}</p>}>
       <Workspace />
     </Suspense>
   );
@@ -68,6 +74,10 @@ function Reviews({
   userId: string;
   tripId: string;
 }) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const client = useQueryClient();
   const [reason, setReason] = useState(''),
     [acknowledged, setAcknowledged] = useState(false);
@@ -133,55 +143,47 @@ function Reviews({
     rewindow.error;
   return (
     <main className="mx-auto max-w-4xl space-y-5 p-6">
-      <h1 className="text-2xl font-bold">Gate reviews and route correction</h1>
-      <p>
-        Only the selected business owner can approve. Cancel a predeparture
-        assignment first. Loaded cargo, completed history and live trips cannot
-        be corrected here.
-      </p>
+      <h1 className="text-2xl font-bold">{vt('m6da7cf9b0de1')}</h1>
+      <p>{vt('m2b264209bf8b')}</p>
       <Button variant="outline" onClick={() => void refresh()}>
-        Refresh reviews
+        {vt('md7467d67176d')}
       </Button>
       {error && (
         <p role="alert">
-          {error instanceof Error ? error.message : 'Could not update reviews.'}
+          {error instanceof Error ? workflowError(error) : vt('m19dd6e935aab')}
         </p>
       )}
       {reset.isSuccess && audit.data?.stops.length === 0 && (
-        <p role="status">
-          Route archived and cleared. Recalculate and accept freight, then
-          create and review a fresh road route before assigning.
-        </p>
+        <p role="status">{vt('m1b05e62f6f66')}</p>
       )}
       {audit.data && (
         <section className="space-y-3 rounded-lg border p-4">
-          <h2 className="font-semibold">Exact booking and route audit</h2>
+          <h2 className="font-semibold">{vt('m644c7346369d')}</h2>
           <p>
-            Trip version {audit.data.trip.version} · {audit.data.linkage.status}{' '}
-            {audit.data.linkage.code}
+            {vt('m4905a9a15afb')} {audit.data.trip.version} ·{' '}
+            {audit.data.linkage.status} {audit.data.linkage.code}
           </p>
           {audit.data.cargo.map((c) => (
             <p key={c.id} className="text-sm">
               {c.id}: {addressLabel(c.origin)} → {addressLabel(c.destination)}.{' '}
               {c.coordinatesUnverified
-                ? 'Unverified coordinates: no pin will be inferred.'
-                : 'User-confirmed booked gates.'}
+                ? vt('mc2dae851f8d4')
+                : vt('m83a8bf31bdbd')}
             </p>
           ))}
           <details>
-            <summary>Saved route stops</summary>
+            <summary>{vt('m20087602cce9')}</summary>
             {audit.data.stops.map((s) => (
               <p key={s.id}>
                 {s.sequence + 1}. {s.kind}: {addressLabel(s.address)} ·{' '}
-                {String(s.address.latitude ?? 'no latitude')},{' '}
-                {String(s.address.longitude ?? 'no longitude')}
+                {String(s.address.latitude ?? vt('me72cf3e616b4'))},{' '}
+                {String(s.address.longitude ?? vt('me4991e37d81c'))}
               </p>
             ))}
           </details>
           <p>
-            Prior correction revisions: {audit.data.revisions.length}. Reset
-            preserves old stops, provider geometry, memberships and measurements
-            in the audit; it does not move booked gates.
+            {vt('m7de481e23979')} {audit.data.revisions.length}
+            {vt('m3117dc22b33d')}
           </p>
           {audit.data.trip.status === 'PLANNED' &&
             audit.data.stops.length > 0 && (
@@ -193,7 +195,7 @@ function Reviews({
                 }}
               >
                 <label className="block">
-                  Correction reason
+                  {vt('mf96404674470')}
                   <textarea
                     className="block w-full rounded border p-2"
                     required
@@ -209,9 +211,7 @@ function Reviews({
                     checked={acknowledged}
                     onChange={(e) => setAcknowledged(e.target.checked)}
                   />
-                  I acknowledge route, ETA, freight and unused pickup-code
-                  invalidation. Booked locations and payment history remain
-                  unchanged.
+                  {vt('m3c4a64399ae0')}
                 </label>
                 <Button
                   variant="destructive"
@@ -221,7 +221,7 @@ function Reviews({
                     reason.trim().length < 20
                   }
                 >
-                  Archive and reset predeparture route
+                  {vt('m92984ce72ab6')}
                 </Button>
               </form>
             )}
@@ -238,16 +238,14 @@ function Reviews({
                   rewindow.mutate();
                 }}
               >
-                <h2 className="font-semibold">
-                  Review the corrected trip window
-                </h2>
+                <h2 className="font-semibold">{vt('ma7bc7044861c')}</h2>
                 <p>
-                  Current window: {audit.data.trip.planned_start_at} →{' '}
-                  {audit.data.trip.planned_end_at}. Keep it if sufficient, or
-                  set a future window before saving the new route.
+                  {vt('m70e62be5b115')} {audit.data.trip.planned_start_at} →{' '}
+                  {audit.data.trip.planned_end_at}
+                  {vt('mb7df6f11c5e4')}
                 </p>
                 <label className="block">
-                  New departure
+                  {vt('mc293737927a1')}
                   <input
                     className="block rounded border p-2"
                     type="datetime-local"
@@ -257,7 +255,7 @@ function Reviews({
                   />
                 </label>
                 <label className="block">
-                  New arrival limit
+                  {vt('m43b47cdb7a9e')}
                   <input
                     className="block rounded border p-2"
                     type="datetime-local"
@@ -267,7 +265,7 @@ function Reviews({
                   />
                 </label>
                 <label className="block">
-                  Window review reason
+                  {vt('ma37577e69f23')}
                   <textarea
                     className="block w-full rounded border p-2"
                     required
@@ -283,9 +281,7 @@ function Reviews({
                     checked={windowAcknowledged}
                     onChange={(e) => setWindowAcknowledged(e.target.checked)}
                   />
-                  I reviewed the new window for the corrected shipment. This
-                  does not alter booked contacts, payment or measurement
-                  history.
+                  {vt('mad45a4b7ee3b')}
                 </label>
                 <Button
                   disabled={
@@ -294,7 +290,7 @@ function Reviews({
                     windowReason.trim().length < 20
                   }
                 >
-                  Save reviewed trip window
+                  {vt('m126c3bd705a5')}
                 </Button>
               </form>
             )}
@@ -307,10 +303,8 @@ function Reviews({
             />
           </>
         )}
-      {reviews.isPending && <p>Loading selected business reviews…</p>}
-      {reviews.data?.length === 0 && (
-        <p>No delivery gate change requests for this business.</p>
-      )}
+      {reviews.isPending && <p>{vt('m3ee707a2455b')}</p>}
+      {reviews.data?.length === 0 && <p>{vt('m8b628d49da94')}</p>}
       {reviews.data?.map((request) => (
         <AddressChangeReview
           key={`${request.id}:${request.version}`}

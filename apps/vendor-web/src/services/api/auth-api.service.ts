@@ -1,5 +1,6 @@
 import { vtFetch, clearAuthToken, setAuthUser } from '@/lib/api-client';
 import { authClient } from '@/lib/auth-client';
+import { otpRetrySeconds } from '@/features/auth/otp-feedback';
 import {
   assertVendorSession,
   retireVendorRequests,
@@ -49,18 +50,31 @@ function allowResolution(): void {
 }
 
 export const authApiService = {
-  async sendOtp(
-    email: string,
-  ): Promise<{ success: boolean; maskedContact: string }> {
+  async sendOtp(email: string): Promise<{
+    success: boolean;
+    maskedContact: string;
+    retryAfterSeconds?: number;
+  }> {
     allowResolution();
     const cleanEmail = email.trim().toLowerCase();
-    const { data, error } = await authClient.emailOtp.sendVerificationOtp({
-      email: cleanEmail,
-      type: 'sign-in',
-    });
+    let retryAfterSeconds: number | undefined;
+    const { data, error } = await authClient.emailOtp.sendVerificationOtp(
+      {
+        email: cleanEmail,
+        type: 'sign-in',
+      },
+      {
+        onResponse: ({ response }) => {
+          retryAfterSeconds = otpRetrySeconds(response.headers);
+        },
+      },
+    );
     if (error || data?.success !== true) {
-      throw new Error(
-        error?.message || 'Verification code was not sent. Please try again.',
+      throw Object.assign(
+        new Error(
+          error?.message || 'Verification code was not sent. Please try again.',
+        ),
+        { status: error?.status, code: error?.code, retryAfterSeconds },
       );
     }
 
@@ -70,6 +84,7 @@ export const authApiService = {
     return {
       success: true,
       maskedContact: masked,
+      ...(retryAfterSeconds ? { retryAfterSeconds } : {}),
     };
   },
 
@@ -83,13 +98,24 @@ export const authApiService = {
     clearAuthToken();
     const cleanEmail = email.trim().toLowerCase();
 
-    const { data, error } = await authClient.signIn.emailOtp({
-      email: cleanEmail,
-      otp: otp.trim(),
-    });
+    let retryAfterSeconds: number | undefined;
+    const { data, error } = await authClient.signIn.emailOtp(
+      {
+        email: cleanEmail,
+        otp: otp.trim(),
+      },
+      {
+        onResponse: ({ response }) => {
+          retryAfterSeconds = otpRetrySeconds(response.headers);
+        },
+      },
+    );
     assertVendorSession(generation);
     if (error || !data?.user?.id) {
-      throw new Error(error?.message || 'Sign-in did not establish a session.');
+      throw Object.assign(
+        new Error(error?.message || 'Sign-in did not establish a session.'),
+        { status: error?.status, code: error?.code, retryAfterSeconds },
+      );
     }
     // Remove legacy browser bearer state before using the Better Auth cookie.
     clearAuthToken();

@@ -113,6 +113,16 @@ beforeEach(() => {
         id: i.id,
         seller_business_id: i.seller_business_id,
         status: freightRows.find((r) => r.id === i.id)?.status ?? 'READY',
+        delivery_code_state: {
+          consignmentId: i.id,
+          challengeId: '550e8400-e29b-41d4-a716-446655440031',
+          tripId: '550e8400-e29b-41d4-a716-446655440032',
+          issuedAt: '2026-12-14T00:00:00Z',
+          expiresAt: '2026-12-14T00:05:00Z',
+          reissueAt: '2026-12-14T00:01:00Z',
+          serverNow: '2026-12-14T00:00:10Z',
+          codeState: 'ACTIVE',
+        },
         goods_subtotal_minor: i.line_total_minor,
         freight_total_minor: own ? '0' : '5000',
         origin: { city: 'Pune' },
@@ -366,3 +376,30 @@ it.each([
       expect(data.consignments[0].total_minor).toBeNull();
   },
 );
+
+it('returns non-secret PIN timing only in the selected Buyer scope and prevents caching', async () => {
+  const buyerRead = await fetch(`${base}/orders/${id}?businessId=${buyer}`);
+  expect(buyerRead.headers.get('cache-control')).toBe('no-store');
+  const buyerData = (await buyerRead.json()).data;
+  expect(buyerData.consignments[0].delivery_code_state).toMatchObject({
+    codeState: 'ACTIVE',
+    consignmentId: 'a',
+    reissueAt: '2026-12-14T00:01:00Z',
+  });
+  expect(buyerData.consignments[0].delivery_code_state).not.toHaveProperty(
+    'code',
+  );
+  expect(buyerData.consignments[0].delivery_code_state).not.toHaveProperty(
+    'code_hash',
+  );
+  const sellerRead = await fetch(`${base}/orders/${id}?businessId=${seller}`);
+  expect(
+    (await sellerRead.json()).data.consignments[0].delivery_code_state,
+  ).toBeNull();
+  const reads = mocks.query.mock.calls.filter(([sql]) =>
+    sql.includes('as delivery_code_state'),
+  );
+  expect(reads).toHaveLength(2);
+  expect(reads[0]![0]).not.toContain('code_hash');
+  expect(reads[1]![0]).toContain('null::jsonb');
+});

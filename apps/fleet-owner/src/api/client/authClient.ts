@@ -1,3 +1,4 @@
+import { readWebPresentationLanguage } from '@vt/i18n';
 import { createAuthClient } from 'better-auth/react';
 import { emailOTPClient } from 'better-auth/client/plugins';
 import { apiConfig } from './apiConfig';
@@ -21,6 +22,7 @@ function createClient(baseURL: string) {
         const generation = fleetSessionGeneration();
         const headers = new Headers(init?.headers);
         headers.set('X-VT-App', 'fleet');
+        headers.set('X-VT-Language', readWebPresentationLanguage());
         const response = await fetch(input, {
           ...init,
           headers,

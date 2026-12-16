@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Input } from '@/components/ui/input';
+import { useWorkflowMessages } from '@/i18n/workflow-messages';
+import { useReferenceLabel } from '@/i18n/reference-label';
 
 export function SearchableSelect({
   options,
@@ -9,6 +11,9 @@ export function SearchableSelect({
   placeholder,
   inputClassName,
   disabled = false,
+  invalid = false,
+  errorId,
+  translateOptions = false,
 }: {
   options: string[];
   value: string;
@@ -16,15 +21,25 @@ export function SearchableSelect({
   placeholder?: string;
   inputClassName?: string;
   disabled?: boolean;
+  invalid?: boolean;
+  errorId?: string;
+  translateOptions?: boolean;
 }) {
+  const vt = useWorkflowMessages();
+  const referenceLabel = useReferenceLabel();
+  const display = (original: string) =>
+    translateOptions ? referenceLabel(original) : original;
+
   const id = useId(),
     list = useRef<HTMLDivElement>(null),
     container = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false),
     [query, setQuery] = useState(''),
     [highlight, setHighlight] = useState(0);
-  const filtered = options.filter((o) =>
-    o.toLowerCase().includes(query.trim().toLowerCase()),
+  const filtered = options.filter(
+    (o) =>
+      o.toLowerCase().includes(query.trim().toLowerCase()) ||
+      display(o).toLowerCase().includes(query.trim().toLowerCase()),
   );
   const expanded = open && !disabled;
   const close = () => {
@@ -73,6 +88,8 @@ export function SearchableSelect({
       <Input
         role="combobox"
         aria-label={placeholder}
+        aria-invalid={invalid}
+        aria-describedby={errorId}
         aria-autocomplete="list"
         aria-expanded={expanded}
         aria-controls={expanded ? `${id}-list` : undefined}
@@ -82,7 +99,7 @@ export function SearchableSelect({
             : undefined
         }
         disabled={disabled}
-        value={expanded ? query : value}
+        value={expanded ? query : display(value)}
         placeholder={placeholder}
         className={inputClassName}
         autoComplete="off"
@@ -132,11 +149,13 @@ export function SearchableSelect({
           id={`${id}-list`}
           role="listbox"
           aria-label={placeholder}
+          aria-invalid={invalid}
+          aria-describedby={errorId}
           className="absolute z-50 mt-1 max-h-60 w-full overflow-y-auto rounded border border-[#D7E4DC] bg-[#F6F9F7] shadow-md"
         >
           {!filtered.length && (
             <div role="status" className="px-2 py-1.5 text-xs">
-              No matches
+              {vt('m2df01a03ff43')}
             </div>
           )}
           {filtered.map((option, index) => (
@@ -149,7 +168,7 @@ export function SearchableSelect({
               onClick={() => select(option)}
               className={`cursor-pointer px-2 py-1.5 font-mono text-xs ${index === highlight ? 'bg-[#D7E4DC] text-[#112218]' : 'text-[#112218] hover:bg-[#F5E6E0]'}`}
             >
-              {option}
+              {display(option)}
             </div>
           ))}
         </div>

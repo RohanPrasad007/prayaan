@@ -1,6 +1,9 @@
 'use client';
 
 import * as React from 'react';
+import { useOptionalVtLanguage } from '@vt/i18n/react';
+import { indianLocales } from '@vt/i18n';
+import { enIN, hi, kn } from 'date-fns/locale';
 import { cn } from '@vt/ui/lib/utils';
 import {
   ChevronDownIcon,
@@ -23,15 +26,47 @@ function Calendar({
   buttonVariant = 'ghost',
   formatters,
   components,
+  locale,
+  labels,
   ...props
 }: React.ComponentProps<typeof DayPicker> & {
   buttonVariant?: React.ComponentProps<typeof Button>['variant'];
 }) {
+  const { language } = useOptionalVtLanguage();
+  const selectedLocale = locale ?? { en: enIN, hi, kn }[language];
+  const copy = {
+    en: {
+      previous: 'Go to previous month',
+      next: 'Go to next month',
+      month: 'Choose the month',
+      year: 'Choose the year',
+    },
+    hi: {
+      previous: 'पिछला महीना देखें',
+      next: 'अगला महीना देखें',
+      month: 'महीना चुनें',
+      year: 'वर्ष चुनें',
+    },
+    kn: {
+      previous: 'ಹಿಂದಿನ ತಿಂಗಳಿಗೆ ಹೋಗಿ',
+      next: 'ಮುಂದಿನ ತಿಂಗಳಿಗೆ ಹೋಗಿ',
+      month: 'ತಿಂಗಳನ್ನು ಆಯ್ಕೆಮಾಡಿ',
+      year: 'ವರ್ಷವನ್ನು ಆಯ್ಕೆಮಾಡಿ',
+    },
+  }[language];
   const defaultClassNames = getDefaultClassNames();
 
   return (
     <DayPicker
       showOutsideDays={showOutsideDays}
+      locale={selectedLocale}
+      labels={{
+        labelPrevious: () => copy.previous,
+        labelNext: () => copy.next,
+        labelMonthDropdown: () => copy.month,
+        labelYearDropdown: () => copy.year,
+        ...labels,
+      }}
       className={cn(
         'group/calendar bg-background p-3 [--cell-size:--spacing(8)] [[data-slot=card-content]_&]:bg-transparent [[data-slot=popover-content]_&]:bg-transparent',
         String.raw`rtl:**:[.rdp-button\_next>svg]:rotate-180`,
@@ -41,7 +76,9 @@ function Calendar({
       captionLayout={captionLayout}
       formatters={{
         formatMonthDropdown: (date) =>
-          date.toLocaleString('default', { month: 'short' }),
+          date.toLocaleString(selectedLocale.code ?? indianLocales[language], {
+            month: 'short',
+          }),
         ...formatters,
       }}
       classNames={{

@@ -22,6 +22,9 @@ import { getPoolExecution } from '@/src/services/api/poolExecution';
 import { navigationTarget, navigationUrl } from '@/src/services/tripNavigation';
 import { useMeasurementSession } from '@/src/hooks/useMeasurementSession';
 import { useAuthStore } from '@/src/stores/useAuthStore';
+import { GpsStatus } from '@/src/components/trip/GpsStatus';
+import { readServerGps } from '@/src/services/serverGps';
+import type { LocationPoint } from '@/src/models/trip';
 export default function NavigationHandoffScreen() {
   useAppLanguage();
 
@@ -29,10 +32,7 @@ export default function NavigationHandoffScreen() {
   const driverId = useAuthStore((s) => s.driver?.driverId);
   return (
     <NavigationHandoff
-      key={driverCopy('{value0}:{value1}', {
-        value0: driverId,
-        value1: tripId,
-      })}
+      key={`${driverId ?? ''}:${tripId ?? ''}`}
       tripId={tripId}
     />
   );
@@ -42,9 +42,13 @@ function NavigationHandoff({ tripId }: { tripId?: string }) {
 
   const router = useRouter(),
     { assertCurrent, isCurrent } = useMeasurementSession();
-  const [target, setTarget] = useState<ReturnType<
-    typeof navigationTarget
-  > | null>(null);
+  const [target, setTarget] = useState<
+    | (ReturnType<typeof navigationTarget> & {
+        lastLocation?: LocationPoint;
+        gpsReadFailed?: boolean;
+      })
+    | null
+  >(null);
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
     [loadedAt, setLoadedAt] = useState('');
@@ -60,7 +64,19 @@ function NavigationHandoff({ tripId }: { tripId?: string }) {
       ? await getPoolExecution(tripId)
       : null;
     assertCurrent();
-    return navigationTarget(result.data, execution);
+    const next = navigationTarget(result.data, execution);
+    try {
+      const point = await readServerGps(tripId, result.data.driverId);
+      assertCurrent();
+      return {
+        ...next,
+        lastLocation: point ?? undefined,
+        gpsReadFailed: false,
+      };
+    } catch {
+      assertCurrent();
+      return { ...next, lastLocation: undefined, gpsReadFailed: true };
+    }
   }, [tripId, assertCurrent]);
   const refresh = useCallback(async () => {
     const request = ++generation.current;
@@ -138,12 +154,19 @@ function NavigationHandoff({ tripId }: { tripId?: string }) {
         )}
         {error ? <ErrorState message={driverError(error)} /> : null}
         {target && (
-          <View>
+          <View className="rounded-2xl border border-outline-variant bg-surface-lowest p-4 gap-2">
             <Text>{driverStatus(target.kind)}</Text>
-            <Text>{target.address.name}</Text>
-            <Text>
-              {target.address.addressLine}, {target.address.city}{' '}
-              {target.address.pincode}
+            <Text className="text-lg font-work-bold text-on-surface">
+              {target.address.name}
+            </Text>
+            <Text className="text-sm font-work text-on-surface-variant">
+              {[
+                target.address.addressLine,
+                target.address.city,
+                target.address.pincode,
+              ]
+                .filter(Boolean)
+                .join(', ')}
             </Text>
             <Text>
               {driverCopy('Booked coordinates: {value0},  {value1}', {
@@ -159,8 +182,37 @@ function NavigationHandoff({ tripId }: { tripId?: string }) {
             </Text>
           </View>
         )}
+        {target && (
+          <View className="rounded-2xl border border-outline-variant bg-surface-lowest p-4 gap-3">
+            <Text className="text-lg font-work-bold text-primary">
+              {driverCopy('GPS and Fleet upload')}
+            </Text>
+            <GpsStatus
+              point={target.lastLocation}
+              phase={target.lastLocation ? 'uploaded' : 'unknown'}
+            />
+            {target.gpsReadFailed && (
+              <Text className="text-sm font-work text-error">
+                {driverCopy(
+                  'Fleet GPS readback is unavailable. Refresh to check the stored position; the trip remains available.',
+                )}
+              </Text>
+            )}
+            <Button
+              title={driverCopy('Open trip GPS controls')}
+              variant="outline"
+              onPress={() =>
+                router.push({
+                  pathname: '/(app)/trip/active',
+                  params: { tripId },
+                })
+              }
+            />
+          </View>
+        )}
         <Button
           title={driverCopy('Refresh current stop')}
+          variant="outline"
           disabled={busy}
           onPress={() => void refresh()}
         />

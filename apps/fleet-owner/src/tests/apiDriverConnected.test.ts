@@ -79,8 +79,12 @@ describe('connected fleet driver repository', () => {
   });
 
   it('retains the distinction between demo KYC and verified identity', async () => {
+    vi.spyOn(apiOwnerRepository, 'getActiveBusinessId').mockReturnValue(
+      'business-1',
+    );
     vi.spyOn(httpClient, 'get').mockResolvedValue({
       id: 'driver-1',
+      owner_business_id: 'business-1',
       kyc_status: 'DEMO',
     });
     await expect(repository.getById('driver-1')).resolves.toMatchObject({
@@ -107,4 +111,27 @@ describe('connected fleet driver repository', () => {
     });
     expect(get).toHaveBeenCalledTimes(3);
   });
+});
+
+it('rejects foreign, wrong-identity and late-scope driver reads', async () => {
+  const scope = vi
+    .spyOn(apiOwnerRepository, 'getActiveBusinessId')
+    .mockReturnValue('business-1');
+  const get = vi
+    .spyOn(httpClient, 'get')
+    .mockResolvedValueOnce({ id: 'driver-1', owner_business_id: 'foreign' })
+    .mockResolvedValueOnce({ id: 'other', owner_business_id: 'business-1' })
+    .mockResolvedValueOnce([{ id: 'driver-1', owner_business_id: 'foreign' }]);
+  await expect(repository.getById('driver-1')).rejects.toThrow(
+    'identity or business',
+  );
+  await expect(repository.getById('driver-1')).rejects.toThrow(
+    'identity or business',
+  );
+  await expect(repository.getAll()).rejects.toThrow('scope');
+  get.mockImplementationOnce(async () => {
+    scope.mockReturnValue('business-2');
+    return [] as never;
+  });
+  await expect(repository.getAll()).rejects.toThrow('business changed');
 });

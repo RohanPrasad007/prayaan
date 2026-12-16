@@ -23,6 +23,7 @@ export interface FleetNotification {
   authUserId: string;
   unread: boolean;
   kind: NotificationKind;
+  eventKind?: string; // Original server event identity, separate from UI grouping.
   badgeText: NotificationBadgeType;
   title: string; // e.g. "Acknowledgement overdue"
   message: string; // e.g. "TR-0131 not acknowledged within 1 hour"
@@ -36,4 +37,3 @@ export interface FleetNotification {
   readAt?: ISODateString | null;
   createdAt: ISODateString;
 }
-

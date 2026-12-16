@@ -1,3 +1,4 @@
+import { readWebPresentationLanguage } from '@vt/i18n';
 import { apiConfig } from './apiConfig';
 import { ApiError } from './apiError';
 import { fleetSessionGeneration, assertFleetSession } from './sessionBoundary';
@@ -44,6 +45,7 @@ export class HttpClient {
     const url = this.buildUrl(path, options.params);
     const headers = new Headers(options.headers || {});
     headers.set('X-VT-App', 'fleet');
+    headers.set('X-VT-Language', readWebPresentationLanguage());
 
     if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
       headers.set('Content-Type', 'application/json');

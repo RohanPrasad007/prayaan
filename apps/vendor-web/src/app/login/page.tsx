@@ -1,18 +1,20 @@
 'use client';
-
-import React, { useState, useEffect, Suspense } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import Link from 'next/link';
 import {
-  ShieldCheck,
+  isJudgeDemoEmail,
+  signInJudgeEmail,
+} from '@vt/ui/lib/judge-email-sign-in';
+
+import { clearAuthToken } from '@/lib/api-client';
+import { useVtMessages } from '@vt/i18n/react';
+
+import React, { useState, useEffect, useRef, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import {
   ArrowRight,
-  ArrowLeft,
   RotateCcw,
   CheckCircle2,
-  AlertTriangle,
   Mail,
   KeyRound,
-  Info,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -24,13 +26,22 @@ import {
   CardContent,
   CardFooter,
 } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useAuth } from '@/features/auth/auth-context';
 import { PermissionPrimerDialog } from '@/components/shared/permission-primer-dialog';
+import { otpFailure } from '@/features/auth/otp-feedback';
 import { BRAND_CONFIG } from '@/config/brand';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
 
 function LoginFormContent() {
+  const { t } = useVtMessages();
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const router = useRouter();
   const searchParams = useSearchParams();
   const {
@@ -67,46 +78,59 @@ function LoginFormContent() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isRetryableServiceError, setIsRetryableServiceError] = useState(false);
 
-  // Resend Countdown Timer (30s)
+  const requestLock = useRef(false);
+  const [verifyTimer, setVerifyTimer] = useState(0);
+
+  // Keep resend and verification cooldowns separate.
   const [resendTimer, setResendTimer] = useState(0);
 
   useEffect(() => {
-    let interval: NodeJS.Timeout;
-    if (resendTimer > 0) {
-      interval = setInterval(() => {
-        setResendTimer((prev) => prev - 1);
-      }, 1000);
-    }
+    const interval = setInterval(() => {
+      setResendTimer((prev) => Math.max(0, prev - 1));
+      setVerifyTimer((prev) => Math.max(0, prev - 1));
+    }, 1000);
     return () => clearInterval(interval);
-  }, [resendTimer]);
+  }, []);
 
   // Request OTP (Step 1)
   const handleSendOtp = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!contact.trim()) {
-      setErrorMessage('Please enter your registered Email Address.');
+    if (requestLock.current || resendTimer > 0) return;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.trim())) {
+      setErrorMessage('Enter a valid email address.');
+      document.getElementById('vendor-login-email')?.focus();
       return;
     }
 
+    requestLock.current = true;
     setIsLoading(true);
     setErrorMessage(null);
     setIsRetryableServiceError(false);
 
     try {
+      if (await signInJudgeEmail('/api/auth/vendor', contact)) {
+        clearAuthToken();
+        window.location.replace(redirectDestination || '/dashboard');
+        return;
+      }
       const res = await sendOtp(contact);
       setMaskedContact(res.maskedContact);
       setStep('enter_otp');
       setOtp(''); // Reset OTP input
-      setResendTimer(30); // 30s resend countdown
+      setResendTimer(res.retryAfterSeconds ?? 30);
     } catch (err: any) {
       if (err?.code === 'SERVICE_UNAVAILABLE') {
         setIsRetryableServiceError(true);
         setErrorMessage(err.message);
         window.dispatchEvent(new Event('service-unavailable'));
       } else {
-        setErrorMessage(err?.message || 'Failed to send verification code.');
+        const failure = otpFailure(err);
+        setErrorMessage(failure.message);
+        if (failure.retryAfterSeconds)
+          setResendTimer(failure.retryAfterSeconds);
       }
     } finally {
+      requestLock.current = false;
       setIsLoading(false);
     }
   };
@@ -114,11 +138,13 @@ function LoginFormContent() {
   // Verify OTP (Step 2)
   const handleVerifyOtp = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (requestLock.current || verifyTimer > 0) return;
     if (otp.length !== 6) {
       setErrorMessage('Please enter the complete 6-digit verification code.');
       return;
     }
 
+    requestLock.current = true;
     setIsLoading(true);
     setErrorMessage(null);
 
@@ -133,8 +159,11 @@ function LoginFormContent() {
         router.push(redirectDestination);
       }
     } catch (err: any) {
-      setErrorMessage(err.message || 'Invalid verification code.');
+      const failure = otpFailure(err);
+      setErrorMessage(failure.message);
+      if (failure.retryAfterSeconds) setVerifyTimer(failure.retryAfterSeconds);
     } finally {
+      requestLock.current = false;
       setIsLoading(false);
     }
   };
@@ -148,12 +177,10 @@ function LoginFormContent() {
         <div className="mx-auto h-10 w-10 animate-spin rounded-full border-2 border-primary border-t-transparent" />
         <div className="space-y-1">
           <p className="font-space text-base font-bold text-foreground">
-            Active Session Detected
+            {vt('m6fde68c6ac2e')}
           </p>
           <p className="font-mono text-xs text-muted-foreground">
-            {isUnregistered
-              ? 'Redirecting to Merchant Setup...'
-              : 'Redirecting directly to your Dashboard...'}
+            {isUnregistered ? vt('md57029ec3366') : vt('mbed9096c411e')}
           </p>
         </div>
       </Card>
@@ -168,28 +195,24 @@ function LoginFormContent() {
         </div>
         <div>
           <CardTitle className="font-space text-2xl font-bold text-foreground">
-            {BRAND_CONFIG.name} Vendor Sign In
+            {step === 'enter_contact'
+              ? vt('m697d65961a43', { v0: BRAND_CONFIG.name })
+              : vt('m7732287944e2')}
           </CardTitle>
-          <CardDescription className="mt-1 text-xs text-muted-foreground">
-            Wholesale B2B Marketplace & Freight Coordination
+          <CardDescription className="mt-1 text-sm text-muted-foreground">
+            {vt('m35ca6e739f50')}
           </CardDescription>
-        </div>
-        <div className="flex items-center justify-center gap-1.5 pt-1">
-          <span className="font-mono text-[11px] text-muted-foreground">
-            Secure Email OTP Authentication
-          </span>
         </div>
       </CardHeader>
 
       {/* STEP 1: Enter Registered Email */}
       {step === 'enter_contact' && (
-        <form onSubmit={handleSendOtp}>
+        <form onSubmit={handleSendOtp} noValidate>
           <CardContent className="space-y-4">
             {isExpiredReason && (
               <Alert variant="warning" className="py-2.5">
                 <AlertDescription className="text-xs">
-                  Your session has expired. Please verify your registered
-                  contact to continue.
+                  {vt('m916f97c32e91')}
                 </AlertDescription>
               </Alert>
             )}
@@ -200,7 +223,7 @@ function LoginFormContent() {
                 className="py-2.5"
               >
                 <AlertDescription className="text-xs">
-                  {errorMessage}
+                  {workflowError(errorMessage)}
                 </AlertDescription>
               </Alert>
             )}
@@ -208,28 +231,32 @@ function LoginFormContent() {
             <div className="space-y-1.5">
               <label
                 htmlFor="vendor-login-email"
-                className="font-mono text-xs font-bold tracking-wider text-foreground uppercase"
+                className="text-sm font-semibold text-foreground"
               >
-                Registered Email Address
+                {vt('mf2488fd4ef4a')}
               </label>
               <div className="relative">
                 <Input
                   id="vendor-login-email"
                   type="email"
+                  autoComplete="email"
+                  aria-invalid={Boolean(errorMessage)}
+                  disabled={isLoading}
+                  autoCapitalize="none"
+                  spellCheck={false}
                   value={contact}
                   onChange={(e) => {
                     setContact(e.target.value);
                     if (errorMessage) setErrorMessage(null);
                   }}
-                  placeholder="Enter your email address"
-                  className="pl-10 font-mono"
+                  placeholder={vt('m3ffc275e3d21')}
+                  className="pl-10"
                   required
                 />
                 <Mail className="absolute top-3.5 left-3.5 h-4 w-4 text-muted-foreground" />
               </div>
-              <p className="font-sans text-[11px] leading-relaxed text-muted-foreground">
-                Enter the registered email associated with your verified vendor
-                business.
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                {vt('m751b933e2532')}
               </p>
             </div>
 
@@ -238,11 +265,12 @@ function LoginFormContent() {
                 type="button"
                 variant="outline"
                 size="sm"
+                disabled={isLoading || resendTimer > 0}
                 onClick={() => handleSendOtp()}
                 className="w-full text-xs"
               >
                 <RotateCcw className="mr-1 h-3.5 w-3.5" />
-                Retry Connection
+                {vt('m35f09f1991fb')}
               </Button>
             )}
           </CardContent>
@@ -250,10 +278,18 @@ function LoginFormContent() {
           <CardFooter className="flex flex-col gap-3 pt-0">
             <Button
               type="submit"
+              size="lg"
               className="w-full font-bold"
               isLoading={isLoading}
+              disabled={resendTimer > 0}
             >
-              <span>Send Verification Code</span>
+              <span>
+                {resendTimer > 0
+                  ? vt('m4ef45408254e', { v0: resendTimer })
+                  : isJudgeDemoEmail(contact)
+                    ? t('common.continue')
+                    : vt('m66a5b4090d14')}
+              </span>
               <ArrowRight className="ml-1.5 h-4 w-4" />
             </Button>
           </CardFooter>
@@ -262,43 +298,47 @@ function LoginFormContent() {
 
       {/* STEP 2: 6-Digit OTP Verification Code */}
       {step === 'enter_otp' && (
-        <form onSubmit={handleVerifyOtp}>
+        <form onSubmit={handleVerifyOtp} noValidate>
           <CardContent className="space-y-4">
             {errorMessage && (
               <Alert variant="destructive" className="py-2.5">
                 <AlertDescription className="text-xs">
-                  {errorMessage}
+                  {workflowError(errorMessage)}
                 </AlertDescription>
               </Alert>
             )}
 
             <div className="flex items-center justify-between rounded-xl border border-primary/20 bg-accent/60 p-3 text-xs">
               <div>
-                <span className="block font-mono text-[10px] text-muted-foreground uppercase">
-                  Code sent to
+                <span className="block text-xs text-muted-foreground">
+                  {vt('m39ade8354b5b')}
                 </span>
-                <span className="font-mono text-sm font-bold text-primary">
+                <span className="text-sm font-semibold break-all text-primary">
                   {maskedContact}
                 </span>
               </div>
               <button
                 type="button"
+                disabled={isLoading}
                 onClick={() => {
+                  if (requestLock.current) return;
                   setStep('enter_contact');
+                  setOtp('');
+                  setMaskedContact('');
                   setErrorMessage(null);
                 }}
-                className="font-mono text-[11px] font-bold text-primary hover:underline"
+                className="min-h-11 px-2 text-sm font-semibold text-primary hover:underline disabled:opacity-50"
               >
-                Change
+                {vt('mff2ec2618b91')}
               </button>
             </div>
 
             <div className="space-y-1.5">
               <label
                 htmlFor="vendor-login-otp"
-                className="font-mono text-xs font-bold text-foreground uppercase"
+                className="text-sm font-semibold text-foreground"
               >
-                6-Digit Verification Code
+                {vt('m796d7ccc22e9')}
               </label>
 
               <div className="relative">
@@ -306,6 +346,10 @@ function LoginFormContent() {
                   id="vendor-login-otp"
                   type="text"
                   maxLength={6}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  aria-invalid={Boolean(errorMessage)}
+                  disabled={isLoading}
                   value={otp}
                   onChange={(e) => {
                     const val = e.target.value.replace(/\D/g, '').slice(0, 6);
@@ -321,19 +365,20 @@ function LoginFormContent() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between pt-1 font-mono text-xs text-muted-foreground">
-              <span>Didn&apos;t receive the code?</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-sm text-muted-foreground">
+              <span>{vt('m47a081866ba7')}</span>
               {resendTimer > 0 ? (
                 <span className="text-muted-foreground">
-                  Resend in {resendTimer}s
+                  {vt('m7e5157c5af60', { v0: resendTimer })}
                 </span>
               ) : (
                 <button
                   type="button"
+                  disabled={isLoading || resendTimer > 0}
                   onClick={() => handleSendOtp()}
-                  className="font-bold text-primary hover:underline"
+                  className="min-h-11 font-semibold text-primary hover:underline disabled:opacity-50"
                 >
-                  Resend Code
+                  {vt('m8bbbb0b609c0')}
                 </button>
               )}
             </div>
@@ -342,21 +387,17 @@ function LoginFormContent() {
           <CardFooter className="flex flex-col gap-2 pt-0">
             <Button
               type="submit"
+              size="lg"
               className="w-full font-bold"
               isLoading={isLoading}
+              disabled={verifyTimer > 0}
             >
-              <span>Verify & Continue</span>
+              <span>
+                {verifyTimer > 0
+                  ? vt('m4ef45408254e', { v0: verifyTimer })
+                  : vt('m051b6e0a1e61')}
+              </span>
               <CheckCircle2 className="ml-1.5 h-4 w-4" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setStep('enter_contact')}
-              className="text-muted-foreground"
-            >
-              <ArrowLeft className="mr-1 h-3.5 w-3.5" />
-              Back to Email Entry
             </Button>
           </CardFooter>
         </form>
@@ -373,12 +414,14 @@ function LoginFormContent() {
 }
 
 export default function LoginPage() {
+  const vt = useWorkflowMessages();
+
   return (
     <div className="flex min-h-[85vh] flex-col items-center justify-center bg-background px-4 py-8">
       <Suspense
         fallback={
           <div className="font-mono text-xs text-muted-foreground">
-            Loading sign in...
+            {vt('m7d61f700cbcb')}
           </div>
         }
       >

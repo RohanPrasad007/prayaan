@@ -79,9 +79,7 @@ export function mapVehicleFromDb(record: FleetVehicleRecord): Vehicle {
       typeof row.missingLengthCompletionAvailable === 'boolean'
         ? row.missingLengthCompletionAvailable
         : undefined,
-    bodyType: (row.body_type ||
-      row.bodyType ||
-      'CLOSED_CONTAINER') as VehicleBodyType,
+    bodyType: (row.body_type || row.bodyType || '') as VehicleBodyType,
     vehicleModelId: row.vehicle_model_id,
     maxCargoLengthM:
       row.max_cargo_length_m != null &&
@@ -91,11 +89,8 @@ export function mapVehicleFromDb(record: FleetVehicleRecord): Vehicle {
         : null,
     bodyTypeCode: row.body_type_code as Vehicle['bodyTypeCode'],
     fuelType: row.fuel_type as Vehicle['fuelType'],
-    categoryName:
-      row.category_name ||
-      row.categoryName ||
-      `${payloadTonnes}t · ${row.body_type || 'closed'}`,
-    makeModel: row.make_model || row.makeModel || 'Commercial Carrier',
+    categoryName: row.category_name || row.categoryName || '',
+    makeModel: row.make_model || row.makeModel || '',
     yearOfManufacture: row.year_of_manufacture || row.yearOfManufacture,
     capacity: {
       payloadKg,
@@ -110,7 +105,7 @@ export function mapVehicleFromDb(record: FleetVehicleRecord): Vehicle {
     associatedDriverId: row.associated_driver_id || row.associatedDriverId,
     associatedDriverName:
       row.associated_driver_name || row.associatedDriverName,
-    createdAt: row.created_at || row.createdAt || new Date().toISOString(),
+    createdAt: row.created_at || row.createdAt || '',
   };
 }
 

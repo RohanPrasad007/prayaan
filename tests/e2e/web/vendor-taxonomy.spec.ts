@@ -130,6 +130,23 @@ async function fixture(page: Page) {
             503,
           )
         : reply({ data: reference });
+    if (path === `/api/v1/businesses/${seller}/locations`)
+      return reply({
+        data: [
+          {
+            id: '550e8400-e29b-41d4-a716-446655440080',
+            business_id: seller,
+            kind: 'PICKUP_GATE',
+            current_version: 1,
+            confirmation_status: 'USER_CONFIRMED',
+            label: 'Warehouse gate',
+            city: 'Delhi',
+            address_line: 'QA Warehouse, Delhi',
+            latitude: 28.6,
+            longitude: 77.2,
+          },
+        ],
+      });
     if (path === '/api/v1/packing/profiles')
       return reply({
         data: [
@@ -169,7 +186,14 @@ async function fixture(page: Page) {
 }
 async function choose(page: Page, name: string, value: string) {
   const input = page.getByRole('combobox', { name });
+  await input.click();
+  await expect(page.getByRole('listbox', { name, exact: true })).toBeVisible();
   await input.fill(value);
+  await expect(
+    page
+      .getByRole('listbox', { name, exact: true })
+      .getByRole('option', { name: value, exact: true }),
+  ).toBeVisible();
   await input.press('Enter');
   await expect(input).toHaveValue(value);
 }
@@ -191,9 +215,7 @@ for (const mobile of [false, true])
           .locator('aside')
           .filter({ has: page.getByLabel('Search categories') });
     await expect(
-      scope
-        .getByRole('group', { name: 'B2B Main Category' })
-        .getByRole('button'),
+      scope.getByRole('group', { name: 'Category' }).getByRole('button'),
     ).toHaveCount(37);
     await scope.getByLabel('Search categories').fill('agricultural');
     await scope
@@ -228,9 +250,7 @@ for (const mobile of [false, true])
     await expect(
       page.getByRole('button', { name: 'Remove filter Commodity' }),
     ).toHaveCount(0);
-    await page
-      .getByPlaceholder(/Search commodities/)
-      .fill('after taxonomy reset');
+    await page.getByPlaceholder(/Search products/).fill('after taxonomy reset');
     await expect
       .poll(() => state.queries.at(-1)?.q)
       .toBe('after taxonomy reset');
@@ -247,7 +267,13 @@ test('listing uses full source, keyboard search, Escape, parent reset, custom fa
   await page.goto('http://127.0.0.1:3200/listings', {
     waitUntil: 'domcontentloaded',
   });
-  await page.getByRole('button', { name: 'Create New Listing' }).click();
+  await page
+    .locator('header')
+    .filter({
+      has: page.getByRole('heading', { name: 'My listings', exact: true }),
+    })
+    .getByRole('button', { name: 'Add listing', exact: true })
+    .click();
   const category = page.getByRole('combobox', { name: 'Select category' });
   await category.click();
   await expect(
@@ -279,24 +305,24 @@ test('listing uses full source, keyboard search, Escape, parent reset, custom fa
   await page
     .getByLabel('Custom product type', { exact: true })
     .fill('Custom part');
-  await choose(page, 'Select unit', 'Kilogram');
   await page
     .getByLabel('Listing Title', { exact: true })
     .fill('Controlled custom goods');
-  await page.getByLabel('Pickup City', { exact: true }).fill('Delhi');
-  await page
-    .getByLabel('Pickup Location Name', { exact: true })
-    .fill('Warehouse gate');
+  await page.getByRole('button', { name: 'Continue to Price & stock' }).click();
+  await choose(page, 'Select unit', 'Kilogram');
   for (const [label, value] of [
-    ['Available Stock (Kilogram)', '100'],
-    ['Minimum Order Quantity (Kilogram)', '1'],
-    ['Asking Price (₹ per Kilogram)', '50'],
+    ['Available stock (KG)', '100'],
+    ['Minimum order (KG)', '1'],
+    ['Asking price (₹ per KG)', '50'],
   ])
     await page.getByLabel(label, { exact: true }).fill(value);
-  await page
-    .getByLabel('Packaging Type', { exact: true })
-    .fill('Measured sealed bag');
+  await page.getByRole('button', { name: 'Continue to Packing' }).click();
   await page.getByLabel(/Measured bag · version 1/).check();
+  await page.getByRole('button', { name: 'Continue to Pickup' }).click();
+  await page
+    .getByLabel('Saved Gates / Warehouses')
+    .selectOption('550e8400-e29b-41d4-a716-446655440080');
+  await page.getByRole('button', { name: 'Continue to Review' }).click();
   expect(state.writes).toHaveLength(0);
   await page.getByRole('button', { name: 'Publish to Marketplace' }).click();
   await expect(
@@ -337,10 +363,16 @@ test('listing reference failure blocks choices and explicit retry restores the c
   await page.goto('http://127.0.0.1:3200/listings', {
     waitUntil: 'domcontentloaded',
   });
-  await page.getByRole('button', { name: 'Create New Listing' }).click();
-  await expect(
-    page.getByText(/Could not load the product catalogue/),
-  ).toBeVisible({ timeout: 15000 });
+  await page
+    .locator('header')
+    .filter({
+      has: page.getByRole('heading', { name: 'My listings', exact: true }),
+    })
+    .getByRole('button', { name: 'Add listing', exact: true })
+    .click();
+  await expect(page.getByText(/Product catalogue unavailable/)).toBeVisible({
+    timeout: 15000,
+  });
   await expect(
     page.getByRole('combobox', { name: 'Select category' }),
   ).toBeDisabled();

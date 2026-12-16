@@ -2,14 +2,18 @@ import { BRAND_CONFIG } from '@/config/brand';
 import React from 'react';
 import { Navigate, Outlet, useLocation, Link } from '@/lib/navigation';
 import { useAuth } from '@/context/AuthContext';
-import { InitialSessionLoadingScreen } from '@/components/auth/InitialSessionLoadingScreen';
+import { FleetSessionLoading } from '@/components/auth/FleetSessionLoading';
 import { ROUTES } from './paths';
 import { parseFleetContext } from '@/api/fleet-context';
 import { Button } from '@/components';
+import { useVtNamespace } from '@vt/i18n/react';
+import { indianLocales } from '@vt/i18n';
+import { LanguageSelector } from '@vt/ui/components/language-selector';
 
 export interface ProtectedRouteProps {
   children?: React.ReactNode;
   requireBusiness?: boolean;
+  readyDestination?: '/dashboard' | '/service-areas';
 }
 function RetainedContent({
   blocked,
@@ -34,7 +38,9 @@ function RetainedContent({
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   children,
   requireBusiness = true,
+  readyDestination = '/dashboard',
 }) => {
+  const { t, language } = useVtNamespace('vtFleetAccess');
   const {
     isInitializing,
     isSigningOut,
@@ -47,18 +53,45 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     sessionRetryAt = 0,
     resolveSession,
     signOut,
+    signOutError,
   } = useAuth();
   const location = useLocation();
-  if (isInitializing || isSigningOut) return <InitialSessionLoadingScreen />;
+  const languageControls = (
+    <div
+      lang={indianLocales[language]}
+      className="mb-4 w-full max-w-xl space-y-2 p-4"
+    >
+      <LanguageSelector />
+      <p className="text-sm">{t('coverage')}</p>
+    </div>
+  );
+  if (isInitializing || isSigningOut) return <FleetSessionLoading />;
   const retry = () => {
     void resolveSession();
   };
-  const unavailable = (message: string) => (
-    <main className="mx-auto max-w-xl space-y-4 p-8">
-      <h1 className="text-xl font-bold">Fleet workspace unavailable</h1>
-      <p role="alert">{message}</p>
-      <Button disabled={sessionRetryAt > Date.now()} onClick={retry}>
-        Retry Fleet identity
+  const unavailable = (
+    message:
+      | 'unavailable'
+      | 'throttled'
+      | 'identityInvalid'
+      | 'denied'
+      | 'signOutFailed',
+    code: string,
+  ) => (
+    <main
+      lang={indianLocales[language]}
+      className="mx-auto max-w-xl space-y-4 p-8"
+    >
+      {languageControls}
+      <h1 className="text-xl font-bold">{t('unavailableTitle')}</h1>
+      <p role="alert">
+        {t(message)} <code>{code}</code>
+      </p>
+      <Button
+        disabled={Boolean(signOutError) || sessionRetryAt > Date.now()}
+        onClick={retry}
+      >
+        {t('retry')}
       </Button>
       <Button
         variant="secondary"
@@ -66,28 +99,25 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
           void signOut().catch(() => {});
         }}
       >
-        Sign out
+        {t('signOut')}
       </Button>
-      <Link to={ROUTES.LOGIN}>Return to Fleet sign-in</Link>
+      <Link to={ROUTES.LOGIN}>{t('returnLogin')}</Link>
     </main>
   );
   if (isSessionThrottled)
     return session ? (
       <RetainedContent
-        blocked={unavailable(
-          error ||
-            'Session verification is temporarily unavailable. Retry after the cooldown.',
-        )}
+        blocked={unavailable('throttled', 'FLEET_SESSION_THROTTLED')}
       >
         {children ?? <Outlet />}
       </RetainedContent>
     ) : (
-      unavailable(
-        error ||
-          'Session verification is temporarily unavailable. Retry after the cooldown.',
-      )
+      unavailable('throttled', 'FLEET_SESSION_THROTTLED')
     );
-  if (error && canRetrySession) return unavailable(error);
+  if (error && canRetrySession)
+    return signOutError
+      ? unavailable('signOutFailed', 'FLEET_SIGN_OUT_UNCONFIRMED')
+      : unavailable('unavailable', 'FLEET_SESSION_UNAVAILABLE');
   if (!isAuthenticated) {
     const params = new URLSearchParams();
     if (location.pathname !== ROUTES.LOGIN)
@@ -107,25 +137,20 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
         'The Fleet account identity is incomplete. Retry the current session.',
       );
     identity = parseFleetContext(session.fleetContext, session.userId);
-  } catch (error) {
-    return unavailable(
-      error instanceof Error
-        ? error.message
-        : 'Fleet identity could not be verified.',
-    );
+  } catch {
+    return unavailable('identityInvalid', 'FLEET_IDENTITY_INVALID');
   }
   if (identity.state === 'ACCESS_DENIED')
-    return unavailable(
-      'This account has no active Fleet membership with FLEET_OPERATOR permission. Ask your Fleet owner to restore access; no new business has been created.',
-    );
+    return unavailable('denied', 'FLEET_ACCESS_DENIED');
   if (identity.state === 'AMBIGUOUS')
     return (
-      <main className="mx-auto max-w-xl space-y-4 p-8">
-        <h1 className="text-xl font-bold">Choose your Fleet workspace</h1>
-        <p>
-          More than one Fleet business is authorized. Make a one-time choice for
-          this account; {BRAND_CONFIG.name} will validate it with the server.
-        </p>
+      <main
+        lang={indianLocales[language]}
+        className="mx-auto max-w-xl space-y-4 p-8"
+      >
+        {languageControls}
+        <h1 className="text-xl font-bold">{t('chooseTitle')}</h1>
+        <p>{t('chooseHelp', { brand: BRAND_CONFIG.name })}</p>
         {identity.choices.map((choice) => (
           <Button
             key={choice.businessId}
@@ -133,7 +158,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
               void resolveSession(choice.businessId);
             }}
           >
-            Use {choice.businessName}
+            {t('useBusiness', { business: choice.businessName })}
           </Button>
         ))}
         <Button
@@ -142,7 +167,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
             void signOut().catch(() => {});
           }}
         >
-          Sign out
+          {t('signOut')}
         </Button>
       </main>
     );
@@ -150,6 +175,6 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   if (requireBusiness && !ready)
     return <Navigate to={ROUTES.ONBOARDING} replace />;
   if (!requireBusiness && ready)
-    return <Navigate to={ROUTES.DASHBOARD} replace />;
+    return <Navigate to={readyDestination} replace />;
   return <RetainedContent>{children ?? <Outlet />}</RetainedContent>;
 };

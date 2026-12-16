@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button';
 import { receiptTrip, receiptOperationIdentity } from '../receipt-trip';
 import { ConsignmentFulfilment } from './consignment-fulfilment';
 import { addressLabel } from '@vt/ui/components/address-change-review';
+import { useWorkflowMessages } from '@/i18n/workflow-messages';
+
 interface Props {
   order: AggregateOrder;
   userId: string;
@@ -41,6 +43,8 @@ function ScopedReceipts({
   refreshing = false,
   onSaved,
 }: Props) {
+  const vt = useWorkflowMessages();
+
   const pendingDeliveries = order.consignments.filter(pending);
   const [choice, setChoice] = useState<{
     selection: Selection | null;
@@ -104,120 +108,143 @@ function ScopedReceipts({
     order,
   ]);
   const group = useId();
+  const verifiedDeliveries = order.consignments.filter(
+    (c) =>
+      c.deliveryReceiptVerifiedAt &&
+      ['DELIVERED', 'COMPLETED'].includes(
+        String(c.backendStatus ?? c.status).toUpperCase(),
+      ),
+  );
+  if (!pendingDeliveries.length && verifiedDeliveries.length)
+    return (
+      <section
+        aria-label={vt('mfdb889d60bac')}
+        className="space-y-3 rounded-xl border border-[#BDD8C6] bg-[#EAF4EE] p-5"
+      >
+        <h2 className="text-lg font-semibold">{vt('ma326ecd86057')}</h2>
+        <p className="text-sm">{vt('m5335ebd26e53')} </p>
+        <ul className="space-y-2">
+          {verifiedDeliveries.map((c) => (
+            <li
+              key={c.consignmentId}
+              className="rounded-lg border border-[#D7E4DC] bg-white p-3 text-sm"
+            >
+              <strong>{c.supplierName || vt('m01498fa31d5a')}</strong> ·{' '}
+              {c.destinationLocation || vt('m730f66958d23')}
+              <span className="mt-1 block text-[#165B33]">
+                {vt('mff99dc027f58')}{' '}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <p className="text-sm">
+          {verifiedDeliveries.length} {vt('m28391d3bc64e')}{' '}
+          {order.consignments.length} {vt('m36d533a3c787')}{' '}
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-11"
+          disabled={refreshing}
+          onClick={() => void onSaved().catch(() => undefined)}
+        >
+          {vt('mb35780bc50a4')}{' '}
+        </Button>
+      </section>
+    );
   if (!pendingDeliveries.length && !choice.selection && !choice.notice)
     return null;
   return (
     <section
-      aria-label="Pending delivery receipt"
-      className="space-y-3 rounded border p-4"
+      aria-label={vt('m4b2869bf2a47')}
+      className="space-y-4 rounded-xl border border-[#D7E4DC] bg-white p-4 sm:p-5"
     >
-      <h2 className="font-semibold">Choose the delivery you received</h2>
-      <p className="text-sm">
-        Each carrier delivery has its own receipt PIN. Successful Driver
-        verification confirms goods received; generating or displaying a PIN
-        does not. Seller-managed receipt confirmation remains separate.
-      </p>
+      <h2 className="text-lg font-semibold">{vt('mbd82157adf68')}</h2>
+      <p className="text-sm text-[#475D50]">{vt('m415d195de694')} </p>
       <Button
         type="button"
         variant="outline"
+        className="min-h-11"
         disabled={refreshing}
         onClick={() => void onSaved().catch(() => undefined)}
       >
-        Refresh receipt status
+        {vt('mb35780bc50a4')}
       </Button>
       {(choice.notice || (!validSelection && choice.selection)) && (
-        <p role="status">
-          {choice.notice ||
-            'The selected delivery changed. Review current status and choose it again.'}
-        </p>
+        <p role="status">{choice.notice || vt('mb08a884b3928')}</p>
       )}
-      {locked && (
-        <p role="status">
-          Finish or reconcile the current receipt request before changing
-          delivery.
-        </p>
-      )}
-      {!readValid && (
-        <p role="status">
-          Current order state is being checked or could not be confirmed.
-          Receipt actions are blocked until a successful refresh.
-        </p>
-      )}
-      <fieldset disabled={locked || !readValid} className="space-y-2">
-        <legend className="font-medium">Pending deliveries</legend>
-        {pendingDeliveries.map((c) => {
-          const resolution = receiptTrip(order, c);
-          const summary = c.sellerDispatch
-            ? 'Seller-managed delivery'
-            : resolution.state === 'RESOLVED'
-              ? `Trip ${c.tripRef || resolution.tripId}`
-              : `Assignment ${resolution.state.toLowerCase()} — refresh before receipt`;
-          return (
-            <label
-              key={c.consignmentId}
-              className="flex cursor-pointer items-start gap-3 rounded border p-3 text-sm break-words"
-            >
-              <input
-                className="mt-1 shrink-0"
-                type="radio"
-                name={group}
-                checked={
-                  validSelection && choice.selection?.id === c.consignmentId
-                }
-                onChange={() =>
-                  setChoice({
-                    selection: {
-                      id: c.consignmentId,
-                      identity: receiptOperationIdentity(order, c),
-                    },
-                    explicit: true,
-                    notice: '',
-                  })
-                }
-                aria-label={`Select delivery ${c.consignmentId}`}
-              />
-              <span className="min-w-0">
-                <span className="block font-semibold">
-                  {c.supplierName} · Delivery {c.consignmentId}
+      {(pendingDeliveries.length > 1 || !validSelection) && (
+        <fieldset disabled={locked || !readValid} className="space-y-2">
+          <legend className="font-medium">{vt('m627da48fb7ed')}</legend>
+          {pendingDeliveries.map((c) => {
+            const resolution = receiptTrip(order, c);
+            const summary = c.sellerDispatch
+              ? 'Seller-managed delivery'
+              : resolution.state === 'RESOLVED'
+                ? `Trip ${c.tripRef || resolution.tripId}`
+                : `Assignment ${resolution.state.toLowerCase()} — refresh before receipt`;
+            return (
+              <label
+                key={c.consignmentId}
+                className="flex cursor-pointer items-start gap-3 rounded border p-3 text-sm break-words"
+              >
+                <input
+                  className="mt-1 shrink-0"
+                  type="radio"
+                  name={group}
+                  checked={
+                    validSelection && choice.selection?.id === c.consignmentId
+                  }
+                  onChange={() =>
+                    setChoice({
+                      selection: {
+                        id: c.consignmentId,
+                        identity: receiptOperationIdentity(order, c),
+                      },
+                      explicit: true,
+                      notice: '',
+                    })
+                  }
+                  aria-label={vt('m0b40d7a33165', { v0: c.consignmentId })}
+                />
+                <span className="min-w-0">
+                  <span className="block font-semibold">
+                    {c.supplierName} ·{' '}
+                    {c.consignmentReference ||
+                      vt('m3ff6179d021a', { v0: c.consignmentId.slice(-8) })}
+                  </span>
+                  <span className="block">
+                    {vt('m0c109e62332e')}{' '}
+                    {addressLabel(
+                      c.destinationDetails ?? { city: c.destinationLocation },
+                    )}
+                  </span>
+                  <span className="block text-xs text-[#475D50]">
+                    {resolution.state === 'RESOLVED'
+                      ? vt('m078d90ef0424')
+                      : summary}
+                  </span>
+                  <span className="block">
+                    {c.sellerDispatch
+                      ? vt('m7d43bf3facd7')
+                      : c.deliveryReceiptVerifiedAt
+                        ? vt('m44579a8e04fb')
+                        : c.deliveryReceiptReady
+                          ? vt('mabfbb0e213f3')
+                          : vt('md3078dfd8134')}
+                  </span>
                 </span>
-                <span className="block">
-                  Destination:{' '}
-                  {addressLabel(
-                    c.destinationDetails ?? { city: c.destinationLocation },
-                  )}
-                </span>
-                <span className="block">{summary}</span>
-                <span className="block">
-                  {c.sellerDispatch
-                    ? 'Review seller-submitted proof'
-                    : c.deliveryReceiptVerifiedAt
-                      ? 'Earlier PIN verified; receipt finalization needs reviewed reconciliation'
-                      : c.deliveryReceiptReady
-                        ? 'Driver evidence ready; on-site receipt verification pending'
-                        : 'Waiting for Driver quantities, photos or measurement review'}
-                </span>
-              </span>
-            </label>
-          );
-        })}
-      </fieldset>
-      {!pendingDeliveries.length && (
-        <p role="status">
-          No pending deliveries remain in the current server state.
-        </p>
+              </label>
+            );
+          })}
+        </fieldset>
       )}
+      {!pendingDeliveries.length && <p role="status">{vt('m5335ebd26e53')} </p>}
       {!validSelection && pendingDeliveries.length > 1 && !choice.notice && (
-        <p role="status">
-          Select the exact delivery below before requesting a receipt code or
-          email confirmation.
-        </p>
+        <p role="status">{vt('mfcda621fd147')}</p>
       )}
       {validSelection && cargo && (
-        <div aria-label="Selected delivery" className="space-y-2">
-          <p className="text-sm font-semibold">
-            Selected delivery: {cargo.consignmentId} · {cargo.supplierName} ·{' '}
-            {cargo.destinationLocation}
-          </p>
+        <div aria-label={vt('m7fa67b8b62f8')} className="space-y-2">
           <ConsignmentFulfilment
             key={choice.selection!.identity}
             order={order}

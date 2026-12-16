@@ -7,6 +7,11 @@ import { ActionHelp } from '@/components/action-help';
 import type { SupplierConsignment } from '@/types/order';
 import { useSavedPacking, savedPlanSchema } from './consignment-packing';
 import { vtFetch } from '@/lib/api-client';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
 
 type Plan = z.infer<typeof savedPlanSchema>;
 export type ProfileConfirmation = {
@@ -35,6 +40,12 @@ export function ProfileReadiness({
   onConfirm: (input: ProfileConfirmation) => Promise<unknown>;
   onChangePacking: (input: unknown) => Promise<unknown>;
 }) {
+  const workflowError = useWorkflowError();
+
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const query = useSavedPacking(cargo, businessId, userId),
     id = useId();
   const confirmLock = useRef(false);
@@ -59,15 +70,13 @@ export function ProfileReadiness({
           : 'no',
     );
   if (query.isPending || query.isFetching)
-    return (
-      <p role="status">Loading the saved packing version for confirmation…</p>
-    );
+    return <p role="status">{vt('m7e82f78e7611')}</p>;
   if (query.isError || !query.data)
     return (
       <div role="alert">
-        Saved packing unavailable. {query.error?.message}
+        {vt('m7a6838073648')} {workflowError(query.error)}
         <Button variant="outline" onClick={() => void query.refetch()}>
-          Retry saved packing for readiness
+          {vt('mec26eab28130')}
         </Button>
       </div>
     );
@@ -98,41 +107,35 @@ export function ProfileReadiness({
   ];
   return (
     <section
-      aria-label="Profile packing readiness"
+      aria-label={vt('m581ec9a31244')}
       className="space-y-3 rounded border p-3"
     >
       {showSummary && (
         <>
-          <h4 className="font-semibold">Packing and pickup readiness</h4>
+          <h4 className="font-semibold">{vt('m383d47847e22')}</h4>
           <p>
-            Saved packing version {plan.version}: {plan.package_count} full
-            outer packages · {plan.gross_weight_kg_upper_bound} kg gross-weight
-            allowance · {plan.volume_m3} m³ reserved volume.
+            {vt('md1f1fe6d0c3b')} {plan.version}: {plan.package_count}{' '}
+            {vt('m1e91f121ddc0')} {plan.gross_weight_kg_upper_bound}{' '}
+            {vt('mde9559c9ec99')} {plan.volume_m3} {vt('m804eb6a38184')}
           </p>
           {plan.lines.map((line, i) => (
             <p key={i}>
               {cargo.items.find((item) => item.id === line.orderItemId)
-                ?.productTitle ?? 'Booked item'}
-              : {String(line.quantity)} {line.saleUnitCode}; profile{' '}
-              {line.profileId.slice(0, 8)} v{line.profileVersion}
-              {line.source === 'SHIPMENT_SPECIFIC'
-                ? ' · shipment-only declaration'
-                : ''}
-              .
+                ?.productTitle ?? vt('m8727bb1d1aa5')}
+              : {String(line.quantity)} {line.saleUnitCode}
+              {vt('m19dcbc690d10')} {line.profileId.slice(0, 8)} v
+              {line.profileVersion}
+              {line.source === 'SHIPMENT_SPECIFIC' ? vt('m083756f1181e') : ''}.
             </p>
           ))}
           <p>
-            {plan.has_partial_pack
-              ? 'Partial packs reserve one complete outer package’s volume and gross-weight allowance. Commercial sale quantities above remain unchanged.'
-              : 'Full-pack allowances reserve declared outer-package space.'}{' '}
-            These are Seller-confirmed profile totals, not scale measurements or
-            issuer verification. Fleet must review floor, stacking, orientation
-            and door clearance; no package-equivalent conversion is invented.
+            {plan.has_partial_pack ? vt('m022323fd8d6c') : vt('m2f4294515db7')}{' '}
+            {vt('m36361a3e2b2a')}
           </p>
         </>
       )}
       <label className="block" htmlFor={`${id}-body`}>
-        Required body type (optional)
+        {vt('m85d19914b492')}
       </label>
       <Input
         id={`${id}-body`}
@@ -151,7 +154,7 @@ export function ProfileReadiness({
         ] as const
       ).map(([key, label, value, set]) => (
         <label key={key} className="block" htmlFor={`${id}-${key}`}>
-          {label}
+          {workflowText(label)}
           <select
             id={`${id}-${key}`}
             className="ml-2 max-w-full rounded border p-2"
@@ -162,9 +165,9 @@ export function ProfileReadiness({
               setConfirmed(false);
             }}
           >
-            <option value="">Choose the actual requirement</option>
-            <option value="no">No</option>
-            <option value="yes">Yes</option>
+            <option value="">{vt('m7857cb0bfb1d')}</option>
+            <option value="no">{vt('m1ea442a134b2')}</option>
+            <option value="yes">{vt('m85a39ab345d6')}</option>
           </select>
         </label>
       ))}
@@ -175,9 +178,7 @@ export function ProfileReadiness({
           disabled={blocked || editing}
           onChange={(e) => setConfirmed(e.target.checked)}
         />
-        Cargo is packed as shown and staged at the exact booked pickup gate. I
-        confirm these declared allowances; I am not reporting scale
-        measurements.
+        {vt('m0a54461d29e4')}
       </label>
       <ActionHelp id={`${id}-help`} reasons={reasons} />
       <Button
@@ -204,7 +205,7 @@ export function ProfileReadiness({
           }
         }}
       >
-        Packed as shown · confirm readiness
+        {vt('m552e12874296')}
       </Button>
       {String(cargo.backendStatus ?? cargo.status).toUpperCase() ===
       'PENDING' ? (
@@ -218,16 +219,10 @@ export function ProfileReadiness({
             setConfirmed(false);
           }}
         >
-          {editing
-            ? 'Close packing change'
-            : 'Packing changed for this shipment'}
+          {editing ? vt('md6741520f50d') : vt('m2edb6f2ff6a0')}
         </Button>
       ) : (
-        <p>
-          To change packing after assignment, ask Fleet to unassign/replan
-          first. Current physical fit and accepted freight must not be silently
-          changed.
-        </p>
+        <p>{vt('md0b609cb8e52')}</p>
       )}
       {editing && (
         <ShipmentPackingChange
@@ -266,6 +261,11 @@ function ShipmentPackingChange({
   blocked: boolean;
   onSave: (input: unknown) => Promise<unknown>;
 }) {
+  const workflowError = useWorkflowError();
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const id = useId();
   const [draft, setDraft] = useState(() =>
     plan.lines.map((line) => ({
@@ -303,19 +303,11 @@ function ShipmentPackingChange({
     );
   return (
     <section
-      aria-label="Shipment-only packing change"
+      aria-label={vt('mb6687d5df7c6')}
       className="space-y-3 rounded border p-3"
     >
-      <h5 className="font-semibold">
-        Change package details for this shipment only
-      </h5>
-      <p>
-        Commercial quantities, reusable profiles, listing defaults and other
-        bookings stay unchanged. Review new server totals before saving.
-        Existing accepted freight is not rewritten: Buyer must explicitly
-        recalculate/review changed assumptions, and Fleet must replan
-        assignments.
-      </p>
+      <h5 className="font-semibold">{vt('mb0167e5ec2b5')}</h5>
+      <p>{vt('m1ec236d034d9')}</p>
       {draft.map((d, index) => (
         <fieldset
           key={index}
@@ -324,7 +316,7 @@ function ShipmentPackingChange({
         >
           <legend>
             {String(plan.lines[index].quantity)}{' '}
-            {plan.lines[index].saleUnitCode} · profile v
+            {plan.lines[index].saleUnitCode} {vt('m346558217f6d')}
             {plan.lines[index].profileVersion}
           </legend>
           {(
@@ -342,7 +334,7 @@ function ShipmentPackingChange({
               key={key}
               htmlFor={`${id}-${index}-${key}`}
             >
-              {label}
+              {workflowText(label)}
               <Input
                 id={`${id}-${index}-${key}`}
                 value={d[key]}
@@ -371,11 +363,10 @@ function ShipmentPackingChange({
                 )
               }
             />
-            Stackable as declared (Fleet still checks actual stack height and
-            vehicle fit)
+            {vt('mfe44ca8104c3')}
           </label>
           <label className="block" htmlFor={`${id}-${index}-name`}>
-            Optional new reusable profile name
+            {vt('mf7228d244e38')}
           </label>
           <Input
             id={`${id}-${index}-name`}
@@ -433,7 +424,7 @@ function ShipmentPackingChange({
               }
             }}
           >
-            Create separate reusable profile
+            {vt('m1fe317962def')}
           </Button>
         </fieldset>
       ))}
@@ -488,15 +479,16 @@ function ShipmentPackingChange({
           }
         }}
       >
-        Recalculate shipment packing
+        {vt('mcdb5951a792e')}
       </Button>
       {preview?.scope === scope && (
         <p role="status">
-          Server preview: {preview.packages} packages (was {plan.package_count}
-          ); {preview.weight} kg allowance (was{' '}
-          {plan.gross_weight_kg_upper_bound}); {preview.volume} m³ (was{' '}
-          {plan.volume_m3}); {preview.floor} m² non-stackable floor. Fleet must
-          check actual fit and Buyer must review changed freight assumptions.
+          {vt('m8d05308e457f')} {preview.packages} {vt('mf5d3f024dc19')}{' '}
+          {plan.package_count}
+          ); {preview.weight} {vt('m0c936a3acc04')}{' '}
+          {plan.gross_weight_kg_upper_bound}); {preview.volume}{' '}
+          {vt('mf3543fc118fc')} {plan.volume_m3}); {preview.floor}{' '}
+          {vt('m8816bee19400')}
         </p>
       )}
       <Button
@@ -521,10 +513,10 @@ function ShipmentPackingChange({
           }
         }}
       >
-        Save shipment-only packing change
+        {vt('mb090f805d33d')}
       </Button>
-      {error && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
+      {error && <p role="alert">{workflowError(error)}</p>}
+      {notice && <p role="status">{workflowText(notice)}</p>}
     </section>
   );
 }

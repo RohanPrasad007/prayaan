@@ -58,6 +58,10 @@ it.each(['UNKNOWN', 'ESTIMATED', 'ACCEPTED'] as const)(
     );
     expect(
       screen.getByText('Recorded order total (historical):'),
+    ).not.toBeVisible();
+    fireEvent.click(screen.getByText('Historical total & demo schedule'));
+    expect(
+      screen.getByText('Recorded order total (historical):'),
     ).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Order summary' }));
     expect(within(screen.getByRole('dialog')).getByText(label)).toBeVisible();

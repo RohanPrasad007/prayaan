@@ -11,6 +11,7 @@ import { actorContext, authPool, pool } from './db.js';
 import { ApiError } from './errors.js';
 import { reportUnexpected } from './observability.js';
 import { contextualLogger } from './logging.js';
+import { judgeSessionAllowed } from './judge-demo-auth.js';
 
 export { ApiError } from './errors.js';
 
@@ -158,6 +159,12 @@ export async function requireActor(
 
     const user = session.user;
     const authSession = session.session;
+    if (!(await judgeSessionAllowed(user.id, requestedScope)))
+      throw new ApiError(
+        401,
+        'JUDGE_DEMO_UNAVAILABLE',
+        'Judge demo access has expired or is disabled',
+      );
     const recorded = await authPool.query<{ appScope: AppAuthScope }>(
       'select "appScope" from better_auth.session where id=$1 and "userId"=$2 and "expiresAt">now()',
       [authSession.id, user.id],

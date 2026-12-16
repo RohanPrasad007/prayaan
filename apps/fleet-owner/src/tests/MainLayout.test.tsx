@@ -1,6 +1,7 @@
+import { renderFleetLanguage as render } from './render-fleet-language';
 import { BRAND_CONFIG } from '@/config/brand';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, act } from '@testing-library/react';
+import { screen, act } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router';
 import { MainLayout } from '@/layouts/MainLayout';
 

@@ -86,11 +86,19 @@ export function tripNextStep(trip: Trip, m: DriverMessages) {
     m,
   );
 }
+export function isCurrentShipment(shipment: Shipment) {
+  return (
+    !['delivered', 'cancelled'].includes(shipment.status) &&
+    !['completed', 'cancelled'].includes(shipment.assignmentStatus)
+  );
+}
 export function shipmentAction(shipment: Shipment) {
   if (
     !shipment.tripId ||
     shipment.status === 'cancelled' ||
-    shipment.status === 'disputed'
+    shipment.status === 'disputed' ||
+    (shipment.status !== 'delivered' &&
+      ['completed', 'cancelled'].includes(shipment.assignmentStatus))
   )
     return null;
   const path =
@@ -110,11 +118,14 @@ export function formatSchedule(
   m: DriverMessages,
 ) {
   if (!value || !Number.isFinite(Date.parse(value))) return m.unknownSchedule;
-  return new Date(value).toLocaleString(language === 'hi' ? 'hi-IN' : 'en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return new Date(value).toLocaleString(
+    { en: 'en-IN', hi: 'hi-IN', kn: 'kn-IN' }[language],
+    {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    },
+  );
 }

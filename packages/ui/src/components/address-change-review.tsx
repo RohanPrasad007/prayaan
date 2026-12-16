@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button } from './button';
 import { Card, CardContent, CardHeader, CardTitle } from './card';
 import { Textarea } from './textarea';
+import { useWorkflowMessages } from '@vt/ui/lib/workflow-messages';
 
 export interface AddressChangeRequest {
   id: string;
@@ -33,14 +34,17 @@ export interface AddressChangeDecision {
   note: string;
   acknowledgeInvalidation: true;
 }
-export function addressLabel(value: Record<string, unknown>) {
+export function addressLabel(
+  value: Record<string, unknown>,
+  missing = 'Unresolved legacy address',
+) {
   return (
     ['locationName', 'address', 'city', 'state', 'pincode']
       .map((key) => value[key])
       .filter(
         (part): part is string => typeof part === 'string' && part.length > 0,
       )
-      .join(', ') || 'Unresolved legacy address'
+      .join(', ') || missing
   );
 }
 export function AddressChangeReview({
@@ -56,6 +60,19 @@ export function AddressChangeReview({
   canDecide?: boolean;
   onDecision: (id: string, input: AddressChangeDecision) => void;
 }) {
+  const vt = useWorkflowMessages();
+
+  const stateLabels = {
+    PENDING: vt('m331551b0de41'),
+    APPLIED: vt('m0c79a9c22284'),
+    REJECTED: vt('maea4a04a8042'),
+    CANCELLED: vt('md353a99eb455'),
+  };
+  const decisionLabels: Record<string, string> = {
+    APPROVE: vt('m6007acbe30b2'),
+    REJECT: vt('mab604a360777'),
+    CANCEL: vt('m19766ed6ccb2'),
+  };
   const [note, setNote] = useState('');
   const [acknowledged, setAcknowledged] = useState(false);
   const alreadyDecided = request.decisions.some(
@@ -74,38 +91,48 @@ export function AddressChangeReview({
     <Card>
       <CardHeader>
         <CardTitle>
-          {request.location_side === 'ORIGIN' ? 'Pickup' : 'Delivery'} gate
-          change · {request.status}
+          {request.location_side === 'ORIGIN'
+            ? vt('mb685076a6057')
+            : vt('m52bfe584a5fc')}{' '}
+          {vt('m250951282bfa')} {stateLabels[request.status]}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <dl className="space-y-2 text-sm">
           <div>
             <dt className="font-semibold">
-              Booked{' '}
-              {request.location_side === 'ORIGIN' ? 'pickup' : 'delivery'} gate
+              {vt('mfd1331d7a6cd')}{' '}
+              {request.location_side === 'ORIGIN'
+                ? vt('m1f64847ea585')
+                : vt('mb4af39d5b65a')}{' '}
+              {vt('mc974e17b8e73')}
             </dt>
-            <dd>{addressLabel(request.previous_location)}</dd>
+            <dd>
+              {addressLabel(request.previous_location, vt('m6b658194bf25'))}
+            </dd>
           </div>
           <div>
-            <dt className="font-semibold">Proposed confirmed gate</dt>
-            <dd>{addressLabel(request.proposed_location)}</dd>
+            <dt className="font-semibold">{vt('m41ee721f924d')}</dt>
             <dd>
-              Pin: {String(request.proposed_location.latitude)},{' '}
-              {String(request.proposed_location.longitude)}. Location version{' '}
+              {addressLabel(request.proposed_location, vt('m6b658194bf25'))}
+            </dd>
+            <dd>
+              {vt('m8bfb05bb85b6')} {String(request.proposed_location.latitude)}
+              , {String(request.proposed_location.longitude)}
+              {vt('m554fe00bcdd7')}{' '}
               {String(request.proposed_location.sourceLocationVersion)}.
             </dd>
           </div>
           <div>
-            <dt className="font-semibold">Reason</dt>
+            <dt className="font-semibold">{vt('mf81ab834de5f')}</dt>
             <dd>{request.reason}</dd>
           </div>
           <div>
-            <dt className="font-semibold">Booking identity</dt>
+            <dt className="font-semibold">{vt('m1f86e650d67d')}</dt>
             <dd className="break-all">{request.consignment_id}</dd>
           </div>
         </dl>
-        <ul className="space-y-1 text-sm" aria-label="Business approvals">
+        <ul className="space-y-1 text-sm" aria-label={vt('m1858bb65d27d')}>
           {request.participant_business_ids.map((id) => {
             const decision = request.decisions.find(
               (d) => d.business_id === id,
@@ -113,7 +140,9 @@ export function AddressChangeReview({
             return (
               <li key={id}>
                 {request.participants?.find((p) => p.id === id)?.name ?? id}:{' '}
-                {decision?.decision ?? 'Waiting for approval'}
+                {decision
+                  ? (decisionLabels[decision.decision] ?? decision.decision)
+                  : vt('m10c5739b95bd')}
                 {decision && (
                   <p className="text-muted-foreground">{decision.note}</p>
                 )}
@@ -122,27 +151,19 @@ export function AddressChangeReview({
           })}
         </ul>
         {request.status === 'APPLIED' && (
-          <p role="status">
-            The new gate is booked. Recalculate and accept freight, review e-way
-            applicability, then rebuild the road route before dispatch. Previous
-            payment and document records remain history.
-          </p>
+          <p role="status">{vt('m0bfd095d4ce9')}</p>
         )}
         {request.status === 'PENDING' && (
           <div className="space-y-3">
-            <p className="text-sm">
-              Owners of every affected business must approve. No change is
-              applied until the final approval. Changes after handover or
-              loading are blocked.
-            </p>
+            <p className="text-sm">{vt('m53670f108b52')}</p>
             {!canDecide ? (
-              <p>Only the selected business owner can approve or cancel.</p>
+              <p>{vt('mc1dad71240e7')}</p>
             ) : (
               <>
                 <label className="block text-sm">
-                  Review note (20–1,000 characters)
+                  {vt('m7d1199abe481')}
                   <Textarea
-                    aria-label="Review note"
+                    aria-label={vt('mc2d4c598bbf1')}
                     minLength={20}
                     maxLength={1000}
                     value={note}
@@ -157,9 +178,7 @@ export function AddressChangeReview({
                     onChange={(e) => setAcknowledged(e.target.checked)}
                     disabled={busy}
                   />
-                  I reviewed this exact gate and acknowledge that applying it
-                  invalidates affected routes, freight, pickup codes and e-way
-                  evidence.
+                  {vt('mad54d8d05176')}
                 </label>
                 <div className="flex flex-wrap gap-2">
                   {!alreadyDecided && (
@@ -168,14 +187,14 @@ export function AddressChangeReview({
                         disabled={!valid}
                         onClick={() => decide('APPROVE')}
                       >
-                        Approve for selected business
+                        {vt('m5d3e8fe57948')}
                       </Button>
                       <Button
                         variant="destructive"
                         disabled={!valid}
                         onClick={() => decide('REJECT')}
                       >
-                        Reject
+                        {vt('mab604a360777')}
                       </Button>
                     </>
                   )}
@@ -185,7 +204,7 @@ export function AddressChangeReview({
                       disabled={!valid}
                       onClick={() => decide('CANCEL')}
                     >
-                      Cancel proposal
+                      {vt('m15fe0613b59e')}
                     </Button>
                   )}
                 </div>

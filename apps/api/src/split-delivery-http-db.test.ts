@@ -8,6 +8,7 @@ import express from 'express';
 import pg from 'pg';
 import { expect, it, vi } from 'vitest';
 import { config } from './config.js';
+import { assertIsolatedAdminFixture } from './isolated-admin-fixture.js';
 const state = vi.hoisted(() => ({
   client: null as pg.Client | null,
   lastError: '',
@@ -96,12 +97,9 @@ it.each([
       actualPackages =
         dropCount === 4 ? plannedPackages : [4, deliveredPackages - 4];
     const unloadedTotal = actualWeights.reduce((n, v) => n + v, 0);
-    const url = new URL(config.DATABASE_URL);
-    if (
-      !['127.0.0.1', 'localhost'].includes(url.hostname) ||
-      !url.pathname.startsWith('/vt_split_')
-    )
-      throw Error('Isolated vt_split_ database required');
+    // Use the same owner + runtime loopback/test-name boundary as the named
+    // integration project, rather than an operator-specific database prefix.
+    assertIsolatedAdminFixture();
     const c = new pg.Client({ connectionString: config.DATABASE_URL });
     state.client = c;
     await c.connect();

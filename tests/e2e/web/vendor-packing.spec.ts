@@ -189,12 +189,13 @@ test('seller revises packing, explicitly relinks its version and confirms archiv
   });
   await page.goto('http://127.0.0.1:3200/listings');
   await page
-    .getByRole('button', { name: 'Edit Listing', exact: true })
+    .getByRole('button', { name: 'Manage listing', exact: true })
     .first()
     .click();
   const dialog = page.getByRole('dialog');
   const stock = dialog.getByLabel(/Available stock/i);
   await stock.fill('1500');
+  await dialog.getByRole('button', { name: 'Packing', exact: true }).click();
   await dialog.getByRole('button', { name: 'Revise Measured bag' }).click();
   await dialog.getByLabel('Outer length', { exact: true }).fill('850');
   await dialog

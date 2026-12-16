@@ -50,6 +50,9 @@ afterEach(() => vi.restoreAllMocks());
 const request = {
   id: 'request-1',
   displayRef: 'REQ-1',
+  ownerBusinessId: 'fleet',
+  status: 'ACCEPTED',
+  freightStatus: 'ACCEPTED',
   cargo: { weightTonnes: 10, weightKg: 10000, volumeM3: 20 },
 };
 
@@ -175,7 +178,7 @@ it('displays the selected catalogue manufacturer/model beside independently decl
   expect(
     await screen.findByText('Cargo Maker · Cargo cycle'),
   ).toBeInTheDocument();
-  expect(screen.getByText(/payload 0.07 t/)).toBeInTheDocument();
+  expect(screen.getByText(/Declared capacity: 70 kg/)).toBeInTheDocument();
 });
 
 const travelling = {
@@ -235,6 +238,11 @@ async function selectTravellingTruck() {
     },
   ] as never);
   renderSelection();
+  fireEvent.click(
+    await screen.findByRole('radio', {
+      name: 'Add to travelling truck',
+    }),
+  );
   fireEvent.click(await screen.findByTestId('pooling-vehicle-MH04QA1001'));
   expect(
     screen.queryByText(/No idle truck is available/),
@@ -316,4 +324,112 @@ it('shows a discovery failure instead of silently starting a second assignment',
   await screen.findByText(/Travelling trucks could not be checked/);
   expect(screen.getByTestId('continue-to-driver-btn')).toBeDisabled();
   expect(post).not.toHaveBeenCalled();
+});
+it.each([
+  { ownerBusinessId: 'other' },
+  { ownershipKnown: false },
+  { id: 'other' },
+  { status: 'CANCELLED' },
+  { status: 'UNKNOWN' },
+])('withholds out-of-scope or closed planning (%j)', async (extra) => {
+  vi.spyOn(transportRequestService, 'getRequestById').mockResolvedValue({
+    ...request,
+    ...extra,
+  } as never);
+  const eligibility = vi.spyOn(vehicleService, 'checkEligibility');
+  renderSelection();
+  await screen.findByText(
+    'This request is unavailable for planning in the selected Fleet business.',
+  );
+  expect(eligibility).not.toHaveBeenCalled();
+  expect(
+    screen.queryByTestId('continue-to-driver-btn'),
+  ).not.toBeInTheDocument();
+});
+it('retains the selected truck across a failed roster refresh without allowing continuation', async () => {
+  vi.spyOn(transportRequestService, 'getRequestById').mockResolvedValue(
+    request as never,
+  );
+  const rows = [
+    {
+      isEligible: true,
+      reasons: [],
+      vehicle: {
+        id: 'vehicle-1',
+        registrationNumber: 'MH01AB1234',
+        bodyType: 'OPEN',
+        capacity: { payloadTonnes: 15, volumeM3: 30 },
+      },
+    },
+    {
+      isEligible: true,
+      reasons: [],
+      vehicle: {
+        id: 'vehicle',
+        registrationNumber: 'MH02CD5678',
+        bodyType: 'OPEN',
+        capacity: { payloadTonnes: 16, volumeM3: 35 },
+      },
+    },
+  ];
+  const eligibility = vi
+    .spyOn(vehicleService, 'checkEligibility')
+    .mockResolvedValue(rows as never);
+  renderSelection();
+  fireEvent.click(await screen.findByTestId('vehicle-option-MH02CD5678'));
+  await waitFor(() =>
+    expect(screen.getByTestId('continue-to-driver-btn')).toBeEnabled(),
+  );
+  eligibility.mockRejectedValue(new Error('Roster unavailable'));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Refresh vehicle choices' }),
+  );
+  await screen.findByText('Roster unavailable');
+  expect(screen.getByTestId('vehicle-option-MH02CD5678')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  expect(screen.getByTestId('continue-to-driver-btn')).toBeDisabled();
+});
+it('keeps travelling-truck planning usable when only idle roster eligibility fails', async () => {
+  vi.mocked(httpClient.get).mockResolvedValue(travelling as never);
+  vi.spyOn(transportRequestService, 'getRequestById').mockResolvedValue(
+    request as never,
+  );
+  vi.spyOn(vehicleService, 'checkEligibility').mockRejectedValue(
+    new Error('Roster unavailable'),
+  );
+  const post = vi
+    .spyOn(httpClient, 'post')
+    .mockResolvedValue(poolPreview as never);
+  renderSelection();
+  await screen.findByText('Roster unavailable');
+  fireEvent.click(
+    screen.getByRole('radio', { name: 'Add to travelling truck' }),
+  );
+  fireEvent.click(await screen.findByTestId('pooling-vehicle-MH04QA1001'));
+  await screen.findByText('Extra driving: 4.0 km · 15 minutes');
+  expect(post).toHaveBeenCalledTimes(1);
+});
+it('requires approved current freight even if static vehicle fit passes', async () => {
+  vi.spyOn(transportRequestService, 'getRequestById').mockResolvedValue({
+    ...request,
+    freightStatus: 'STALE',
+  } as never);
+  vi.spyOn(vehicleService, 'checkEligibility').mockResolvedValue([
+    {
+      isEligible: true,
+      reasons: [],
+      vehicle: {
+        id: 'vehicle-1',
+        registrationNumber: 'MH01AB1234',
+        bodyType: 'OPEN',
+        capacity: { payloadTonnes: 15, volumeM3: 30 },
+      },
+    },
+  ] as never);
+  renderSelection();
+  await screen.findByText(/Approved current freight is required/);
+  await screen.findByTestId('vehicle-option-MH01AB1234');
+  expect(screen.getByTestId('continue-to-driver-btn')).toBeDisabled();
 });

@@ -1,3 +1,5 @@
+'use client';
+import { useVehicleMessages } from '@/i18n/vehicles';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type {
@@ -8,6 +10,11 @@ import type { VehicleBodyCode, VehicleFuelType } from '@/models/vehicle';
 import { httpClient } from '@/api/client/httpClient';
 import { useAuth } from '@/context/AuthContext';
 import { apiOwnerRepository } from '@/api/repositories/apiOwner.repository';
+import {
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
+
 export const BODY_CODES: VehicleBodyCode[] = [
   'CLOSED_CONTAINER',
   'OPEN_BODY',
@@ -77,6 +84,10 @@ export function VehicleReferenceFields({
   fuel?: VehicleFuelType | null;
   onFuelChange: (value: VehicleFuelType | null) => void;
 }) {
+  const vt = useWorkflowMessages();
+  const workflowText = useWorkflowPresentation();
+
+  const { t } = useVehicleMessages();
   const query = useReferences();
   const [category, setCategory] = useState<string | null>(null),
     [manufacturer, setManufacturer] = useState<string | null>(null);
@@ -101,30 +112,31 @@ export function VehicleReferenceFields({
   const selectClass =
     'min-h-11 w-full rounded-lg border border-line bg-white px-3';
   return (
-    <fieldset className="grid gap-3 sm:col-span-2 sm:grid-cols-3 md:col-span-3">
-      <legend className="font-bold">
-        Vehicle reference and confirmed specifications
-      </legend>
+    <fieldset className="col-span-full grid gap-3 sm:grid-cols-3">
+      <legend className="font-bold">{vt('m7899467a1a19')}</legend>
+      <p className="rounded-lg bg-sand-canvas p-3 text-sm sm:col-span-3">
+        {t('referenceHelp')}
+      </p>
       {query.isPending && query.isFetching && (
-        <p role="status">Loading vehicle catalogue…</p>
+        <p role="status">{vt('m4d0347cb32f6')}</p>
       )}
       {query.isError && (
         <p role="alert">
-          Catalogue unavailable. You can register custom specifications or{' '}
+          {vt('m57a5cff7d2e7')}{' '}
           <button
             type="button"
             className="underline"
             onClick={() => void query.refetch()}
           >
-            retry catalogue
+            {vt('m921ff73885fa')}
           </button>
           .
         </p>
       )}
       <label>
-        Vehicle Category
+        {vt('m5e69186429a4')}
         <select
-          aria-label="Vehicle Category"
+          aria-label={vt('m5e69186429a4')}
           data-testid={`${prefix}-vehicle-category`}
           className={selectClass}
           value={selectedCategory}
@@ -134,16 +146,16 @@ export function VehicleReferenceFields({
             onModelChange(null, 'Custom / other');
           }}
         >
-          <option value="">Custom / other or all categories</option>
+          <option value="">{vt('mf0d3867912c0')}</option>
           {query.data?.categories.map((c) => (
             <option key={c.id} value={c.code}>
-              {c.name}
+              {workflowText(c.name)}
             </option>
           ))}
         </select>
       </label>
       <label>
-        Manufacturer
+        {vt('m1af384c577f2')}
         <select
           className={selectClass}
           value={selectedMaker}
@@ -152,7 +164,7 @@ export function VehicleReferenceFields({
             onModelChange(null, 'Custom / other');
           }}
         >
-          <option value="">All manufacturers / custom</option>
+          <option value="">{vt('mfb5f3fc30298')}</option>
           {manufacturers.map((m) => (
             <option key={m} value={m}>
               {m}
@@ -161,7 +173,7 @@ export function VehicleReferenceFields({
         </select>
       </label>
       <label>
-        Reference Model
+        {vt('m732dcc09fe9d')}
         <select
           className={selectClass}
           value={modelId || ''}
@@ -173,11 +185,9 @@ export function VehicleReferenceFields({
             );
           }}
         >
-          <option value="">Custom / not listed</option>
+          <option value="">{vt('mecc1a92349a5')}</option>
           {modelId && !selected && (
-            <option value={modelId}>
-              Existing reference (currently unavailable)
-            </option>
+            <option value={modelId}>{vt('m7a144adecd59')}</option>
           )}
           {choices.map((m) => (
             <option key={m.id} value={m.id}>
@@ -190,28 +200,29 @@ export function VehicleReferenceFields({
         <div className="space-y-1 sm:col-span-3">
           <p>
             {selected.manufacturer} · {selected.model_name} ·{' '}
-            {selected.category_name}
+            {workflowText(selected.category_name)}
           </p>
           <p>
-            Indicative payload / GVW:{' '}
-            {selected.indicative_payload_text || 'Not provided'} ·{' '}
+            {vt('mba223789198a')}{' '}
+            {selected.indicative_payload_text || vt('md83b9ff3c07a')} ·{' '}
             {selected.weight_class_text || ''}
           </p>
           <p>
-            Suggested body:{' '}
-            {selected.body_type_options.join(', ') || 'Not provided'} · Fuel:{' '}
-            {selected.fuel_options.join(', ') || 'Not provided'}
+            {vt('mee93921c0c2b')}{' '}
+            {selected.body_type_options.join(', ') || vt('md83b9ff3c07a')}{' '}
+            {vt('m2b8c066fb83c')}{' '}
+            {selected.fuel_options.join(', ') || vt('md83b9ff3c07a')}
           </p>
           <p>{selected.typical_use}</p>
           <p>
-            Reference only ({selected.source}). Enter the actual registered
-            payload and usable volume below. These ranges do not verify cargo
-            fit or capacity.
+            {vt('m069dc8488c1b')}
+            {selected.source}
+            {vt('m921044085b83')}
           </p>
         </div>
       )}
       <label>
-        Confirmed Body Code
+        {vt('m37f5d0bfc77a')}
         <select
           className={selectClass}
           value={bodyCode || ''}
@@ -219,16 +230,16 @@ export function VehicleReferenceFields({
             onBodyChange((e.target.value as VehicleBodyCode) || null)
           }
         >
-          <option value="">Legacy / custom body description</option>
+          <option value="">{vt('maeb89b4e571a')}</option>
           {BODY_CODES.map((code) => (
             <option key={code} value={code}>
-              {code.replace(/_/g, ' ')}
+              {workflowText(code.replace(/_/g, ' '))}
             </option>
           ))}
         </select>
       </label>
       <label>
-        Propulsion / Fuel
+        {vt('m3a3bcc8a28ac')}
         <select
           className={selectClass}
           value={fuel || ''}
@@ -236,10 +247,12 @@ export function VehicleReferenceFields({
             onFuelChange((e.target.value as VehicleFuelType) || null)
           }
         >
-          <option value="">Not specified</option>
+          <option value="">{vt('mdc12bec5d71f')}</option>
           {FUEL_CODES.map((code) => (
             <option key={code} value={code}>
-              {code[0] + code.slice(1).toLowerCase()}
+              {workflowText(
+                code === 'CNG' ? code : code[0] + code.slice(1).toLowerCase(),
+              )}
             </option>
           ))}
         </select>
@@ -255,6 +268,8 @@ export function VehicleReferenceSummary({
   return modelId ? <ReferenceSummary modelId={modelId} /> : null;
 }
 function ReferenceSummary({ modelId }: { modelId: string }) {
+  const vt = useWorkflowMessages();
+
   const query = useReferences();
   if (!modelId) return null;
   const model = query.data?.models.find((m) => m.id === modelId);
@@ -262,7 +277,7 @@ function ReferenceSummary({ modelId }: { modelId: string }) {
     <p className="text-xs text-ink-muted">
       {model
         ? `${model.manufacturer} · ${model.model_name}`
-        : 'Vehicle reference unavailable; use declared registered capacity.'}
+        : vt('mb5d123a380ce')}
     </p>
   );
 }

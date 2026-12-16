@@ -53,6 +53,12 @@ It does not verify Better Auth cookie login. See
 
 ## Database integration
 
+The14December complete isolated project passes196 tests across99 passing files,
+with one file/two tests intentionally skipped for the existing browser harness.
+All40 legacy guarantees are mapped; the shared SMS/simulated-approval setup is
+retired. See [the inventory and verification](api-race-migration.md). This does
+not establish live Storage,worker,bank,provider or native-device acceptance.
+
 Run DB tests only against an isolated PostgreSQL/PostGIS database. The
 checked-in but disabled CI workflow documents the reference setup:
 
@@ -67,13 +73,29 @@ checked-in but disabled CI workflow documents the reference setup:
 
 The database suite covers outbox behavior, RLS and actor isolation, email auth,
 market mapping and refresh, push-worker persistence and incident-photo links.
-The full API integration project also selects race and private-image lifecycle
-suites. Storage is controlled by default; `live-storage` is separate provider
-acceptance. The legacy `race.test.ts` still assumes simulated KYC, old carrier
-quotes and incomplete addresses, and currently fails setup. It remains selected
-and visible; do not treat the complete integration gate as passing. Its current
-repair status and other fixture corrections are in the
-[13 December follow-up](../operations/project-review-followup-2026-12-13.md). Serial execution protects shared fixture rate
+The full API integration project selects current concurrency and private-image
+lifecycle suites. Storage is controlled by default; `live-storage` is separate
+provider acceptance. All40 original shared race guarantees now have mapped
+current HTTP/SQL replacements,so the obsolete phone-OTP/simulated-approval
+shared setup and its discovery entry are retired. The
+[migration inventory](api-race-migration.md) preserves every original guarantee
+and the [follow-up](../operations/project-review-followup-2026-12-13.md) records
+current verification separately from earlier failing runs. Current order/offer
+checks retain actual overlapping requests,restricted SQL,single-effect and
+reservation-deadlock assertions.
+The current reviewed-Driver fixture runs activation, private document upload,
+submission, independent manual review and explicit final approval through real
+HTTP sessions. It verifies incomplete-review refusal, replay and owned cleanup
+after a failing callback. Its controlled bytes/SMTP/Storage do not establish
+official identity verification. The separate current vehicle fixture covers
+private upload/review, explicit final approval and pending-replacement invalidation.
+Current assignment and trip guarantees have mapped HTTP/SQL replacements;
+provider,hosted and physical-device acceptance remain separate.
+The current GPS suite uses a clearly seeded downstream trip/acknowledged
+assignment after the current approval flows. It verifies GPS replay/conflicts,
+Driver/Fleet visibility, Vendor denial, capture-time retention and delivery
+cutoff; it is not dispatch, acknowledgement or real-delivery acceptance.
+Serial execution protects shared fixture rate
 limits. Never supply the shared release database to mutating integration suites.
 The 4 December service-backed run (145 tests, one intentional skip) is historical
 provider evidence, not a result of the current credential-free unit command.
@@ -101,3 +123,9 @@ e-way documents.
 
 Historical verification evidence is in the
 [2026-11-11 testing handoff](../archive/audits/api-testing-handoff-2026-11-11.md).
+
+The current order financial-readback fixtures use the existing explicit payment
+simulation contract solely to verify access projections, version/price consent
+and cancellation/refund compatibility. Simulated payment/refund records are not
+real NEFT/RTGS settlement or refund evidence. See the
+[race migration inventory](api-race-migration.md) for the precise replaced cases.

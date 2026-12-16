@@ -4,6 +4,7 @@
 - [Source-of-truth map](source-of-truth.md)
 - [Command reference](commands.md)
 - [External systems](external-systems.md)
+- [Generated document fonts](document-fonts.md)
 - [Environment variables](../getting-started/environment.md)
 - [API endpoint reference](../api/endpoint-reference.md)
 - [OpenAPI contract](../api/openapi.yaml)

@@ -53,6 +53,45 @@ export function untranslatedUiCopy(source, file = 'screen.tsx') {
       });
   };
   function visit(node) {
+    const reportNative = (value) => {
+      if (ts.isStringLiteralLike(value)) report(value, value.text);
+      else if (ts.isTemplateExpression(value)) {
+        const parts = [
+          value.head.text,
+          ...value.templateSpans.map((span) => span.literal.text),
+        ];
+        if (parts.some(owned)) report(value, parts.join('{expression}'));
+      }
+    };
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.getText(parsed) === 'Alert.alert'
+    ) {
+      for (const value of node.arguments.slice(0, 2)) reportNative(value);
+      const buttons = node.arguments[2];
+      if (buttons && ts.isArrayLiteralExpression(buttons))
+        for (const button of buttons.elements)
+          if (ts.isObjectLiteralExpression(button))
+            for (const property of button.properties)
+              if (
+                ts.isPropertyAssignment(property) &&
+                property.name.getText(parsed) === 'text'
+              )
+                reportNative(property.initializer);
+    }
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.getText(parsed).endsWith('.shareAsync')
+    ) {
+      const options = node.arguments[1];
+      if (options && ts.isObjectLiteralExpression(options))
+        for (const property of options.properties)
+          if (
+            ts.isPropertyAssignment(property) &&
+            property.name.getText(parsed) === 'dialogTitle'
+          )
+            reportNative(property.initializer);
+    }
     if (
       ts.isCallExpression(node) &&
       ['driverCopy', 'driverLabel', 'driverError', 'driverStatus'].includes(
@@ -91,12 +130,13 @@ export function untranslatedUiCopy(source, file = 'screen.tsx') {
   visit(parsed);
   return findings;
 }
-function files(directory) {
+function files(directory, includeTs = false) {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const full = resolve(directory, entry.name);
     return entry.isDirectory()
-      ? files(full)
-      : full.endsWith('.tsx') && !full.includes('.test.')
+      ? files(full, includeTs)
+      : (full.endsWith('.tsx') || (includeTs && full.endsWith('.ts'))) &&
+          !full.includes('.test.')
         ? [full]
         : [];
   });
@@ -105,6 +145,7 @@ export function checkDriverLocalization() {
   const sources = [
     ...files(resolve(root, 'apps/driver/app')),
     ...files(resolve(root, 'apps/driver/src/components')),
+    ...files(resolve(root, 'apps/driver/src/services'), true),
   ];
   const findings = sources.flatMap((file) =>
     untranslatedUiCopy(readFileSync(file, 'utf8'), file).map((row) => ({
@@ -299,6 +340,6 @@ if (
   if (result.findings.length) process.exitCode = 1;
   else
     console.log(
-      `Driver localization guard passed for ${result.sources} route/component sources.`,
+      `Driver localization guard passed for ${result.sources} route/component/service sources.`,
     );
 }

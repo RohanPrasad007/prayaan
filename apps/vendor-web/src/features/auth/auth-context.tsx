@@ -35,6 +35,10 @@ import {
   retireVendorRequests,
   vendorSessionGeneration,
 } from '@/lib/session-boundary';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
 
 export function buildVendorFromMe(me: MeResponse): VendorProfile {
   const context = parseVendorContext(me.vendorContext, me.userId);
@@ -108,9 +112,12 @@ interface AuthContextType {
   status: AuthStatus;
   verificationPaused?: boolean;
   intendedDestination: string;
-  sendOtp: (
-    contact: string,
-  ) => Promise<{ success: boolean; maskedContact: string; demoOtp?: string }>;
+  sendOtp: (contact: string) => Promise<{
+    success: boolean;
+    maskedContact: string;
+    demoOtp?: string;
+    retryAfterSeconds?: number;
+  }>;
   verifyOtp: (
     contact: string,
     code: string,
@@ -167,6 +174,10 @@ function clearVendorPrivateState(userId?: string): void {
   }
 }
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const router = useRouter(),
     pathname = usePathname(),
     searchParams = useSearchParams();
@@ -504,14 +515,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     >
       {(resolving || blocked || needsOnboardingRoute) && (
         <section
-          aria-label="Vendor account resolution"
+          aria-label={vt('m148897a16d2b')}
           className="mx-auto max-w-xl space-y-4 p-6"
         >
-          <h1>Vendor account</h1>
+          <h1>{vt('m29c55423b965')}</h1>
           {resolving || needsOnboardingRoute ? (
-            <p role="status">Resolving your authorized Vendor workspace...</p>
+            <p role="status">{vt('m2c4b69efc661')}</p>
           ) : signingOut ? (
-            <p role="status">Signing out of Vendor...</p>
+            <p role="status">{vt('m788f3d1f99da')}</p>
           ) : signOutError ? (
             <>
               <p role="alert">{signOutError}</p>
@@ -519,32 +530,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 type="button"
                 onClick={() => void handleSignOut().catch(() => undefined)}
               >
-                Retry Vendor sign-out
+                {vt('me1cdf5655ca4')}
               </Button>
             </>
           ) : error ? (
             <>
-              <p role="alert">{error}</p>
+              <p role="alert">{workflowError(error)}</p>
               <Button
                 type="button"
                 disabled={retryAt > Date.now()}
                 onClick={() => void refreshSession()}
               >
-                Retry Vendor context
+                {vt('ma5149cd8b59c')}
               </Button>
               <Button
                 type="button"
                 onClick={() => void handleSignOut().catch(() => undefined)}
               >
-                Sign out of Vendor
+                {vt('ma23e9c0e3cf5')}
               </Button>
             </>
           ) : context?.state === 'AMBIGUOUS' ? (
             <>
-              <p>
-                Choose one authorized Vendor business. This is a Vendor
-                workspace choice, not a portal switch.
-              </p>
+              <p>{vt('m8de1a349b5c6')}</p>
               {context.choices.map((choice) => (
                 <Button
                   type="button"
@@ -557,18 +565,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             </>
           ) : (
             <>
-              <p role="alert">
-                Your Vendor membership is unavailable or suspended. Contact the
-                business owner; this is not a new-business onboarding state.
-              </p>
+              <p role="alert">{vt('m1d2a276efcff')}</p>
               <Button type="button" onClick={() => void refreshSession()}>
-                Retry Vendor context
+                {vt('ma5149cd8b59c')}
               </Button>
               <Button
                 type="button"
                 onClick={() => void handleSignOut().catch(() => undefined)}
               >
-                Sign out of Vendor
+                {vt('ma23e9c0e3cf5')}
               </Button>
             </>
           )}

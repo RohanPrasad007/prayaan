@@ -39,11 +39,14 @@ vi.mock('@/services/api/order-api.service', () => ({
 }));
 vi.mock('./destination-selector', () => ({
   DestinationSelector: ({
+    businessId,
     onDestinationChange,
   }: {
+    businessId: string;
     onDestinationChange: (v: unknown) => void;
   }) => (
     <button
+      data-business={businessId}
       onClick={() =>
         onDestinationChange({
           city: 'Delhi',
@@ -81,6 +84,9 @@ function show(
 }
 it('converts accepted terms using the confirmed actual gate and navigates straight to the priced order without a cart or payment step', async () => {
   show();
+  expect(
+    screen.getByRole('button', { name: 'Confirm actual gate' }),
+  ).toHaveAttribute('data-business', 'buyer-a');
   expect(
     screen.getByRole('button', { name: 'Open order with freight calculated' }),
   ).toBeDisabled();
@@ -167,5 +173,43 @@ it('explains a missing buyer business even after gate and receiver confirmation'
     /Select the authorized buyer business/,
   );
   expect(mocks.find).not.toHaveBeenCalled();
+  expect(mocks.convert).not.toHaveBeenCalled();
+});
+
+it('reuses the checkout-confirmed gate and receiver without asking for them a second time', async () => {
+  const destination = {
+    city: 'Vadodara',
+    address: 'Makarpura warehouse gate',
+    pin: { locationId: 'gate-checkout', version: 4 },
+    contactConfirmed: true,
+    deliveryContact: {
+      contactName: 'Warehouse receiver',
+      contactPhone: '+919876543210',
+    },
+  };
+  show({ confirmedDestination: destination });
+  expect(
+    screen.queryByRole('button', { name: 'Confirm actual gate' }),
+  ).toBeNull();
+  expect(
+    screen.getByRole('region', { name: 'Confirmed checkout delivery' }),
+  ).toHaveTextContent('Makarpura warehouse gate');
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Open order with freight calculated' }),
+  );
+  await waitFor(() =>
+    expect(mocks.replace).toHaveBeenCalledWith('/orders/order-a'),
+  );
+  expect(mocks.convert).toHaveBeenCalledExactlyOnceWith(
+    'offer-a',
+    destination.pin,
+    destination.deliveryContact,
+  );
+});
+it('validates a provided checkout destination instead of assuming the prop means it is confirmed', () => {
+  show({ confirmedDestination: { city: 'Vadodara', address: 'Warehouse' } });
+  expect(
+    screen.getByRole('button', { name: 'Open order with freight calculated' }),
+  ).toBeDisabled();
   expect(mocks.convert).not.toHaveBeenCalled();
 });

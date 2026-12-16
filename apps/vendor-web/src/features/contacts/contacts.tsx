@@ -18,7 +18,7 @@ import {
   FieldLabel,
   FieldLegend,
   FieldSet,
-} from '@vt/ui/components/field';
+} from '@/i18n/field';
 import { Alert, AlertDescription } from '@vt/ui/components/alert';
 import {
   contactFields,
@@ -29,6 +29,11 @@ import {
   type ContactKind,
   type ContactSnapshot,
 } from './service';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
 
 export function useContactScope() {
   const { user, status } = useAuth(),
@@ -51,28 +56,34 @@ export function ContactDetails({
   value?: ContactSnapshot | null;
   title: string;
 }) {
+  const vt = useWorkflowMessages();
+
   return (
     <section
       aria-label={title}
       className="flex flex-col gap-1 rounded border p-3 text-sm"
     >
       <h3 className="font-semibold">{title}</h3>
-      <p>Name: {value?.contactName ?? 'Missing / withheld'}</p>
-      <p>Phone: {value?.contactPhone ?? 'No callable phone recorded'}</p>
       <p>
-        Role: {value?.contactRole ?? 'Unavailable'} · Source:{' '}
-        {value?.contactSource ?? 'MISSING'}
+        {vt('m2683cad48a14')} {value?.contactName ?? vt('m5265f3ca2fe8')}
+      </p>
+      <p>
+        {vt('m3305eb58093d')} {value?.contactPhone ?? vt('ma7a774f4498f')}
+      </p>
+      <p>
+        {vt('m44dd5f163cba')} {value?.contactRole ?? vt('mca1844969742')}{' '}
+        {vt('m8a02cbb790af')} {value?.contactSource ?? vt('m8af1d328d75e')}
       </p>
       <p>
         {value?.contactPhoneVerification === 'ACCOUNT_MATCH'
-          ? 'Account phone match at capture only; contact identity/reachability is not verified.'
+          ? vt('m130657e16ae9')
           : value?.contactPhoneVerification === 'UNVERIFIED'
-            ? 'Supplied phone is unverified.'
-            : 'No phone verification is available.'}
+            ? vt('m77a011037a9d')
+            : vt('mc61b43f7c7d8')}
       </p>
       <p>
-        Captured: {value?.contactCapturedAt ?? 'Not recorded'}. Business/profile
-        edits do not replace this booked snapshot.
+        {vt('mc419034ca8a9')} {value?.contactCapturedAt ?? vt('mb37c7879f6c3')}
+        {vt('m0e589ff04b41')}
       </p>
     </section>
   );
@@ -103,6 +114,11 @@ function ScopedBusinessEditor({
   user: ReturnType<typeof useContactScope>['user'];
   kind: ContactKind;
 }) {
+  const workflowError = useWorkflowError();
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const query = useQuery({
     queryKey: ['vendor', 'business-contact', viewer, businessId, kind],
     queryFn: () => contactService.readDefault(businessId, kind),
@@ -125,12 +141,13 @@ function ScopedBusinessEditor({
   }, []);
   return (
     <section
-      aria-label={`Business ${kind.toLowerCase()} contact`}
+      aria-label={vt('m60d49f0eee98', { v0: kind.toLowerCase() })}
       className="flex flex-col gap-3 rounded border p-4"
     >
       <h2 className="font-semibold">
-        Business {kind === 'PICKUP' ? 'pickup / dispatch' : 'delivery receiver'}{' '}
-        contact
+        {vt('m76f68a75f01e')}{' '}
+        {kind === 'PICKUP' ? vt('mb881b89c989a') : vt('m7248d9d437cd')}{' '}
+        {vt('m093e7d5fdbaa')}
       </h2>
       <Button
         type="button"
@@ -144,16 +161,15 @@ function ScopedBusinessEditor({
           }
         }}
       >
-        Reload {kind.toLowerCase()} contact and discard draft
+        {vt('mbdc090ec61e3')} {kind.toLowerCase()} {vt('m4c5b6cb49ded')}
       </Button>
       {query.isPending ? (
-        <p role="status">Loading confirmed contact…</p>
+        <p role="status">{vt('m58bc512bb875')}</p>
       ) : query.isError ? (
         <Alert variant="destructive">
           <AlertDescription>
-            Could not load the saved {kind.toLowerCase()} contact.{' '}
-            {query.error.message} Use Reload to retry; this does not mean your
-            contact is missing.
+            {vt('m32f67c8405be')} {kind.toLowerCase()} {vt('m1ff71202f99d')}{' '}
+            {workflowError(query.error.message)} {vt('md9ccbc8899f0')}
           </AlertDescription>
         </Alert>
       ) : (
@@ -161,40 +177,38 @@ function ScopedBusinessEditor({
           {query.data ? (
             <dl className="grid min-w-0 gap-2 text-sm sm:grid-cols-2">
               <div>
-                <dt className="text-muted-foreground">Name</dt>
+                <dt className="text-muted-foreground">{vt('mdcd1d5223f73')}</dt>
                 <dd className="break-words">{query.data.contact_name}</dd>
               </div>
               <div>
-                <dt className="text-muted-foreground">Operational phone</dt>
+                <dt className="text-muted-foreground">{vt('m35e33489b6ac')}</dt>
                 <dd className="break-all">
-                  {query.data.phone_e164 ?? 'No callable phone recorded'}
+                  {query.data.phone_e164 ?? vt('ma7a774f4498f')}
                 </dd>
               </div>
               <div>
-                <dt className="text-muted-foreground">Role</dt>
+                <dt className="text-muted-foreground">{vt('m14736a2eb9f4')}</dt>
                 <dd>
                   {kind === 'PICKUP'
-                    ? 'Pickup / dispatch contact'
-                    : 'Delivery receiver default'}
+                    ? vt('m8cff0596a07c')
+                    : vt('m12c77113ab4c')}
                 </dd>
               </div>
               <div>
-                <dt className="text-muted-foreground">Phone declaration</dt>
+                <dt className="text-muted-foreground">{vt('m42ec18c19a80')}</dt>
                 <dd>
                   {query.data.phone_verification === 'ACCOUNT_MATCH'
-                    ? 'Matched account phone at capture; identity and reachability are not verified.'
+                    ? vt('m1efeb75dd578')
                     : query.data.phone_verification === 'UNVERIFIED'
-                      ? 'Supplied operational phone; identity and reachability are not verified.'
-                      : 'No callable phone supplied.'}
+                      ? vt('m65a7d6e76730')
+                      : vt('m1bb38a6bd1a3')}
                 </dd>
               </div>
             </dl>
           ) : (
             <p>
-              No {kind.toLowerCase()} business default is saved.{' '}
-              {owner
-                ? 'Set up this contact below.'
-                : 'Ask a business owner to set it up.'}
+              {vt('m1ea442a134b2')} {kind.toLowerCase()} {vt('mef4dd3fae730')}{' '}
+              {owner ? vt('mb31abb79380b') : vt('mfd44ab352543')}
             </p>
           )}
           {owner && (
@@ -205,8 +219,12 @@ function ScopedBusinessEditor({
               disabled={busy || query.isFetching}
               onClick={() => setEditing((value) => !value)}
             >
-              {editing ? 'Close' : query.data ? 'Edit' : 'Set up'}{' '}
-              {kind.toLowerCase()} contact
+              {editing
+                ? vt('m7d9eb7acb13e')
+                : query.data
+                  ? vt('m464c4ffd019e')
+                  : vt('m4da10f1fbb17')}{' '}
+              {kind.toLowerCase()} {vt('m093e7d5fdbaa')}
             </Button>
           )}
           {owner && editing ? (
@@ -222,7 +240,7 @@ function ScopedBusinessEditor({
               }}
               accountPhone={user?.phone ?? ''}
               busy={busy || query.isFetching}
-              label={`Save ${kind.toLowerCase()} business contact`}
+              label={vt('mab468be78b61', { v0: kind.toLowerCase() })}
               onSave={async (input, expected) => {
                 if (lock.current) return;
                 lock.current = true;
@@ -264,19 +282,16 @@ function ScopedBusinessEditor({
               }}
             />
           ) : !owner ? (
-            <p>
-              Only a business owner can edit this default. Ask an owner to
-              correct a missing contact.
-            </p>
+            <p>{vt('mfbfa48d3e4f6')}</p>
           ) : null}
         </>
       )}
       {error && (
         <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription>{workflowError(error)}</AlertDescription>
         </Alert>
       )}
-      {notice && <p role="status">{notice}</p>}
+      {notice && <p role="status">{workflowText(notice)}</p>}
     </section>
   );
 }
@@ -295,6 +310,8 @@ function ContactForm({
   label: string;
   onSave: (input: ContactInput, revision?: string | null) => Promise<void>;
 }) {
+  const vt = useWorkflowMessages();
+
   const id = useId(),
     form = useForm<z.infer<typeof contactFields>>({
       resolver: zodResolver(contactFields),
@@ -326,9 +343,7 @@ function ContactForm({
           data-invalid={Boolean(form.formState.errors.contactName)}
           data-disabled={busy}
         >
-          <FieldLabel htmlFor={`${id}-name`}>
-            Operational contact name
-          </FieldLabel>
+          <FieldLabel htmlFor={`${id}-name`}>{vt('m501fdcc13fbb')}</FieldLabel>
           <Input
             id={`${id}-name`}
             {...form.register('contactName')}
@@ -349,9 +364,7 @@ function ContactForm({
           data-invalid={Boolean(form.formState.errors.contactPhone)}
           data-disabled={busy}
         >
-          <FieldLabel htmlFor={`${id}-phone`}>
-            Operational contact phone (optional)
-          </FieldLabel>
+          <FieldLabel htmlFor={`${id}-phone`}>{vt('mf73222b854ea')}</FieldLabel>
           <Input
             id={`${id}-phone`}
             {...form.register('contactPhone')}
@@ -363,10 +376,10 @@ function ContactForm({
           />
           <FieldDescription id={`${id}-phone-help`}>
             {matched
-              ? 'Account phone suggestion / match; API determines capture provenance.'
+              ? vt('mb05306feb854')
               : phone
-                ? 'Alternate contact; no account phone or login identity is changed.'
-                : 'No callable phone will be recorded.'}
+                ? vt('m80ee10dc1bed')
+                : vt('m9fe3bcc09ecf')}
           </FieldDescription>
           {form.formState.errors.contactPhone && (
             <FieldError id={`${id}-phone-error`}>
@@ -375,12 +388,7 @@ function ContactForm({
           )}
         </Field>
       </FieldGroup>
-      {stale && (
-        <p role="alert">
-          Contact changed while editing. Reload explicitly before replacing the
-          saved contact; this draft was not silently rebased.
-        </p>
-      )}
+      {stale && <p role="alert">{vt('m082fd22bd351')}</p>}
       <Button type="submit" disabled={busy || stale}>
         {label}
       </Button>
@@ -394,9 +402,10 @@ export function DeliveryContactSelector({
   value?: ContactInput;
   onChange: (value?: ContactInput) => void;
 }) {
+  const vt = useWorkflowMessages();
+
   const scope = useContactScope();
-  if (!scope.viewer || !scope.businessId)
-    return <p>Select the Buyer business before confirming a receiver.</p>;
+  if (!scope.viewer || !scope.businessId) return <p>{vt('m7c423d3e8675')}</p>;
   return (
     <ScopedReceiver
       key={`${scope.viewer}:${scope.businessId}`}
@@ -419,6 +428,8 @@ function ScopedReceiver({
   value?: ContactInput;
   onChange: (value?: ContactInput) => void;
 }) {
+  const vt = useWorkflowMessages();
+
   const query = useQuery({
     queryKey: ['vendor', 'business-contact', viewer, businessId, 'DELIVERY'],
     queryFn: () => contactService.readDefault(businessId, 'DELIVERY'),
@@ -427,28 +438,16 @@ function ScopedReceiver({
   const [generation, setGeneration] = useState(0);
   return (
     <section
-      aria-label="Delivery receiver confirmation"
+      aria-label={vt('m3cc20cda629e')}
       className="flex flex-col gap-2 rounded border p-3"
     >
-      <h3 className="font-semibold">
-        Confirm this booking’s delivery receiver
-      </h3>
-      <p>
-        A receiver or warehouse override is private shipment data. Confirmation
-        copies the exact values into this booking; it does not update login
-        identity or an already-booked order. The saved geographic gate alone
-        does not designate a contact.
-      </p>
+      <h3 className="font-semibold">{vt('m6b70a399acfc')}</h3>
+      <p>{vt('mab6e0b47eec7')}</p>
       {query.isPending ? (
-        <p role="status">Loading business delivery default…</p>
+        <p role="status">{vt('m6050a976b53f')}</p>
       ) : (
         <>
-          {query.isError && (
-            <p role="alert">
-              Saved contact could not be loaded. Retry or explicitly enter an
-              alternate receiver; no default is invented.
-            </p>
-          )}
+          {query.isError && <p role="alert">{vt('mb7b3d138d2b4')}</p>}
           <Button
             type="button"
             variant="outline"
@@ -458,7 +457,7 @@ function ScopedReceiver({
               if (!result.error) setGeneration((g) => g + 1);
             }}
           >
-            Reload saved receiver and discard this draft
+            {vt('m2eee0b9c1a8f')}
           </Button>
           <ReceiverFields
             key={generation}
@@ -477,9 +476,8 @@ function ScopedReceiver({
       )}
       {value && (
         <p role="status">
-          Confirmed for this booking: {value.contactName} ·{' '}
-          {value.contactPhone ?? 'No callable phone'} · Unverified operational
-          declaration; server records actual provenance.
+          {vt('m885530751852')} {value.contactName} ·{' '}
+          {value.contactPhone ?? vt('m55e42b960375')} {vt('m98ec0de79c94')}
         </p>
       )}
     </section>
@@ -496,6 +494,8 @@ function ReceiverFields({
   confirmed: boolean;
   onChange: (value?: ContactInput) => void;
 }) {
+  const vt = useWorkflowMessages();
+
   const id = useId(),
     form = useForm<z.infer<typeof contactFields>>({
       resolver: zodResolver(contactFields),
@@ -505,10 +505,12 @@ function ReceiverFields({
     phone = form.register('contactPhone');
   return (
     <FieldSet>
-      <FieldLegend className="sr-only">Delivery receiver details</FieldLegend>
+      <FieldLegend className="sr-only">{vt('m0a5e981b5ee9')}</FieldLegend>
       <FieldGroup>
         <Field data-invalid={Boolean(form.formState.errors.contactName)}>
-          <FieldLabel htmlFor={`${id}-receiver`}>Receiver name</FieldLabel>
+          <FieldLabel htmlFor={`${id}-receiver`}>
+            {vt('m69083b7fe01a')}
+          </FieldLabel>
           <Input
             id={`${id}-receiver`}
             {...name}
@@ -531,9 +533,7 @@ function ReceiverFields({
           )}
         </Field>
         <Field data-invalid={Boolean(form.formState.errors.contactPhone)}>
-          <FieldLabel htmlFor={`${id}-phone`}>
-            Receiver phone (optional)
-          </FieldLabel>
+          <FieldLabel htmlFor={`${id}-phone`}>{vt('m2b8b8da07fdf')}</FieldLabel>
           <Input
             id={`${id}-phone`}
             {...phone}
@@ -547,9 +547,8 @@ function ReceiverFields({
             aria-describedby={`${id}-phone-help${form.formState.errors.contactPhone ? ` ${id}-phone-error` : ''}`}
           />
           <FieldDescription id={`${id}-phone-help`}>
-            Registered phone suggestion: {accountPhone || 'No account phone'}.
-            An alternate receiver remains unverified. Blank phone explicitly
-            records missing callable contact.
+            {vt('mb9195448fc3a')} {accountPhone || vt('m27b448af4342')}
+            {vt('mc29cdf9a5b9f')}
           </FieldDescription>
           {form.formState.errors.contactPhone && (
             <FieldError id={`${id}-phone-error`}>
@@ -565,7 +564,7 @@ function ReceiverFields({
           void form.handleSubmit((values) => onChange(contactInput(values)))();
         }}
       >
-        Confirm receiver for this booking
+        {vt('m643733dd4b99')}
       </Button>
     </FieldSet>
   );
@@ -587,6 +586,11 @@ export function BookingContactEditor({
   owner: boolean;
   onSaved: () => Promise<void>;
 }) {
+  const workflowError = useWorkflowError();
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const { user, viewer, businessId } = useContactScope();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
@@ -607,11 +611,7 @@ export function BookingContactEditor({
   return (
     <section className="flex flex-col gap-2">
       <ContactDetails
-        title={
-          kind === 'PICKUP'
-            ? 'Booked Seller pickup contact'
-            : 'Booked Buyer delivery contact'
-        }
+        title={kind === 'PICKUP' ? vt('m4eac962488b2') : vt('m70ea156765db')}
         value={value}
       />
       {owner && (
@@ -624,7 +624,7 @@ export function BookingContactEditor({
             setEditing((v) => !v);
           }}
         >
-          Edit booked {kind.toLowerCase()} contact
+          {vt('mc00aada13fd0')} {kind.toLowerCase()} {vt('m093e7d5fdbaa')}
         </Button>
       )}
       {editing && owner && (
@@ -637,7 +637,7 @@ export function BookingContactEditor({
           }}
           accountPhone={user?.phone ?? ''}
           busy={busy || !readValid || uncertain}
-          label={`Update booked ${kind.toLowerCase()} contact`}
+          label={vt('m0b5b0a5fffe4', { v0: kind.toLowerCase() })}
           onSave={async (input) => {
             if (
               lock.current ||
@@ -693,13 +693,8 @@ export function BookingContactEditor({
           }}
         />
       )}{' '}
-      {!owner && (
-        <p>
-          Only the owning business owner may correct this active shipment
-          contact.
-        </p>
-      )}
-      {error && <p role="alert">{error}</p>}
+      {!owner && <p>{vt('m50f285a53bdb')}</p>}
+      {error && <p role="alert">{workflowError(error)}</p>}
       {uncertain && (
         <Button
           type="button"
@@ -729,10 +724,10 @@ export function BookingContactEditor({
             }
           }}
         >
-          Refresh shipment contacts before retrying
+          {vt('ma4c22bbb11aa')}
         </Button>
       )}
-      {notice && <p role="status">{notice}</p>}
+      {notice && <p role="status">{workflowText(notice)}</p>}
     </section>
   );
 }

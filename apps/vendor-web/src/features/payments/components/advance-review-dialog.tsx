@@ -9,7 +9,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@vt/ui/components/button';
 import { Checkbox } from '@vt/ui/components/checkbox';
-import { Field, FieldLabel } from '@vt/ui/components/field';
+import { Field, FieldLabel } from '@/i18n/field';
 import { APP_CONFIG } from '@/lib/constants';
 import { checkoutMoney } from '@/features/checkout/price-format';
 import {
@@ -18,6 +18,11 @@ import {
   type AdvanceReviewSummary,
 } from '../advance-review';
 import type { OrderPaymentRecord, PaymentMethodType } from '@/types/payment';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
+
 type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -58,6 +63,10 @@ function OpenAdvanceReviewDialog({
   onRefresh,
   children,
 }: Props) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const [method, setMethod] = useState<PaymentMethodType | ''>(''),
     [approved, setApproved] = useState('');
   const selection = lockedMethod ?? method;
@@ -108,31 +117,44 @@ function OpenAdvanceReviewDialog({
           event.preventDefault();
           if (opener.current?.isConnected) opener.current.focus();
         }}
-        className="max-h-[90dvh] overflow-y-auto"
+        className="max-h-[90dvh] overflow-y-auto rounded-xl break-words [&_button]:h-auto [&_button]:min-h-11 [&_button]:max-w-full [&_button]:min-w-11 [&_button]:whitespace-normal [&>*]:min-w-0"
       >
-        <DialogHeader>
+        <DialogHeader className="pr-8 text-left">
           <DialogTitle>
-            {bankMode ? 'Review direct bank order' : 'Review simulated advance'}
+            {bankMode ? vt('m59e943aa77a7') : vt('m855ab5fb9aa4')}
           </DialogTitle>
-          <DialogDescription>{contextLabel}</DialogDescription>
+          <DialogDescription className="break-words">
+            {contextLabel}
+          </DialogDescription>
         </DialogHeader>
-        <p>
+        <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
           {bankMode
-            ? 'Create or reopen a priced order for direct-bank records. Transfer in your own bank; full required payee-confirmed credit remains separate. No transfer or simulated advance is recorded here.'
+            ? vt('m8e38277a61d9')
             : APP_CONFIG.simulatedPaymentDisclaimer}
         </p>
-        <dl className="grid grid-cols-2 gap-2 [&>dd]:break-words">
-          <dt>Goods Subtotal</dt>
+        <dl
+          aria-label={vt('mfbf67d72074c')}
+          className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-3 gap-y-3 rounded-xl border border-[#D7E4DC] bg-[#F6FAF7] p-4 [&>dd]:text-right [&>dd]:font-medium [&>dd]:break-words [&>dd]:tabular-nums [&>dt]:text-[#475D50]"
+        >
+          <dt>{vt('mea23cbcd508e')}</dt>
           <dd>{money(summary?.goodsSubtotalMinor)}</dd>
-          <dt>Freight</dt>
+          <dt>{vt('m8d7d54105c3f')}</dt>
           <dd>{money(summary?.freightTotalMinor)}</dd>
-          <dt>Total</dt>
-          <dd>{money(summary?.totalMinor)}</dd>
+          <dt className="border-t border-[#D7E4DC] pt-3 font-semibold">
+            {vt('mc9b3c38247f7')}{' '}
+          </dt>
+          <dd className="border-t border-[#D7E4DC] pt-3">
+            {money(summary?.totalMinor)}
+          </dd>
           {!bankMode && (
             <>
-              <dt>Advance Due</dt>
-              <dd>{money(summary?.advanceDueMinor)}</dd>
-              <dt>Remaining scheduled balance</dt>
+              <dt className="border-t border-[#D7E4DC] pt-3 font-semibold">
+                {vt('mc7b81cc9d253')}{' '}
+              </dt>
+              <dd className="border-t border-[#D7E4DC] pt-3 text-xl text-[#104426]">
+                {money(summary?.advanceDueMinor)}
+              </dd>
+              <dt>{vt('m96af269b01a7')}</dt>
               <dd>
                 {!issue
                   ? money(
@@ -141,7 +163,7 @@ function OpenAdvanceReviewDialog({
                         BigInt(summary!.advanceDueMinor!)
                       ).toString(),
                     )
-                  : 'Unavailable'}
+                  : vt('mca1844969742')}
               </dd>
             </>
           )}
@@ -149,25 +171,24 @@ function OpenAdvanceReviewDialog({
         {!bankMode && (
           <p>
             {summary?.advanceSchedule === 'UPFRONT_20_TOTAL'
-              ? 'This order uses the 20% advance on the full goods-plus-freight total.'
-              : 'This historical order retains its recorded advance schedule; the amount above is not recalculated as 20%.'}{' '}
-            These method labels simulate a record; they do not initiate UPI or a
-            bank transfer.
+              ? vt('m97cfea345e3c')
+              : vt('ma556b2eeb4c9')}{' '}
+            {vt('mfb24f401896d')}
           </p>
         )}
         {children}
         {confirmed ? (
           <div role="status">
-            Advance confirmed by the API:{' '}
+            {vt('me8d9ac1d6184')}{' '}
             {money(confirmed.amountMinor ?? summary?.advanceDueMinor)} ·{' '}
-            {confirmed.method.toUpperCase()} · {confirmed.transactionReference}.
-            Refresh the saved order status; do not submit another advance.
+            {confirmed.method.toUpperCase()} · {confirmed.transactionReference}
+            {vt('m21ef5236de1d')}
           </div>
         ) : (
           <>
             {!bankMode && (
               <label className="grid gap-2" htmlFor={`${id}-method`}>
-                Demo payment method
+                {vt('m7d0818f4ecd4')}
                 <select
                   id={`${id}-method`}
                   className="min-h-11 w-full rounded border bg-background p-3"
@@ -178,18 +199,17 @@ function OpenAdvanceReviewDialog({
                     setApproved('');
                   }}
                 >
-                  <option value="">Choose UPI, NEFT or RTGS</option>
-                  <option value="upi">UPI (Demo)</option>
-                  <option value="neft">NEFT (Demo)</option>
-                  <option value="rtgs">RTGS (Demo)</option>
+                  <option value="">{vt('m5eb951fd4286')}</option>
+                  <option value="upi">{vt('mdb92f4b052f4')}</option>
+                  <option value="neft">{vt('me9b1ade66d32')}</option>
+                  <option value="rtgs">{vt('md69b16104f3f')}</option>
                 </select>
               </label>
             )}
             {lockedMethod && (
               <p role="status">
-                The original {lockedMethod.toUpperCase()} request may have
-                committed. Retry that same request to reconcile it; changing the
-                method is blocked until its outcome is known.
+                {vt('ma1cd235562cf')} {lockedMethod.toUpperCase()}{' '}
+                {vt('mee6454897855')}
               </p>
             )}
             <Field orientation="horizontal">
@@ -200,46 +220,46 @@ function OpenAdvanceReviewDialog({
                 onCheckedChange={(v) => setApproved(v === true ? consent : '')}
               />
               <FieldLabel htmlFor={`${id}-consent`}>
-                {bankMode
-                  ? 'I approve opening this priced order for direct-bank records. I understand full required credit is separate from the demo20% advance.'
-                  : 'I approve this displayed total, freight and advance using the selected demo method.'}
+                {bankMode ? vt('mafbb5d7d8cb4') : vt('m4dbb1e21ba42')}
               </FieldLabel>
             </Field>
           </>
         )}
         {issue && !confirmed && <p role="alert">{issue}</p>}
-        {error && <p role="alert">{error}</p>}
+        {error && <p role="alert">{workflowError(error)}</p>}
         <p id={`${id}-help`}>
           {confirmed
-            ? 'Refresh the confirmed payment status without making another payment.'
+            ? vt('m8b1553b82651')
             : approved !== consent
-              ? 'Review the displayed amounts, choose a method and tick the explicit consent. Changed terms or method require fresh approval.'
+              ? vt('m181a7f6a4a85')
               : !bankMode && !selection
-                ? 'Choose an explicit demo payment method before confirming.'
-                : 'Only your explicit confirmation submits this action.'}
+                ? vt('m9ca3200b78aa')
+                : vt('m9f5507370913')}
         </p>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 border-t border-[#D7E4DC] pt-4">
           <Button
             variant="outline"
+            className="min-h-11"
             disabled={busy}
             onClick={() => changeOpen(false)}
           >
-            Cancel
+            {vt('m19766ed6ccb2')}
           </Button>
           {onRefresh && (
             <Button
               variant="outline"
+              className="min-h-11"
               disabled={busy}
               onClick={() => {
                 setApproved('');
                 onRefresh();
               }}
             >
-              Refresh current price
+              {vt('ma6544a902c0b')}
             </Button>
           )}
           <Button
-            className="h-auto min-h-11 whitespace-normal"
+            className="h-auto min-h-11 w-full max-w-full whitespace-normal sm:w-auto"
             disabled={
               busy ||
               disabled ||
@@ -251,15 +271,21 @@ function OpenAdvanceReviewDialog({
           >
             {confirmed
               ? busy
-                ? 'Refreshing confirmed advance…'
-                : 'Refresh confirmed advance status'
+                ? vt('mc8b6323caec3')
+                : vt('m1d7db5ff35bc')
               : bankMode
                 ? busy
-                  ? 'Opening bank-record order…'
-                  : 'Create or open order for direct bank records'
+                  ? vt('mf5536b44968d')
+                  : vt('m737dd76ce60c')
                 : busy
-                  ? 'Confirming advance…'
-                  : `${lockedMethod ? 'Retry original' : 'Confirm'} simulated advance ${money(summary?.advanceDueMinor)}${selection ? ` · ${selection.toUpperCase()}` : ''}`}
+                  ? vt('md9766ca37d82')
+                  : vt('mf420553e6fae', {
+                      v0: lockedMethod
+                        ? vt('m7c3618b7c1da')
+                        : vt('meebdd24a77d9'),
+                      v1: money(summary?.advanceDueMinor),
+                      v2: selection ? ` · ${selection.toUpperCase()}` : '',
+                    })}
           </Button>
         </div>
       </DialogContent>

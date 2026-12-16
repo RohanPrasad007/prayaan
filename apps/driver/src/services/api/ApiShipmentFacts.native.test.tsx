@@ -37,6 +37,7 @@ it('uses per-consignment status, readiness and actual order reference without fa
     createdAt: '',
     updatedAt: '',
     cargoReady: true,
+    cargoItemSource: 'CARGO_TOTALS',
     orderReference: 'order-1',
   });
   expect(result.data[1]).toMatchObject({

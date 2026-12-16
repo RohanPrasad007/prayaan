@@ -1,32 +1,26 @@
 'use client';
+import { useWorkflowMessages } from '@/i18n/workflow-messages';
 
-import React from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import {
-  ShoppingCart,
-  ArrowLeft,
-  Truck,
-  RefreshCw,
-  CheckCircle2,
-  AlertCircle,
-  ShieldCheck,
-  ArrowRight,
-  Trash2,
-} from 'lucide-react';
+import { ShoppingCart, RefreshCw } from 'lucide-react';
 import { cartService } from '@/services';
 import { useAuth } from '@/features/auth/auth-context';
 import { useWorkspace } from '@/features/workspace/workspace-context';
 import { vendorQueryKeys } from '@/features/query/keys';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@vt/ui/components/skeleton';
 import { toast } from 'sonner';
-import { SupplierConsignmentGroup } from '@/features/cart/components/supplier-consignment-group';
+import {
+  SupplierConsignmentGroup,
+  cartMoney,
+} from '@/features/cart/components/supplier-consignment-group';
 import { CartOrderSummary } from '@/features/cart/components/cart-order-summary';
 import { CartEmptyState } from '@/features/cart/components/cart-empty-state';
 import { buildFilteredCartState } from '@/features/cart/utils';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
+import type { CartItem } from '@/types/cart';
 
 type CartAction = {
   kind: 'quantity' | 'remove' | 'clear';
@@ -35,380 +29,428 @@ type CartAction = {
   userId: string;
   businessId: string;
 };
-
 export default function CartPage() {
+  const vt = useWorkflowMessages();
+
   const { user, status } = useAuth();
   const { activeBusinessId } = useWorkspace();
   const businessId = activeBusinessId || user?.business?.id || '';
+  if (status !== 'authenticated' || !user?.id || !businessId)
+    return <p className="p-6">{vt('mda122c490d3b')} </p>;
+  return (
+    <ScopedCart
+      key={`${user.id}:${businessId}`}
+      userId={user.id}
+      businessId={businessId}
+    />
+  );
+}
+function ScopedCart({
+  userId,
+  businessId,
+}: {
+  userId: string;
+  businessId: string;
+}) {
+  const vt = useWorkflowMessages();
   const queryClient = useQueryClient();
-  const cartKey = vendorQueryKeys.cartValidation(user?.id ?? '', businessId);
-  const cartQuery = useQuery({
+  const cartKey = vendorQueryKeys.cartValidation(userId, businessId);
+  const [error, setError] = useState('');
+  const [dirty, setDirty] = useState<Record<string, boolean>>({});
+  const [clearOpen, setClearOpen] = useState(false);
+  const running = useRef(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const onDirtyChange = useCallback(
+    (id: string, value: boolean) =>
+      setDirty((previous) =>
+        previous[id] === value ? previous : { ...previous, [id]: value },
+      ),
+    [],
+  );
+  const query = useQuery({
     queryKey: cartKey,
     queryFn: () => cartService.validateCart(businessId),
-    enabled: status === 'authenticated' && Boolean(user?.id),
     refetchOnMount: 'always',
+    retry: false,
   });
-  const cart = cartQuery.data?.cart;
-  const issuesCount = cartQuery.data?.issuesCount ?? 0;
-  const loading = cartQuery.isPending && cartQuery.isFetching;
-  const loadError = cartQuery.isError;
-  const validating = cartQuery.isFetching;
-  const cartMutation = useMutation({
+  const cart = query.data?.cart;
+  const refreshCart = async () => {
+    const result = await query.refetch();
+    if (!result.isError) setError('');
+  };
+  const invalidate = async (action: CartAction) => {
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: vendorQueryKeys.cartValidation(
+          action.userId,
+          action.businessId,
+        ),
+      }),
+      queryClient.invalidateQueries({
+        queryKey: vendorQueryKeys.cart(action.userId, action.businessId),
+      }),
+    ]);
+  };
+  const mutation = useMutation({
+    retry: false,
     mutationFn: async (action: CartAction) => {
-      switch (action.kind) {
-        case 'quantity':
-          return cartService.updateQuantity(
-            action.itemId!,
-            action.quantity!,
-            action.businessId,
-          );
-        case 'remove':
-          return cartService.removeItem(action.itemId!, action.businessId);
-        case 'clear':
-          return cartService.clearCart(action.businessId);
-      }
+      if (action.kind === 'clear')
+        return cartService.clearCart(action.businessId);
+      const result =
+        action.kind === 'quantity'
+          ? await cartService.updateQuantity(
+              action.itemId!,
+              action.quantity!,
+              action.businessId,
+            )
+          : await cartService.removeItem(action.itemId!, action.businessId);
+      if (
+        action.kind === 'quantity' &&
+        !result.items.some(
+          (i) => i.id === action.itemId && i.quantity === action.quantity,
+        )
+      )
+        throw new Error(
+          'The saved quantity could not be confirmed. Refresh the cart before retrying.',
+        );
+      if (
+        action.kind === 'remove' &&
+        result.items.some((i) => i.id === action.itemId)
+      )
+        throw new Error(
+          'Removal could not be confirmed. Refresh the cart before retrying.',
+        );
+      return result;
     },
     onSuccess: async (_result, action) => {
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: vendorQueryKeys.cartValidation(
-            action.userId,
-            action.businessId,
-          ),
-        }),
-        queryClient.invalidateQueries({
-          queryKey: vendorQueryKeys.cart(action.userId, action.businessId),
-        }),
-      ]);
+      await invalidate(action);
+      if (alive.current) setError('');
     },
-    onError: async (error, action) => {
-      toast.error(
-        error instanceof Error ? error.message : 'Failed to update cart.',
-      );
-      if (action.kind === 'clear') {
-        await Promise.all([
-          queryClient.invalidateQueries({
-            queryKey: vendorQueryKeys.cartValidation(
-              action.userId,
-              action.businessId,
-            ),
-          }),
-          queryClient.invalidateQueries({
-            queryKey: vendorQueryKeys.cart(action.userId, action.businessId),
-          }),
-        ]);
+    onError: async (reason, action) => {
+      if (alive.current) {
+        const message =
+          reason instanceof Error
+            ? reason.message
+            : 'The cart update could not be confirmed.';
+        setError(message);
+        toast.error(message);
       }
+      // A failed response can follow a committed update or partial clear. Read the server; never replay a write automatically.
+      await invalidate(action);
     },
   });
-  const updatingItemId = cartMutation.isPending
-    ? cartMutation.variables?.itemId
-    : null;
-  const act = (
+  const act = async (
     kind: CartAction['kind'],
     itemId?: string,
     quantity?: number,
   ) => {
-    if (cartMutation.isPending) return;
-    cartMutation.mutate({
-      kind,
-      itemId,
-      quantity,
-      userId: user?.id ?? '',
-      businessId,
-    });
+    if (running.current || query.isFetching || query.isError) return;
+    running.current = true;
+    setError('');
+    try {
+      await mutation.mutateAsync({
+        kind,
+        itemId,
+        quantity,
+        userId,
+        businessId,
+      });
+      if (kind === 'clear' && alive.current) setClearOpen(false);
+    } catch {
+      /* inline recovery retains current input */
+    } finally {
+      running.current = false;
+    }
   };
-  const [clearCartDialogOpen, setClearCartDialogOpen] = React.useState(false);
-
-  const handleClearCart = () => {
-    setClearCartDialogOpen(true);
-  };
-
+  const pending = mutation.isPending;
+  const negotiated =
+    cart?.items.filter((i) => i.offerId || i.isNegotiated) ?? [];
+  const standard =
+    cart?.items.filter((i) => !i.offerId && !i.isNegotiated) ?? [];
+  const standardCart = cart
+    ? buildFilteredCartState(cart, standard)
+    : undefined;
+  const notices = standard.filter(
+    (i) => i.validationIssue || i.sellerId === businessId,
+  ).length;
+  const unsaved = standard.some((i) => dirty[i.id]);
+  const paused = pending || query.isFetching || query.isError;
+  const agreements = new Map<string, CartItem[]>();
+  for (const item of negotiated) {
+    const key = item.offerId || `missing:${item.id}`;
+    agreements.set(key, [...(agreements.get(key) ?? []), item]);
+  }
+  const blocker = query.isError
+    ? 'Refresh the cart to confirm current quantities and prices.'
+    : pending
+      ? 'Saving your cart. Wait for confirmation.'
+      : query.isFetching
+        ? 'Checking current prices and stock…'
+        : unsaved
+          ? 'Save or discard your quantity edits before checkout.'
+          : notices
+            ? 'Resolve the item notices beside each quantity.'
+            : undefined;
   return (
     <div className="container mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
-      {/* Breadcrumb & Header */}
-      <div className="space-y-2">
-        <nav
-          aria-label="Breadcrumb"
-          className="flex items-center gap-2 font-mono text-xs text-[#526A5B]"
+      <nav
+        aria-label={vt('m2bd873d6c734')}
+        className="flex gap-2 text-xs text-[#526A5B]"
+      >
+        <Link href="/dashboard">{vt('m67b696468610')}</Link>
+        <span>/</span>
+        <span>{vt('m6d2d59aed44f')}</span>
+      </nav>
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="flex items-center gap-2 text-3xl font-semibold tracking-tight text-[#112218]">
+            <ShoppingCart aria-hidden className="h-7 w-7 text-[#165B33]" />
+            {vt('m7eb1262c5ccc')}{' '}
+          </h1>
+          <p className="mt-2 text-sm text-[#526A5B]">{vt('m2343f0a5ad36')} </p>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11"
+          disabled={query.isFetching || pending}
+          onClick={() => void refreshCart()}
         >
-          <Link href="/" className="transition-colors hover:text-[#104426]">
-            Dashboard
-          </Link>
-          <span>/</span>
-          <Link
-            href="/catalogue"
-            className="transition-colors hover:text-[#104426]"
-          >
-            Catalogue
-          </Link>
-          <span>/</span>
-          <span className="font-bold text-[#112218]">Wholesale Cart</span>
-        </nav>
-
-        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-          <div>
-            <h1 className="font-space flex items-center gap-2.5 text-2xl font-bold tracking-tight text-[#112218] sm:text-3xl">
-              <ShoppingCart className="h-7 w-7 text-[#165B33]" />
-              Wholesale Multi-Supplier Cart
-            </h1>
-            <p className="mt-1 font-sans text-sm text-[#475D50]">
-              Review lots by supplier before requesting transport.
-            </p>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            <Badge
-              variant="secondary"
-              className="border border-[#D7E4DC] bg-[#F0F5F2] px-2.5 py-1 font-mono text-xs font-bold text-[#104426]"
-            >
-              <Truck className="mr-1.5 h-3.5 w-3.5 text-[#165B33]" />
-              Freight quoted separately
-            </Badge>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Content Area */}
-      {loading ? (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <div className="space-y-4 lg:col-span-2">
-            <Skeleton className="h-44 w-full" />
-            <Skeleton className="h-44 w-full" />
-          </div>
-          <div>
-            <Skeleton className="h-64 w-full" />
-          </div>
-        </div>
-      ) : loadError ? (
+          <RefreshCw
+            aria-hidden
+            className={`mr-2 h-4 w-4 ${query.isFetching ? 'animate-spin' : ''}`}
+          />
+          {query.isFetching ? vt('m1c0def7be060') : vt('m5bb0b78101ce')}
+        </Button>
+      </header>
+      {query.isError && (
         <div
           role="alert"
-          className="rounded border border-[#D97706] bg-[#FFFBEB] p-4 text-sm text-[#475D50]"
+          className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"
         >
-          <p>Could not load the cart. Check your connection and try again.</p>
+          <p>
+            {vt('mcf81976db461')}{' '}
+            {cart ? vt('mad0019931d76') : vt('m481859b689b0')}
+          </p>
           <Button
             type="button"
             variant="outline"
-            className="mt-3"
-            onClick={() => void cartQuery.refetch()}
+            className="h-11"
+            onClick={() => void refreshCart()}
           >
-            Retry loading cart
+            {vt('mef3f5ab2ba19')}
           </Button>
         </div>
-      ) : !cart || cart.itemCount === 0 ? (
+      )}
+      {error && (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+        >
+          <p>{error}</p>
+          <p className="mt-1">{vt('m8e1129d939b0')} </p>
+        </div>
+      )}
+      {query.isPending && query.isFetching ? (
+        <div
+          role="status"
+          aria-label={vt('m09354909deae')}
+          className="grid gap-6 lg:grid-cols-3"
+        >
+          <Skeleton className="h-64 lg:col-span-2" />
+          <Skeleton className="h-64" />
+        </div>
+      ) : !cart ? null : cart.itemCount === 0 ? (
         <CartEmptyState />
       ) : (
-        (() => {
-          const negotiatedItems = cart.items.filter(
-            (item) => item.offerId || item.isNegotiated,
-          );
-          const standardItems = cart.items.filter(
-            (item) => !item.offerId && !item.isNegotiated,
-          );
-          const standardCart = buildFilteredCartState(cart, standardItems);
-          const standardIssuesCount = standardItems.filter(
-            (item) => item.validationIssue,
-          ).length;
-          const ownStandardItems = standardItems.filter(
-            (item) => Boolean(businessId) && item.sellerId === businessId,
-          );
-
-          return (
-            <div className="space-y-6">
-              {negotiatedItems.length > 0 && (
-                <div
-                  className="space-y-3"
-                  data-testid="negotiated-offers-section"
-                >
-                  <div className="flex items-center justify-between">
-                    <h2 className="font-space text-base font-bold tracking-wide text-[#112218] uppercase">
-                      Negotiated Agreements ({negotiatedItems.length})
-                    </h2>
-                    <span className="font-mono text-xs text-[#526A5B]">
-                      Each agreed offer checks out as its own order
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    {negotiatedItems.map((item) => {
-                      const isOwnOffer =
-                        Boolean(businessId) && item.sellerId === businessId;
-                      const advanceAmt = Math.round(item.lineSubtotal * 0.2);
-                      const checkoutUrl = item.offerId
-                        ? `/checkout?offerId=${encodeURIComponent(item.offerId)}`
-                        : '/checkout';
-                      return (
-                        <div
-                          key={item.id}
-                          className="shadow-earth-sm flex flex-col justify-between gap-3 rounded-xl border border-[#15803D] bg-white p-4"
-                        >
-                          <div className="space-y-1.5">
-                            <div className="flex items-center justify-between gap-2">
-                              <Badge
-                                variant="outline"
-                                className="border-[#15803D] bg-[#F4F9F4] font-mono text-[10px] text-[#15803D]"
-                              >
-                                Offer{' '}
-                                {item.offerId
-                                  ? `#${item.offerId.slice(0, 8)}`
-                                  : 'Agreement'}
-                              </Badge>
-                              <span className="font-mono text-xs text-[#475D50]">
-                                {item.sellerBusinessName}
-                              </span>
-                            </div>
-                            <h3 className="font-space text-base font-bold text-[#112218]">
-                              {item.title}
-                            </h3>
-                            <p className="font-mono text-xs text-[#475D50]">
-                              ₹{item.unitPrice.toLocaleString()} / {item.unit} ×{' '}
-                              {item.quantity} {item.unit}
-                            </p>
-                          </div>
-
-                          <div className="flex items-center justify-between border-t border-[#D7E4DC] pt-3">
-                            <div>
-                              <div className="font-space text-lg font-bold text-[#112218]">
-                                ₹{item.lineSubtotal.toLocaleString()}
-                              </div>
-                              <div className="font-mono text-[11px] text-[#526A5B]">
-                                20% Advance: ₹{advanceAmt.toLocaleString()}
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                disabled={updatingItemId === item.id}
-                                onClick={() => act('remove', item.id)}
-                                aria-label={`Remove ${item.title}`}
-                                className="border-[#D7E4DC] text-[#526A5B] hover:text-red-700"
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
-                              {isOwnOffer ? (
-                                <span className="text-xs text-amber-800" role="alert">
-                                  This offer belongs to your selected business. Remove it or switch buyer business.
-                                </span>
-                              ) : (
-                                <Button asChild size="sm" className="shadow-stamp font-bold">
-                                  <Link href={checkoutUrl}>
-                                    <span>Checkout this offer</span>
-                                    <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
-                                  </Link>
-                                </Button>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+        <>
+          {standardCart && standard.length > 0 && (
+            <section
+              aria-label={vt('mb7d6eddfd62b')}
+              className="grid items-start gap-6 lg:grid-cols-3"
+            >
+              <div className="space-y-4 lg:col-span-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-lg font-semibold">
+                    {vt('m0e2f0cc93f58')}
+                  </h2>
+                  <p role="status" className="text-sm text-[#526A5B]">
+                    {standardCart.supplierGroups.length} {vt('m63f44c86815a')}{' '}
+                    {standard.length} {vt('m5f3c4f8580d3')}{' '}
+                    {notices ? vt('m6c9c1b69265c', { v0: notices }) : ''}
+                  </p>
                 </div>
-              )}
-
-              {standardCart.itemCount > 0 && (
-                <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
-                  {/* Left Column: Consignment Groups */}
-                  <div className="space-y-6 lg:col-span-2">
-                    {ownStandardItems.length > 0 && (
-                      <div role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-                        {ownStandardItems.length} lot{ownStandardItems.length === 1 ? '' : 's'} belong to the selected business. Remove them or switch to a different buyer business before checkout.
+                {standardCart.supplierGroups.map((group) => (
+                  <SupplierConsignmentGroup
+                    key={group.sellerId}
+                    group={group}
+                    ownSeller={group.sellerId === businessId}
+                    onDirtyChange={onDirtyChange}
+                    onUpdateQuantity={(id, qty) =>
+                      void act('quantity', id, qty)
+                    }
+                    onRemoveItem={(id) => void act('remove', id)}
+                    actionError={error}
+                    errorItemId={mutation.variables?.itemId}
+                    updatingItemId={pending ? mutation.variables?.itemId : null}
+                    disabled={paused}
+                  />
+                ))}
+              </div>
+              <CartOrderSummary
+                cart={standardCart}
+                hasIssues={notices > 0 || unsaved || paused}
+                blocker={blocker}
+                disabled={paused}
+                onClearCart={() => setClearOpen(true)}
+                checkoutHref={
+                  negotiated.length ? '/checkout?mode=standard' : '/checkout'
+                }
+              />
+            </section>
+          )}
+          {negotiated.length > 0 && (
+            <section
+              data-testid="negotiated-offers-section"
+              aria-label={vt('m3176bd564a01')}
+              className="space-y-4"
+            >
+              <div>
+                <h2 className="text-lg font-semibold">
+                  {vt('m6452c3f5086e')}
+                  {agreements.size})
+                </h2>
+                <p className="mt-1 text-sm text-[#526A5B]">
+                  {vt('m0a15a642d2b6')}{' '}
+                </p>
+              </div>
+              <div className="grid gap-4 md:grid-cols-2">
+                {[...agreements.entries()].map(([key, items]) => {
+                  const own = items.some((i) => i.sellerId === businessId);
+                  const offerId = items[0].offerId;
+                  const mixed = items.some(
+                    (i) => i.sellerId !== items[0].sellerId,
+                  );
+                  const blocked = own || !offerId || mixed || paused;
+                  return (
+                    <article
+                      key={key}
+                      className="space-y-4 rounded-xl border border-[#D7E4DC] bg-white p-5 shadow-sm"
+                    >
+                      <div>
+                        <p className="text-xs text-[#526A5B]">
+                          {vt('maeca948c1ee5')} {items.length}{' '}
+                          {items.length === 1
+                            ? vt('m4a33eacd5fa6')
+                            : vt('m5f3c4f8580d3')}
+                        </p>
+                        <h3 className="mt-1 text-lg font-semibold">
+                          {items[0].sellerBusinessName}
+                        </h3>
                       </div>
-                    )}
-                    {/* Status bar */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#D7E4DC] bg-[#F0F5F2] p-3 font-mono text-xs">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-[#112218]">
-                          {standardCart.supplierGroups.length} Consignment{' '}
-                          {standardCart.supplierGroups.length === 1
-                            ? 'Group'
-                            : 'Groups'}
-                        </span>
-                        <span>•</span>
-                        <span className="text-[#475D50]">
-                          {standardCart.itemCount} Wholesale{' '}
-                          {standardCart.itemCount === 1 ? 'Lot' : 'Lots'}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        {standardIssuesCount > 0 ? (
-                          <Badge
-                            variant="destructive"
-                            className="font-mono text-[10px]"
+                      <ul className="space-y-3">
+                        {items.map((item) => (
+                          <li
+                            key={item.id}
+                            className="flex flex-wrap justify-between gap-2 border-t border-[#D7E4DC] pt-3"
                           >
-                            {standardIssuesCount} Notice
-                            {standardIssuesCount > 1 ? 's' : ''} to Review
-                          </Badge>
-                        ) : (
-                          <span className="flex items-center gap-1 font-bold text-[#15803D]">
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            Cart loaded
-                          </span>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() => void cartQuery.refetch()}
-                          disabled={validating}
-                          title="Recheck listing prices and stock"
-                          className="rounded p-1 text-[#526A5B] transition-colors hover:text-[#104426]"
-                        >
-                          <RefreshCw
-                            className={`h-3.5 w-3.5 ${validating ? 'animate-spin' : ''}`}
-                          />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* List of Supplier Consignment Cards */}
-                    <div className="space-y-5">
-                      {standardCart.supplierGroups.map((group) => (
-                        <SupplierConsignmentGroup
-                          key={group.sellerId}
-                          group={group}
-                          onUpdateQuantity={(itemId, quantity) =>
-                            act('quantity', itemId, quantity)
-                          }
-                          onRemoveItem={(itemId) => act('remove', itemId)}
-                          updatingItemId={updatingItemId}
-                        />
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Right Column: Order Summary & Checkout */}
-                  <div>
-                    <CartOrderSummary
-                      cart={standardCart}
-                      hasIssues={standardIssuesCount > 0 || ownStandardItems.length > 0}
-                      onClearCart={handleClearCart}
-                      checkoutHref={
-                        negotiatedItems.length > 0
-                          ? '/checkout?mode=standard'
-                          : '/checkout'
-                      }
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-          );
-        })()
+                            <div>
+                              <p className="font-medium">{item.title}</p>
+                              <p className="text-sm text-[#526A5B]">
+                                {item.quantityText ?? item.quantity} {item.unit}{' '}
+                                × {cartMoney(item.unitPrice)}{' '}
+                                {vt('mb427c3dec904')} {item.unit}
+                              </p>
+                            </div>
+                            <Button
+                              variant="ghost"
+                              type="button"
+                              className="h-11 text-[#526A5B]"
+                              disabled={paused}
+                              aria-label={vt('m86790c6d4f11', {
+                                v0: item.title,
+                              })}
+                              onClick={() => void act('remove', item.id)}
+                            >
+                              {vt('mc3812fc4acb8')}{' '}
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="text-sm text-[#526A5B]">
+                        {vt('mabc950982615')}{' '}
+                        <strong className="ml-1 text-lg text-[#104426] tabular-nums">
+                          {cartMoney(
+                            items.reduce((sum, i) => sum + i.lineSubtotal, 0),
+                          )}
+                        </strong>
+                      </p>
+                      {own ? (
+                        <p role="alert" className="text-sm text-amber-900">
+                          {vt('md28cb9c5de91')}{' '}
+                        </p>
+                      ) : !offerId || mixed ? (
+                        <p role="alert" className="text-sm text-amber-900">
+                          {vt('m755a6eb26072')}{' '}
+                        </p>
+                      ) : null}
+                      {blocked ? (
+                        <Button className="h-11 w-full" disabled>
+                          {vt('m9916d31bf6d0')}{' '}
+                        </Button>
+                      ) : (
+                        <Button asChild className="h-11 w-full">
+                          <Link
+                            href={`/checkout?offerId=${encodeURIComponent(offerId!)}`}
+                          >
+                            {vt('m9916d31bf6d0')}{' '}
+                          </Link>
+                        </Button>
+                      )}
+                      <Link
+                        href={
+                          offerId
+                            ? `/negotiations?offer=${encodeURIComponent(offerId)}`
+                            : '/negotiations'
+                        }
+                        className="inline-flex min-h-11 items-center text-sm text-[#165B33] underline underline-offset-4"
+                      >
+                        {vt('m03fa50c6293f')}{' '}
+                      </Link>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+          {!standard.length && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-11"
+              disabled={paused}
+              onClick={() => setClearOpen(true)}
+            >
+              {vt('mc01a11968643')}{' '}
+            </Button>
+          )}
+        </>
       )}
-
       <ConfirmationDialog
-        open={clearCartDialogOpen}
-        onOpenChange={setClearCartDialogOpen}
-        title="Clear Wholesale Cart?"
-        description="Are you sure you want to remove all lots from your cart? This action cannot be undone."
-        confirmLabel="Remove All Lots"
+        open={clearOpen}
+        onOpenChange={setClearOpen}
+        title={vt('m9ace2e5060dc')}
+        description={vt('m36f058195b6f')}
+        confirmLabel={vt('m51af4658edc0')}
         isDestructive
-        isLoading={cartMutation.isPending}
-        onConfirm={async () => {
-          act('clear');
-          setClearCartDialogOpen(false);
-        }}
+        isLoading={pending}
+        onConfirm={() => void act('clear')}
       />
     </div>
   );

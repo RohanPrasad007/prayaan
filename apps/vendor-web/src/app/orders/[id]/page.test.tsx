@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
   waitFor,
 } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -54,8 +55,8 @@ beforeEach(() => {
 });
 
 it.each([
-  ['delivered', '✓ Delivered'],
-  ['in_transit', '✓ Picked Up'],
+  ['delivered', 'Cargo: Delivered'],
+  ['in_transit', 'Cargo: In transit'],
 ] as const)(
   'hides pickup code after %s even if cargo remains ready',
   async (status, badge) => {
@@ -265,7 +266,7 @@ it('shows the recorded demo balance instead of an unpaid balance after payment',
       </QueryClientProvider>,
     );
   });
-  expect(await screen.findByText('Demo Balance Recorded:')).toBeInTheDocument();
+  expect(await screen.findByText('Recorded demo balance:')).toBeInTheDocument();
   expect(
     screen.queryByText('Balance Due on Delivery:'),
   ).not.toBeInTheDocument();
@@ -326,7 +327,7 @@ it.each([
     });
     await screen.findAllByRole('link', { name: /Delivery Progress/ });
     const button = screen.queryByRole('button', {
-      name: /Issue this consignment/,
+      name: /Generate delivery PIN|Replace delivery PIN/,
     });
     if (visible) {
       expect(button).toBeInTheDocument();
@@ -399,7 +400,7 @@ it('blocks buyer receipt code generation until quantities and both photos are sa
   const issue = vi.spyOn(orderApiService, 'getDeliveryHandoffCode');
   const client = await renderReceiptOrder();
   const button = await screen.findByRole('button', {
-    name: /Issue this consignment/,
+    name: /Generate delivery PIN|Replace delivery PIN/,
   });
   expect(button).toBeDisabled();
   expect(
@@ -420,7 +421,9 @@ it('restores an earlier verified pending PIN as review-required without another 
     await screen.findByText(/pending reviewed reconciliation/),
   ).toBeVisible();
   expect(
-    screen.queryByRole('button', { name: /Issue this consignment/ }),
+    screen.queryByRole('button', {
+      name: /Generate delivery PIN|Replace delivery PIN/,
+    }),
   ).not.toBeInTheDocument();
   expect(
     screen.queryByRole('button', { name: 'Request buyer email confirmation' }),
@@ -434,7 +437,9 @@ it('refreshes readiness and reads final Driver completion without another Buyer 
   mocks.getOrderById.mockResolvedValue(receiptOrder(false));
   const client = await renderReceiptOrder();
   expect(
-    await screen.findByRole('button', { name: /Issue this consignment/ }),
+    await screen.findByRole('button', {
+      name: /Generate delivery PIN|Replace delivery PIN/,
+    }),
   ).toBeDisabled();
   mocks.getOrderById.mockResolvedValue(receiptOrder(true));
   fireEvent.click(
@@ -442,7 +447,9 @@ it('refreshes readiness and reads final Driver completion without another Buyer 
   );
   await waitFor(() =>
     expect(
-      screen.getByRole('button', { name: /Issue this consignment/ }),
+      screen.getByRole('button', {
+        name: /Generate delivery PIN|Replace delivery PIN/,
+      }),
     ).toBeEnabled(),
   );
   const done = receiptOrder(true, '2026-12-13T00:00:00Z');
@@ -462,7 +469,9 @@ it('refreshes readiness and reads final Driver completion without another Buyer 
     'No pending deliveries remain in the current server state.',
   );
   expect(
-    screen.queryByRole('button', { name: /Issue this consignment/ }),
+    screen.queryByRole('button', {
+      name: /Generate delivery PIN|Replace delivery PIN/,
+    }),
   ).not.toBeInTheDocument();
   expect(
     screen.queryByRole('button', { name: 'Request buyer email confirmation' }),
@@ -538,7 +547,9 @@ it('issues only this cargo PIN from Order Details and explains final receipt bef
   const writes = mockReceiptPin(),
     client = await renderReceiptOrder();
   fireEvent.click(
-    await screen.findByRole('button', { name: /Issue this consignment/ }),
+    await screen.findByRole('button', {
+      name: /Generate delivery PIN|Replace delivery PIN/,
+    }),
   );
   await screen.findByText('112233');
   expect(
@@ -563,7 +574,9 @@ it('shows a real PIN-issuance 403 without any email form or automatic resend', a
   const writes = mockReceiptPin('request'),
     client = await renderReceiptOrder();
   fireEvent.click(
-    await screen.findByRole('button', { name: /Issue this consignment/ }),
+    await screen.findByRole('button', {
+      name: /Generate delivery PIN|Replace delivery PIN/,
+    }),
   );
   await screen.findByText(/You cannot approve this delivery/);
   expect(
@@ -581,7 +594,9 @@ it.each(['trip', 'consignment'] as const)(
     const writes = mockReceiptPin(kind),
       client = await renderReceiptOrder();
     fireEvent.click(
-      await screen.findByRole('button', { name: /Issue this consignment/ }),
+      await screen.findByRole('button', {
+        name: /Generate delivery PIN|Replace delivery PIN/,
+      }),
     );
     await screen.findByText(/Delivery PIN response is incomplete/);
     expect(screen.queryByText('112233')).not.toBeInTheDocument();
@@ -596,7 +611,9 @@ it('expires the private displayed PIN without a completion or email request', as
   const writes = mockReceiptPin('expiry'),
     client = await renderReceiptOrder();
   fireEvent.click(
-    await screen.findByRole('button', { name: /Issue this consignment/ }),
+    await screen.findByRole('button', {
+      name: /Generate delivery PIN|Replace delivery PIN/,
+    }),
   );
   await screen.findByText('112233');
   await waitFor(
@@ -833,6 +850,7 @@ it('does not restore an old business assignment when its slow refresh finishes a
     await screen.findAllByText('New business Driver');
     await act(async () => release(oldOrder));
     expect(screen.queryAllByText('Old business Driver')).toHaveLength(0);
+    fireEvent.click(screen.getByText('Transport & booked route'));
     expect(screen.getAllByText('New business Driver')[0]).toBeVisible();
     expect(mocks.getOrderById).toHaveBeenLastCalledWith(id(301), id(308));
   } finally {
@@ -840,4 +858,78 @@ it('does not restore an old business assignment when its slow refresh finishes a
     client.clear();
     mocks.businessId = previousBusiness;
   }
+});
+
+it('keeps each cargo stage separate when the order says delivered', async () => {
+  const order = receiptOrder(false);
+  order.status = 'delivered';
+  order.consignments[0].status = 'in_transit';
+  order.consignments[0].backendStatus = 'LOADED';
+  mocks.getOrderById.mockResolvedValue(order);
+  const client = await renderReceiptOrder();
+  expect(await screen.findByText('Cargo: In transit')).toBeVisible();
+  expect(screen.queryByText('✓ Delivered')).not.toBeInTheDocument();
+  const next = screen.getByRole('region', { name: 'Your next step' });
+  expect(
+    within(next).getByRole('link', { name: 'Review delivery status' }),
+  ).toHaveAttribute('href', '#order-deliveries');
+  expect(
+    screen.getByRole('navigation', { name: 'Order sections' }),
+  ).toBeVisible();
+  client.clear();
+});
+
+it('shows exact authorized money and counts verified receipts independently of order status', async () => {
+  const order = receiptOrder(true);
+  order.financialScope = 'BUYER_ORDER';
+  order.goodsSubtotalMinor = '1000001';
+  order.aggregateGoodsAmount = 0;
+  order.consignments.push({
+    ...order.consignments[0],
+    consignmentId: 'second-cargo',
+    status: 'delivered',
+    backendStatus: 'DELIVERED',
+    deliveryReceiptVerifiedAt: '2026-12-14T06:00:00Z',
+  });
+  mocks.getOrderById.mockResolvedValue(order);
+  const client = await renderReceiptOrder();
+  await screen.findByRole('region', { name: 'Your next step' });
+  const summary = screen.getByLabelText('Order facts');
+  expect(within(summary).getByText('₹10,000.01')).toBeVisible();
+  expect(within(summary).getByText('1 of 2')).toBeVisible();
+  expect(
+    within(summary).getByText('Receipt does not confirm payment.'),
+  ).toBeVisible();
+  expect(
+    within(screen.getByRole('region', { name: 'Your next step' })).getByRole(
+      'link',
+      { name: 'Review delivery PIN' },
+    ),
+  ).toHaveAttribute('href', '#order-deliveries');
+  client.clear();
+});
+
+it('does not turn missing item or goods amounts into a zero-price claim', async () => {
+  const order = receiptOrder(false);
+  order.financialScope = 'BUYER_ORDER';
+  order.goodsSubtotalMinor = undefined;
+  order.consignments[0].goodsSubtotal = undefined as never;
+  order.consignments[0].items = [
+    {
+      id: 'unpriced',
+      productTitle: 'Rice',
+      quantity: 1000,
+      unit: 'KG',
+      pricePerUnit: undefined,
+      subtotal: undefined,
+    } as never,
+  ];
+  mocks.getOrderById.mockResolvedValue(order);
+  const client = await renderReceiptOrder();
+  await screen.findByText('1000 KG · Unavailable / KG');
+  expect(
+    within(screen.getByLabelText('Order facts')).getByText('Unavailable'),
+  ).toBeVisible();
+  expect(screen.queryByText('₹0 / KG')).not.toBeInTheDocument();
+  client.clear();
 });

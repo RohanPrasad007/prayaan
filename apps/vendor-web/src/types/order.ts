@@ -49,6 +49,7 @@ export interface SupplierConsignment {
   version?: number;
   packingVersion?: number;
   consignmentId: string;
+  consignmentReference?: string;
   supplierId: string;
   supplierName: string;
   originLocation: string;
@@ -68,6 +69,8 @@ export interface SupplierConsignment {
   assignedDriverName?: string; // Read-only transport visibility
   assignedDriverPhone?: string;
   sellerDispatch?: any;
+  deliveryCodeState?:
+    import('@/features/orders/delivery-code-state').DeliveryCodeState | null;
   deliveryReceiptReady?: boolean;
   deliveryReceiptVerifiedAt?: string | null;
   tripId?: string;

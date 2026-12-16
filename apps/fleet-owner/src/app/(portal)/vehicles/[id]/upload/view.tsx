@@ -1,3 +1,4 @@
+'use client';
 import { ApiError } from '@/api/client/apiError';
 import { latestDocuments } from '@/models/documentReview';
 import { DocumentDecision } from '@/components/common/DocumentDecision';
@@ -19,7 +20,12 @@ import { resolveDocumentStatus } from '@/models/statuses';
 import { OperationBanner } from '@/components/common/OperationBanner';
 import { useLocalOperation } from '@/hooks/useLocalOperation';
 import { ROUTES } from '@/routes/paths';
-import { Field, FieldError, FieldLabel } from '@vt/ui/components/field';
+import { Field, FieldError, FieldLabel } from '@/i18n/field';
+import {
+  useWorkflowLocale,
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
 
 const documentKinds = [
   'REGISTRATION_CERTIFICATE',
@@ -55,6 +61,12 @@ const uploadMetadataSchema = z
 type UploadMetadata = z.infer<typeof uploadMetadataSchema>;
 
 export const VehicleUploadPage: React.FC = () => {
+  const workflowLocale = useWorkflowLocale();
+
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
   const queryKind = searchParams.get('kind') as DocumentKind | null;
@@ -254,21 +266,20 @@ export const VehicleUploadPage: React.FC = () => {
           to={backUrl}
           className="mb-1.5 inline-flex items-center gap-1 font-mono text-[10.5px] font-bold tracking-[0.08em] text-ink-muted uppercase no-underline hover:underline"
         >
-          &larr; BACK TO VEHICLE {vehicle ? vehicle.registrationNumber : ''}
+          {vt('m9d272a342ca6')} {vehicle ? vehicle.registrationNumber : ''}
         </Link>
         <h1 className="m-0 font-archivo text-[26px] leading-[1.2] font-bold tracking-tight text-ink">
-          UPLOAD FLEET DOCUMENT
+          {vt('mf69d271b7cda')}
         </h1>
         <p className="mt-1 mb-0 font-archivo text-[14px] font-medium text-ink-muted">
-          Upload completion stores file metadata. Official RC verification is
-          handled separately by compliance reviewers.
+          {vt('m46ccff70fae4')}
         </p>
       </div>
 
       {/* ── Operation Feedback Banner ── */}
       <OperationBanner feedback={feedback} onDismiss={clearFeedback} />
       <section
-        aria-label="Current document approval"
+        aria-label={vt('mad784603f426')}
         className="mb-4 space-y-2 rounded border border-line p-4"
       >
         <Button
@@ -276,15 +287,15 @@ export const VehicleUploadPage: React.FC = () => {
           onClick={() => void reviewRefresh.refresh(true)}
           disabled={reviewRefresh.refreshing}
         >
-          Refresh review status
+          {vt('m8b5c036b70a6')}
         </Button>
         <p className="text-xs">
-          Last checked:{' '}
+          {vt('mb133524ea245')}{' '}
           {reviewRefresh.lastUpdated || initialCheckedAt
             ? new Date(
                 (reviewRefresh.lastUpdated || initialCheckedAt)!,
-              ).toLocaleString('en-IN')
-            : 'Not yet checked'}
+              ).toLocaleString(workflowLocale)
+            : vt('m48d83d403ade')}
         </p>
         {reviewRefresh.error && <p role="alert">{reviewRefresh.error}</p>}
         <DocumentDecision state={currentDocuments[0]?.reviewState} entity />
@@ -300,7 +311,7 @@ export const VehicleUploadPage: React.FC = () => {
             onClick={() => void reviewRefresh.refresh(true)}
             className="font-bold underline"
           >
-            Retry
+            {vt('m942087cc2d41')}
           </button>
         </div>
       )}
@@ -313,7 +324,7 @@ export const VehicleUploadPage: React.FC = () => {
           className="space-y-4 rounded-card border border-line bg-white p-6 shadow-sm lg:col-span-6"
         >
           <div className="font-mono text-[10.5px] font-bold tracking-wider text-ink-muted uppercase">
-            1. SELECT DOCUMENT &amp; FILE
+            {vt('m731c409c092a')}
           </div>
 
           {/* Document Kind Selector */}
@@ -322,7 +333,7 @@ export const VehicleUploadPage: React.FC = () => {
               htmlFor="upload-doc-kind"
               className="mb-1 block font-mono text-[10.5px] font-bold tracking-wider text-ink uppercase"
             >
-              Document Kind *
+              {vt('m31da7fe21683')}
             </FieldLabel>
             <select
               id="upload-doc-kind"
@@ -348,14 +359,14 @@ export const VehicleUploadPage: React.FC = () => {
               className="h-11 w-full cursor-pointer rounded-lg border border-line bg-white px-3 font-archivo text-[13px] font-bold text-ink outline-none focus:border-rust"
             >
               <option value="REGISTRATION_CERTIFICATE">
-                Registration Certificate (RC)
+                {vt('mdb08393d69cc')}
               </option>
-              <option value="INSURANCE_POLICY">Insurance Policy</option>
-              <option value="FITNESS_CERTIFICATE">Fitness Certificate</option>
+              <option value="INSURANCE_POLICY">{vt('m7c8f4299ccac')}</option>
+              <option value="FITNESS_CERTIFICATE">{vt('m66e0c74cb115')}</option>
               <option value="POLLUTION_UNDER_CONTROL">
-                Pollution Certificate (PUC)
+                {vt('m26ec799beef6')}
               </option>
-              <option value="NATIONAL_PERMIT">National Permit</option>
+              <option value="NATIONAL_PERMIT">{vt('m155fd8470759')}</option>
             </select>
             {errors.kind && (
               <FieldError
@@ -372,7 +383,7 @@ export const VehicleUploadPage: React.FC = () => {
                 htmlFor="upload-doc-number"
                 className="mb-1 block font-mono text-[10.5px] font-bold tracking-wider text-ink uppercase"
               >
-                Document Number
+                {vt('mcd56eb1d9c11')}
               </FieldLabel>
               <input
                 id="upload-doc-number"
@@ -380,7 +391,7 @@ export const VehicleUploadPage: React.FC = () => {
                 data-testid="upload-doc-number-input"
                 aria-invalid={!!errors.documentNumber}
                 {...register('documentNumber')}
-                placeholder="e.g. OD02AB4471 / POL-1234"
+                placeholder={vt('m023a83a4d25d')}
                 className="h-11 w-full rounded-lg border border-line bg-white px-3 font-archivo text-[13px] font-bold text-ink outline-none focus:border-rust"
               />
               {errors.documentNumber && (
@@ -395,10 +406,10 @@ export const VehicleUploadPage: React.FC = () => {
                 htmlFor="upload-valid-until"
                 className="mb-1 block font-mono text-[10.5px] font-bold tracking-wider text-ink uppercase"
               >
-                Valid Until{' '}
+                {vt('mb252ed966022')}{' '}
                 {selectedKind !== 'REGISTRATION_CERTIFICATE'
                   ? '*'
-                  : '(Optional)'}
+                  : vt('mab052003b0d0')}
               </FieldLabel>
               <input
                 id="upload-valid-until"
@@ -420,7 +431,7 @@ export const VehicleUploadPage: React.FC = () => {
           {/* File Picker / Drag Area (PRD 3.8) */}
           <div>
             <label className="mb-1 block font-mono text-[10.5px] font-bold tracking-wider text-ink uppercase">
-              File Attachment *
+              {vt('m7000cebe310f')}
             </label>
             <div className="rounded-card border-2 border-dashed border-ink/40 bg-sand-canvas/40 p-6 text-center transition-colors hover:bg-sand-canvas">
               <input
@@ -435,10 +446,10 @@ export const VehicleUploadPage: React.FC = () => {
                 htmlFor="file-upload-input"
                 className="inline-flex cursor-pointer items-center justify-center rounded-lg bg-ink px-4 py-2 font-archivo text-[12px] font-extrabold tracking-[0.04em] text-white uppercase hover:bg-[#3D2C22]"
               >
-                CHOOSE FILE
+                {vt('mdc6d80e9675e')}
               </label>
               <div className="mt-2 font-archivo text-xs text-ink-muted">
-                Accepted: PDF, JPG, PNG · Maximum size: 5 MB
+                {vt('m78e70250f1c8')}
               </div>
             </div>
 
@@ -453,12 +464,13 @@ export const VehicleUploadPage: React.FC = () => {
                     {selectedFile.name}
                   </div>
                   <div className="font-mono text-[11px] text-ink-muted">
-                    {(selectedFile.size / 1024).toFixed(1)} KB ·{' '}
-                    {selectedFile.type || 'Document'}
+                    {(selectedFile.size / 1024).toFixed(1)}{' '}
+                    {vt('me48db0d11883')}{' '}
+                    {selectedFile.type || vt('md6bd8c0aeee8')}
                   </div>
                 </div>
                 <span className="rounded-md bg-rust/10 px-2 py-0.5 font-mono text-[10px] font-bold tracking-wider text-rust uppercase">
-                  READY TO UPLOAD
+                  {vt('m39237a2057d6')}
                 </span>
               </div>
             )}
@@ -482,11 +494,10 @@ export const VehicleUploadPage: React.FC = () => {
               isLoading={loading}
               className="h-11 w-full text-[12.5px] uppercase"
             >
-              UPLOAD DOCUMENT
+              {vt('m53351fdc689b')}
             </Button>
             <p className="mt-2 text-center font-archivo text-[11px] text-ink-muted">
-              Note: Document upload registers file metadata. It does not certify
-              official compliance verification.
+              {vt('m990a52a02186')}
             </p>
           </div>
         </form>
@@ -496,7 +507,7 @@ export const VehicleUploadPage: React.FC = () => {
           {/* Compliance Checklist Summary */}
           <div className="rounded-card border border-line bg-white p-5 shadow-sm">
             <div className="mb-3 flex items-center justify-between font-mono text-[10px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-              <span>MANDATORY COMPLIANCE CHECKLIST</span>
+              <span>{vt('m9e73a37d5c11')}</span>
               <span className="text-rust">
                 {
                   [
@@ -512,7 +523,7 @@ export const VehicleUploadPage: React.FC = () => {
                     ),
                   ).length
                 }{' '}
-                / 4 MANUALLY REVIEWED
+                {vt('m0667220f2acb')}
               </span>
             </div>
 
@@ -581,20 +592,20 @@ export const VehicleUploadPage: React.FC = () => {
                       <span
                         className={`font-archivo text-xs font-bold ${isSelected ? 'text-rust' : 'text-ink'}`}
                       >
-                        {req.label}
+                        {workflowText(req.label)}
                       </span>
                     </div>
                     {verified ? (
                       <span className="rounded border border-green-200 bg-green-50 px-2 py-0.5 font-mono text-[10px] font-bold text-green-700">
-                        MANUALLY REVIEWED
+                        {vt('m91ebdd98ac9e')}
                       </span>
                     ) : pending ? (
                       <span className="rounded border border-amber-200 bg-amber-50 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-700">
-                        IN REVIEW
+                        {vt('m8e3d9b061e31')}
                       </span>
                     ) : (
                       <span className="rounded border border-amber-300 bg-amber-100/60 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-800">
-                        SELECT TO UPLOAD
+                        {vt('m5475fa35e6d7')}
                       </span>
                     )}
                   </button>
@@ -606,12 +617,12 @@ export const VehicleUploadPage: React.FC = () => {
           {/* Uploaded Documents List */}
           <div className="rounded-card border border-line bg-white p-5 shadow-sm">
             <div className="mb-3 font-mono text-[10px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-              CURRENT VEHICLE DOCUMENTS
+              {vt('m9719e9f0fa6f')}
             </div>
 
             {documents.length === 0 ? (
               <div className="py-4 text-center font-archivo text-xs text-ink-muted">
-                No documents found for this vehicle.
+                {vt('m6a8b64d6b7c2')}
               </div>
             ) : (
               <div className="space-y-3">
@@ -635,7 +646,9 @@ export const VehicleUploadPage: React.FC = () => {
                     <div className="flex items-center justify-between font-mono text-[11.5px] text-ink-muted">
                       <span>{doc.fileName}</span>
                       <span>
-                        {new Date(doc.uploadedAt).toLocaleDateString('en-GB')}
+                        {new Date(doc.uploadedAt).toLocaleDateString(
+                          workflowLocale,
+                        )}
                       </span>
                     </div>
                     {/* Rejection reason note (PRD 3.10) */}
@@ -650,7 +663,7 @@ export const VehicleUploadPage: React.FC = () => {
                             setValue('kind', doc.kind as UploadMetadata['kind'])
                           }
                         >
-                          Upload replacement
+                          {vt('mc06b4fee7079')}
                         </Button>
                       )}
                     {doc.verificationStatus === 'REJECTED' &&
@@ -659,7 +672,9 @@ export const VehicleUploadPage: React.FC = () => {
                           data-testid={`rejection-note-${doc.id}`}
                           className="mt-1 rounded-md border border-red-interlock bg-[#FBE3E1] p-2 font-archivo text-xs text-red-interlock"
                         >
-                          <span className="font-bold">Rejection note:</span>{' '}
+                          <span className="font-bold">
+                            {vt('mc909a6b6648b')}
+                          </span>{' '}
                           {doc.rejectionReason}
                         </div>
                       )}
@@ -672,14 +687,11 @@ export const VehicleUploadPage: React.FC = () => {
           {/* Compliance Verification Notice */}
           <div className="space-y-2 rounded-card border border-ink/20 bg-[#FAF4EE] p-4">
             <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-              <span>ℹ</span> COMPLIANCE VERIFICATION POLICY
+              <span>ℹ</span> {vt('m476d306ac5da')}
             </div>
             <div className="font-archivo text-xs leading-relaxed text-ink-muted">
-              Uploading a document records it for review. Pending Admin
-              Verification. {BRAND_CONFIG.name} does not perform OCR, query an
-              official registry, or certify road compliance. Only an independent{' '}
-              {BRAND_CONFIG.name} Admin can approve or reject the entity after
-              document review.
+              {vt('m1ba38f4dded0')} {BRAND_CONFIG.name} {vt('m9bd4897f2a5f')}{' '}
+              {BRAND_CONFIG.name} {vt('m0b66015b007a')}
             </div>
           </div>
         </div>

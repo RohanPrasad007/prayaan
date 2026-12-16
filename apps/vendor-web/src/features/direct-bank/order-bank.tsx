@@ -23,6 +23,12 @@ import {
   type BankInstruction,
   type ReceiptIntent,
 } from './service';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
+
 type Action =
   | 'acknowledge-beneficiary'
   | 'claim'
@@ -38,6 +44,8 @@ export function OrderBank({
   order: AggregateOrder;
   onSaved: () => Promise<void>;
 }) {
+  const vt = useWorkflowMessages();
+
   const scope = useContactScope();
   const priceScope = JSON.stringify([
     scope.viewer,
@@ -64,26 +72,20 @@ export function OrderBank({
       scope.businessId === order.buyerId || scope.businessId === c.supplierId,
   );
   if (!cargos.length) return null;
-  if (!scope.owner)
-    return (
-      <p>
-        Only a participating business owner can access private direct-bank
-        records.
-      </p>
-    );
+  if (!scope.owner) return <p>{vt('mef5eb1067da4')}</p>;
   return (
     <section
-      aria-label="Direct bank payment records"
-      className="mt-5 flex flex-col gap-4 rounded border p-4"
+      aria-label={vt('m07434fd643ba')}
+      className="mt-5 flex min-w-0 flex-col gap-4 rounded-xl border border-[#D7E4DC] bg-white p-4 text-sm break-words sm:p-5 [&_button]:h-auto [&_button]:min-h-11 [&_button]:whitespace-normal"
     >
-      <h2 className="font-semibold">Direct bank payment records</h2>
-      <p>
-        Transfer directly in your bank app or branch. {BRAND_CONFIG.name} does
-        not hold or move money, operate escrow or independently verify
-        settlement. A payer UTR/receipt is a claim only. Goods go separately to
-        each Seller; freight goes to the actual carrier. Do not make a new
-        transfer just because a request timed out.
-      </p>
+      <h2 className="text-lg font-semibold">{vt('m07434fd643ba')}</h2>
+      <div className="space-y-2 rounded-lg border border-[#D7E4DC] bg-[#F6FAF7] p-3">
+        <p className="font-medium">{vt('m6ea75a10a0b2')} </p>
+        <p>{vt('m4cd70548f67c')} </p>
+        <p className="text-xs text-[#475D50]">
+          {BRAND_CONFIG.name} {vt('m2a6505099f93')}{' '}
+        </p>
+      </div>
       {scope.owner &&
         scope.businessId === order.buyerId &&
         order.status === 'placed' && (
@@ -111,6 +113,7 @@ export function OrderBank({
           viewer={scope.viewer}
           owner={scope.owner}
           sellerName={c.supplierName}
+          deliveryLabel={`${c.consignmentReference || `Delivery ID ends ${c.consignmentId.slice(-8)}`} · ${c.destinationLocation || 'Destination unavailable'}`}
           placed={order.status === 'placed'}
           canIssue={
             c.status !== 'cancelled' &&
@@ -153,6 +156,7 @@ function ConsignmentBank({
   viewer,
   owner,
   sellerName,
+  deliveryLabel,
   placed,
   canIssue,
 }: {
@@ -160,9 +164,15 @@ function ConsignmentBank({
   viewer: string;
   owner: boolean;
   sellerName: string;
+  deliveryLabel: string;
   placed: boolean;
   canIssue: boolean;
 }) {
+  const workflowError = useWorkflowError();
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const queryClient = useQueryClient(),
     life = useRef({ active: true, busy: false });
   useEffect(() => {
@@ -257,39 +267,39 @@ function ConsignmentBank({
   const disabled = busy || uncertain || query.isError || query.isFetching;
   return (
     <section
-      aria-label={`Bank records for ${sellerName}`}
-      className="flex flex-col gap-3 rounded border p-3"
+      aria-label={vt('m1e7195aebede', { v0: sellerName })}
+      className="flex min-w-0 flex-col gap-3 rounded-xl border border-[#D7E4DC] p-4"
     >
-      <h3 className="font-semibold">
-        {sellerName} · Shipment {context.consignmentId}
-      </h3>
+      <h3 className="font-semibold">{sellerName}</h3>
+      <p className="text-sm text-[#475D50]">{deliveryLabel}</p>
+      <details className="text-xs">
+        <summary className="min-h-11 cursor-pointer py-3">
+          {vt('ma7942896a088')}{' '}
+        </summary>
+        <p className="pb-3 break-all">{context.consignmentId}</p>
+      </details>
       <Button
         variant="outline"
         disabled={busy || query.isFetching}
         onClick={() => void refresh()}
       >
-        Refresh this shipment’s bank records
+        {vt('m670c9cd9911b')}
       </Button>
       {query.isPending ? (
-        <p role="status">Loading private bank instructions…</p>
+        <p role="status">{vt('m14aab66cd130')}</p>
       ) : query.isError ? (
-        <p role="alert">{query.error.message}</p>
+        <p role="alert">{workflowError(query.error.message)}</p>
       ) : (
         <>
-          {!query.data?.length && (
-            <p>
-              No direct-bank instructions recorded. A demo advance or UTR does
-              not create payee-confirmed bank credit.
-            </p>
-          )}
+          {!query.data?.length && <p>{vt('md26e4bf5f61b')}</p>}
           {owner &&
             context.businessId === context.buyerBusinessId &&
             canIssue && (
               <div className="flex flex-col gap-2">
                 <label>
-                  Instruction purpose
+                  {vt('m4bcd93508196')}
                   <select
-                    aria-label="Instruction purpose"
+                    aria-label={vt('m4bcd93508196')}
                     className="block w-full max-w-full min-w-0"
                     value={issuePurpose}
                     disabled={disabled}
@@ -299,13 +309,9 @@ function ConsignmentBank({
                     }}
                   >
                     {placed && (
-                      <option value="GOODS">
-                        This Seller’s goods — exact invoice lines
-                      </option>
+                      <option value="GOODS">{vt('mac08755b945b')}</option>
                     )}
-                    <option value="FREIGHT">
-                      Carrier freight — accepted quote / bound tariff only
-                    </option>
+                    <option value="FREIGHT">{vt('m91a6674df1ba')}</option>
                   </select>
                 </label>
                 <label className="flex gap-2">
@@ -315,8 +321,7 @@ function ConsignmentBank({
                     disabled={disabled}
                     onChange={(e) => setIssueConsent(e.target.checked)}
                   />
-                  Request the server’s current instruction for this purpose and
-                  review its beneficiary before transferring.
+                  {vt('mb6b4cd08e38b')}
                 </label>
                 <Button
                   disabled={disabled || !issueConsent}
@@ -327,13 +332,10 @@ function ConsignmentBank({
                     )
                   }
                 >
-                  Get current {issuePurpose.toLowerCase()} bank instruction
+                  {vt('mf5b37bdfd93b')} {issuePurpose.toLowerCase()}{' '}
+                  {vt('ma2dfb108035d')}
                 </Button>
-                <p>
-                  Missing beneficiary or accepted carrier/bound tariff blocks
-                  its instruction. An unbound open-pool tariff never invents a
-                  carrier payee.
-                </p>
+                <p>{vt('mc84c26d23b8f')}</p>
               </div>
             )}
           {query.data?.map((i) => (
@@ -349,14 +351,9 @@ function ConsignmentBank({
           ))}
         </>
       )}
-      {error && <p role="alert">{error}</p>}
-      {uncertain && (
-        <p>
-          Outcome unconfirmed. Refresh and inspect the record before another
-          action; do not transfer or create another payment blindly.
-        </p>
-      )}
-      {notice && <p role="status">{notice}</p>}
+      {error && <p role="alert">{workflowError(error)}</p>}
+      {uncertain && <p>{vt('mfdb177a1c581')}</p>}
+      {notice && <p role="status">{workflowText(notice)}</p>}
     </section>
   );
 }
@@ -375,6 +372,10 @@ function Instruction({
   disabled: boolean;
   write: Write;
 }) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const [reveal, setReveal] = useState(false);
   const payer = owner && context.businessId === i.payerBusinessId,
     payee = owner && context.businessId === i.payeeBusinessId;
@@ -389,46 +390,53 @@ function Instruction({
     .at(-1);
   return (
     <article
-      aria-label={`${i.purpose} instruction ${i.paymentReference}`}
+      aria-label={vt('m82c75ae9d072', {
+        v0: i.purpose,
+        v1: i.paymentReference,
+      })}
       className="flex flex-col gap-2 rounded border p-3"
     >
       <h4 className="font-semibold">
-        {i.purpose === 'GOODS' ? 'Seller goods' : 'Carrier freight'} ·{' '}
+        {i.purpose === 'GOODS' ? vt('m157db785f793') : vt('m8d9cf02dda5e')} ·{' '}
         {checkoutMoney(i.amountMinor)}
       </h4>
       <p role="status">{bankLabels[i.status]}</p>
       <p>
-        Reference {i.paymentReference} · Order version {i.orderVersion} ·
-        Freight price revision {i.freightEstimateId ?? 'Not applicable'}
+        {vt('m71bf90935fc2')} {i.paymentReference} {vt('m8ca1de10cce1')}{' '}
+        {i.orderVersion} {vt('m356a49f13d19')}{' '}
+        {i.freightEstimateId ?? vt('m5237c96ac1a2')}
       </p>
       <p>
-        Payer business {i.payerBusinessId} → Payee business {i.payeeBusinessId}.
-        Currency {i.currency}.
+        {vt('m6a65b42c37f2')} {i.payerBusinessId} {vt('m65e3971de89d')}{' '}
+        {i.payeeBusinessId}
+        {vt('md75d0ae86d89')} {i.currency}.
       </p>
       <p>
-        Beneficiary version {i.beneficiary.version}:{' '}
-        {i.beneficiary.accountHolder} · IFSC {i.beneficiary.ifsc} · Account{' '}
+        {vt('m95c763f16614')} {i.beneficiary.version}:{' '}
+        {i.beneficiary.accountHolder} {vt('m1821f8dc2f6e')} {i.beneficiary.ifsc}{' '}
+        {vt('m24c6d107ee26')}{' '}
         {reveal
           ? i.beneficiary.accountNumber
-          : `ending ${i.beneficiary.accountLast4}`}
+          : vt('mf4bbb10f08d5', { v0: i.beneficiary.accountLast4 })}
       </p>
       <Button variant="outline" onClick={() => setReveal((v) => !v)}>
-        {reveal ? 'Hide' : 'Show'} this instruction’s bank account
+        {reveal ? vt('mac20a57bfde0') : vt('m0df6f1cad36c')}{' '}
+        {vt('m66f0c1c513bf')}
       </Button>
       {['VOIDED', 'REVERSED', 'DISPUTED'].includes(i.status) && (
-        <p>
-          Do not use this record as a new transfer instruction. Reconcile the
-          changed, disputed or reversed state first.
-        </p>
+        <p>{vt('m730b0079f342')}</p>
       )}
       <p>
-        Reported UTR: {i.claimedUtr ?? 'None'} · Claimed:{' '}
-        {i.claimedAmountMinor ? checkoutMoney(i.claimedAmountMinor) : 'None'} ·
-        Payee-confirmed:{' '}
+        {vt('m96eaeba21c84')} {i.claimedUtr ?? vt('mdc937b598926')}{' '}
+        {vt('m9267c1baa4e6')}{' '}
+        {i.claimedAmountMinor
+          ? checkoutMoney(i.claimedAmountMinor)
+          : vt('mdc937b598926')}{' '}
+        {vt('mc151f095bc7a')}{' '}
         {i.confirmedAmountMinor
           ? checkoutMoney(i.confirmedAmountMinor)
-          : 'None'}
-        . Updated {i.updatedAt}.
+          : vt('mdc937b598926')}
+        {vt('m74ab09c72399')} {i.updatedAt}.
       </p>
       {payer && i.status === 'INSTRUCTED' && (
         <BankAction
@@ -491,19 +499,18 @@ function Instruction({
         )}
       {i.claimedUtr && <ReceiptDownload context={context} instruction={i} />}
       <details>
-        <summary>Private payment event history</summary>
+        <summary>{vt('m9141263e9d83')}</summary>
         {events.isPending ? (
-          <p>Loading events…</p>
+          <p>{vt('mf5b89b70863b')}</p>
         ) : events.isError ? (
           <p role="alert">
-            {events.error.message} Refresh bank records before withdrawing a
-            dispute.
+            {workflowError(events.error)} {vt('m1bcfcb38365c')}
           </p>
         ) : (
           events.data?.map((e) => (
             <p key={e.id}>
-              {e.created_at} · {e.kind.replaceAll('_', ' ')} · Business{' '}
-              {e.business_id}
+              {e.created_at} · {e.kind.replaceAll('_', ' ')}{' '}
+              {vt('m4337ba5e397c')} {e.business_id}
               {typeof e.details.note === 'string' ? ` · ${e.details.note}` : ''}
             </p>
           ))
@@ -595,6 +602,8 @@ function BankAction({
   disabled: boolean;
   write: Write;
 }) {
+  const vt = useWorkflowMessages();
+
   const id = useId();
   const form = useForm<Values>({
     resolver: zodResolver(formSchema(action)),
@@ -683,19 +692,17 @@ function BankAction({
       {action === 'acknowledge-beneficiary' && (
         <>
           <p>
-            Independently check this exact beneficiary version through a trusted
-            separate contact. Reading these details in {BRAND_CONFIG.name} is
-            not an out-of-band check.
+            {vt('ma2de11f7e372')} {BRAND_CONFIG.name} {vt('mb2f369475b01')}
           </p>
-          <label htmlFor={`${id}-method`}>Actual verification method</label>
+          <label htmlFor={`${id}-method`}>{vt('m05c1cfcd7e84')}</label>
           <select
             id={`${id}-method`}
             {...form.register('verificationMethod')}
             disabled={disabled}
           >
-            <option value="PHONE_CALL">Separate phone call</option>
-            <option value="IN_PERSON">In person</option>
-            <option value="KNOWN_BANK_CONTACT">Known bank contact</option>
+            <option value="PHONE_CALL">{vt('mff564ed62e63')}</option>
+            <option value="IN_PERSON">{vt('m5cf02dbb1e63')}</option>
+            <option value="KNOWN_BANK_CONTACT">{vt('m15016430a14a')}</option>
           </select>
         </>
       )}
@@ -724,7 +731,7 @@ function BankAction({
         ))}
       {action !== 'claim' && (
         <>
-          <label htmlFor={`${id}-note`}>Action evidence / reason note</label>
+          <label htmlFor={`${id}-note`}>{vt('md162275cdc39')}</label>
           <textarea
             id={`${id}-note`}
             {...form.register('note')}
@@ -751,10 +758,10 @@ function BankAction({
           disabled={disabled || uploading}
         />
         {action === 'confirm-credit'
-          ? 'I checked actual credit in the payee bank statement, matching this UTR and exact amount.'
+          ? vt('m11618af45af7')
           : action === 'claim'
-            ? 'I actually made this transfer in my bank; a UTR/receipt here is a claim, not confirmed credit.'
-            : `I am authorized to record this ${action.replaceAll('-', ' ')} for the selected business.`}
+            ? vt('mafa8443b2c34')
+            : vt('m5acc15f53c90', { v0: action.replaceAll('-', ' ') })}
       </label>
       {form.formState.errors.confirmed && (
         <p role="alert">{form.formState.errors.confirmed.message}</p>
@@ -781,6 +788,11 @@ function ReceiptUpload({
   onBusy: (v: boolean) => void;
   onReady: (v: ReceiptIntent | null) => void;
 }) {
+  const workflowError = useWorkflowError();
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const [file, setFile] = useState<File | null>(null),
     [intent, setIntent] = useState<ReceiptIntent | null>(null),
     [uploaded, setUploaded] = useState(false),
@@ -821,9 +833,7 @@ function ReceiptUpload({
   }
   return (
     <div className="flex flex-col gap-2">
-      <label htmlFor={id}>
-        Optional private transfer receipt (PDF/JPEG/PNG, up to 10 MiB)
-      </label>
+      <label htmlFor={id}>{vt('mbcea0aa05e4b')}</label>
       <Input
         id={id}
         type="file"
@@ -853,23 +863,13 @@ function ReceiptUpload({
         onClick={() => void upload()}
       >
         {busy
-          ? 'Uploading private receipt…'
+          ? vt('m8dff4b6e8f36')
           : intent
-            ? 'Retry same receipt upload'
-            : 'Upload optional receipt'}
+            ? vt('m3cac8996e60b')
+            : vt('m35bd2c30d8af')}
       </Button>
-      {file && !uploaded && (
-        <p>
-          Selected receipt is not attached until upload succeeds. A claim
-          without a confirmed uploaded receipt records UTR only.
-        </p>
-      )}
-      {uploaded && (
-        <p>
-          Receipt uploaded privately. It is supporting payer evidence, not proof
-          of credit.
-        </p>
-      )}
+      {file && !uploaded && <p>{vt('mddb11d860641')}</p>}
+      {uploaded && <p>{vt('mb38ce9da0a52')}</p>}
       {file && (
         <Button
           type="button"
@@ -884,10 +884,10 @@ function ReceiptUpload({
             onBusy(false);
           }}
         >
-          Continue without this optional receipt
+          {vt('m7721efd6230c')}
         </Button>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{workflowError(error)}</p>}
     </div>
   );
 }
@@ -898,6 +898,11 @@ function ReceiptDownload({
   context: BankContext;
   instruction: BankInstruction;
 }) {
+  const workflowError = useWorkflowError();
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const [url, setUrl] = useState(''),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
@@ -932,7 +937,7 @@ function ReceiptDownload({
   return (
     <div>
       <Button variant="outline" disabled={busy} onClick={() => void prepare()}>
-        Prepare private payer receipt
+        {vt('mc933689edca6')}
       </Button>
       {url && (
         <a
@@ -940,10 +945,10 @@ function ReceiptDownload({
           href={url}
           download={`vt-payer-receipt-${instruction.id}`}
         >
-          Download payer-supplied receipt
+          {vt('m111186852880')}
         </a>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{workflowError(error)}</p>}
     </div>
   );
 }
@@ -956,6 +961,11 @@ function BankRelease({
   order: AggregateOrder;
   onSaved: () => Promise<void>;
 }) {
+  const workflowError = useWorkflowError();
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const [confirmed, setConfirmed] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
@@ -970,13 +980,7 @@ function BankRelease({
   }, []);
   return (
     <section className="flex flex-col gap-2">
-      <p>
-        Direct-bank release requires full current Seller goods credit and
-        required bound-carrier freight credit, not the simulated20% advance.
-        Unbound accepted platform freight has no invented payee; server rules
-        decide release. Missing quotes, revisions, charges, disputes or
-        reversals may block it.
-      </p>
+      <p>{vt('m48deeac5507a')}</p>
       <label className="flex gap-2">
         <input
           type="checkbox"
@@ -984,8 +988,7 @@ function BankRelease({
           disabled={busy || uncertain}
           onChange={(e) => setConfirmed(e.target.checked)}
         />
-        I reviewed this order’s current goods/freight records and want the
-        server to check release. This does not initiate any bank transfer.
+        {vt('m6f6cc476a2e4')}
       </label>
       <Button
         disabled={!confirmed || busy || uncertain}
@@ -1015,11 +1018,11 @@ function BankRelease({
           }
         }}
       >
-        Check confirmed-credit order release
+        {vt('m0f122f0c1f2a')}
       </Button>
       {error && (
         <p role="alert">
-          {error} Refresh the order before another release attempt.
+          {workflowError(error)} {vt('mdce5eaa498a1')}
         </p>
       )}
       {uncertain && (
@@ -1037,7 +1040,7 @@ function BankRelease({
             }
           }}
         >
-          Refresh order release state
+          {vt('mf0be166ff876')}
         </Button>
       )}
     </section>

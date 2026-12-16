@@ -1,3 +1,4 @@
+import { normalizeDeliveryCodeState } from '@/features/orders/delivery-code-state';
 import {
   normalizeFreightView,
   acceptedLandedTotal,
@@ -315,6 +316,97 @@ export const orderApiService = {
     });
 
     return this.getOrderById(res.orderId);
+  },
+
+  /** Bounded role-specific read for Dashboard and Orders; summaries never masquerade as hydrated cargo. */
+  async getDashboardOrders(
+    businessId: string,
+    mode: 'BUYER' | 'SELLER',
+    options: { page?: number } = {},
+  ): Promise<{
+    orders: AggregateOrder[];
+    unavailableCount: number;
+    hasMore: boolean;
+    page: number;
+    totalCount: number;
+    limitReached: boolean;
+    unavailableOrders: Array<{ id: string; reference: string }>;
+  }> {
+    if (!isValidUuid(businessId))
+      throw Error('Select a business before loading dashboard work.');
+    const response = await vtFetch<{
+      buyerOrders: Array<{
+        id: string;
+        public_ref?: string;
+        placed_at?: string;
+        created_at?: string;
+      }>;
+      sellerOrders: Array<{
+        id: string;
+        public_ref?: string;
+        placed_at?: string;
+        created_at?: string;
+      }>;
+    }>('/api/v1/orders', { params: { businessId } });
+    const rows =
+      mode === 'BUYER'
+        ? response.data?.buyerOrders
+        : response.data?.sellerOrders;
+    if (
+      !Array.isArray(rows) ||
+      rows.some((row) => !row || !isValidUuid(row.id))
+    )
+      throw Error('Order summaries are incomplete.');
+    const time = (row: (typeof rows)[number]) => {
+      const parsed = Date.parse(row.placed_at || row.created_at || '');
+      return Number.isFinite(parsed) ? parsed : 0;
+    };
+    const unique = [...new Map(rows.map((row) => [row.id, row])).values()].sort(
+      (a, b) => time(b) - time(a) || a.id.localeCompare(b.id),
+    );
+    const requested =
+      Number.isInteger(options.page) && options.page! > 0 ? options.page! : 1;
+    const page = Math.min(
+      requested,
+      Math.max(1, Math.ceil(unique.length / 15)),
+    );
+    const selected = unique.slice((page - 1) * 15, page * 15);
+    const reads = await Promise.allSettled(
+      selected.map(async (row) => {
+        const order = await this.getOrderById(row.id, businessId);
+        if (
+          order.orderId !== row.id ||
+          (mode === 'BUYER'
+            ? order.buyerId !== businessId
+            : !order.consignments.some(
+                (cargo) => cargo.supplierId === businessId,
+              ))
+        )
+          throw Error('Order details do not match this workspace.');
+        return order;
+      }),
+    );
+    return {
+      orders: reads.flatMap((read) =>
+        read.status === 'fulfilled' ? [read.value] : [],
+      ),
+      unavailableCount: reads.filter((read) => read.status === 'rejected')
+        .length,
+      hasMore: unique.length > page * 15,
+      page,
+      totalCount: unique.length,
+      limitReached: rows.length >= 100,
+      unavailableOrders: reads.flatMap((read, index) =>
+        read.status === 'rejected'
+          ? [
+              {
+                id: selected[index].id,
+                reference: selected[index].public_ref || selected[index].id,
+              },
+            ]
+          : [],
+      ),
+    };
   },
 
   async getOrders(
@@ -725,6 +817,8 @@ export const orderApiService = {
 
         return {
           consignmentId: c.id,
+          consignmentReference:
+            typeof c.public_ref === 'string' ? c.public_ref : undefined,
           backendStatus:
             typeof c.status === 'string' ? c.status.toUpperCase() : undefined,
           cargoRequirements: {
@@ -777,6 +871,10 @@ export const orderApiService = {
                 ? minorToRupees(c.total_minor)
                 : null,
           status: consignmentStatus,
+          deliveryCodeState:
+            financialScope === 'BUYER_ORDER'
+              ? normalizeDeliveryCodeState(c.delivery_code_state, c.id)
+              : undefined,
           deliveryReceiptReady: c.delivery_receipt_ready === true,
           deliveryReceiptVerifiedAt: c.delivery_receipt_verified_at || null,
           isCargoReady,
@@ -829,7 +927,7 @@ export const orderApiService = {
     const orderTotal =
       (o.total_minor != null ? minorToRupees(o.total_minor) : 0) ||
       goodsSubtotal + (freightTotal ?? 0);
-    const orderDate = o.placed_at || o.created_at || new Date().toISOString();
+    const orderDate = o.placed_at || o.created_at || '';
 
     const rawJourney: any[] = Array.isArray(o.journey) ? o.journey : [];
     const parsedSummary = paymentSummarySchema.safeParse(o.paymentSummary);

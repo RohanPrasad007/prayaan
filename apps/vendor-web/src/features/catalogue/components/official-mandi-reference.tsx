@@ -6,6 +6,10 @@ import { vtFetch } from '@/lib/api-client';
 import { toBackendUnit } from '@/lib/unit-adapter';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import {
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
 
 type Price = {
   market: string;
@@ -67,6 +71,10 @@ export function OfficialMandiReference({
   userId: string;
   businessId: string;
 }) {
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   let unitCode: string | null = null;
   try {
     const selected = toBackendUnit(unit);
@@ -145,9 +153,9 @@ export function OfficialMandiReference({
           : 'Unavailable';
 
   return (
-    <Card aria-label="Official mandi price reference">
+    <Card aria-label={vt('m8973c64aa6e2')}>
       <CardHeader>
-        <CardTitle>Official mandi price reference</CardTitle>
+        <CardTitle>{vt('m8973c64aa6e2')}</CardTitle>
         {enabled && (
           <Button
             type="button"
@@ -157,21 +165,18 @@ export function OfficialMandiReference({
               void query.refetch();
             }}
           >
-            Refresh official reference
+            {vt('mc72fbe487ea5')}
           </Button>
         )}
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
         {!enabled ? (
-          <p>
-            No reviewed official price reference is available for this lot and
-            unit.
-          </p>
+          <p>{vt('macf8dd864970')}</p>
         ) : query.isPending ? (
-          <p>Loading official reference…</p>
+          <p>{vt('ma2f8a6284df8')}</p>
         ) : query.isError ? (
           <div role="alert">
-            Official price reference is unavailable right now.{' '}
+            {vt('m6bc42f36da8a')}{' '}
             <Button
               type="button"
               variant="outline"
@@ -180,40 +185,39 @@ export function OfficialMandiReference({
                 void query.refetch();
               }}
             >
-              Retry official reference
+              {vt('m8db22bb14fbe')}
             </Button>
           </div>
         ) : prices.length === 0 ? (
           <p>
-            No reviewed official price reference is available for this lot.{' '}
+            {vt('m46c1081f53c0')}{' '}
             {reference?.status === 'UNMAPPED'
-              ? 'A commodity and state mapping is required.'
+              ? vt('m5044ceff6733')
               : reference?.status === 'UNAVAILABLE'
-                ? 'The provider and usable saved observations are unavailable.'
+                ? vt('m2ba0e89c9681')
                 : reference?.status === 'NO_DATA'
-                  ? 'The reviewed mapping has no matching reported observation.'
-                  : 'No usable reported observation was returned.'}
+                  ? vt('mbea2d33ab040')
+                  : vt('m451a0266d1d0')}
           </p>
         ) : (
           <>
             <p>
-              {sourceLabel} ·{' '}
+              {workflowText(sourceLabel)} ·{' '}
               {reference?.status === 'AVAILABLE' &&
               ['LIVE', 'CACHE'].includes(reference.sourceMode) &&
               prices.every((p) => p.freshness === 'CURRENT')
-                ? 'Current reference'
-                : 'Stale or unconfirmed reference'}{' '}
+                ? vt('m1bb970d2191a')
+                : vt('m8c25bd1be30d')}{' '}
               · {state}
             </p>
             <p>
-              Requested unit: {unitCode}. Last fetched:{' '}
-              {reference?.fetchedAt ?? 'Not supplied'}. Showing up to five
-              returned market observations; this is not every market.
+              {vt('mff74efc74f8c')} {unitCode}
+              {vt('m49d25168e61c')}{' '}
+              {reference?.fetchedAt ?? vt('m8b427d8a72e0')}
+              {vt('mff94bd4470d6')}
             </p>
             <p>
-              The official source reports INR per quintal. {BRAND_CONFIG.name}{' '}
-              supplies the converted reference for the requested mass unit; no
-              package weight is guessed.
+              {vt('md36cae6530c5')} {BRAND_CONFIG.name} {vt('m1902be3ef752')}
             </p>
             <ul className="space-y-2">
               {prices.map((price, index) => (
@@ -222,41 +226,39 @@ export function OfficialMandiReference({
                   className="rounded-md border p-3"
                 >
                   <p className="font-medium">
-                    {price.market} · {price.variety || 'Variety not supplied'}
+                    {price.market} · {price.variety || vt('m94126038a681')}
                     {price.grade ? ` · ${price.grade}` : ''}
                   </p>
                   <p>
-                    Reported {price.arrivalDate} ·{' '}
+                    {vt('m34540bb7b089')} {price.arrivalDate} ·{' '}
                     {price.freshness === 'CURRENT'
-                      ? 'Current'
+                      ? vt('me0d1b68224bf')
                       : price.freshness === 'STALE'
-                        ? 'Stale'
-                        : 'Unknown freshness'}{' '}
-                    observation
+                        ? vt('m40c9e59c5e15')
+                        : vt('m17119bf8e053')}{' '}
+                    {vt('m772c6953848b')}
                   </p>
                   <p>
-                    Min {rupees(price.minPriceMinorPerUnit)} · Modal{' '}
-                    {rupees(price.modalPriceMinorPerUnit)} · Max{' '}
-                    {rupees(price.maxPriceMinorPerUnit)} / {unit}
+                    {vt('mdea79332147f')} {rupees(price.minPriceMinorPerUnit)}{' '}
+                    {vt('maa29cfc834c0')} {rupees(price.modalPriceMinorPerUnit)}{' '}
+                    {vt('m7cfc5960cad8')} {rupees(price.maxPriceMinorPerUnit)} /{' '}
+                    {unit}
                   </p>
                 </li>
               ))}
             </ul>
-            <p>
-              Wholesale reference only. Seller prices and deals are not changed
-              automatically.
-            </p>
+            <p>{vt('m963764575930')}</p>
           </>
         )}
         <p className="text-muted-foreground">
-          Source: Agmarknet via Government of India Open Government Data.{' '}
+          {vt('m09b90e5d1c12')}{' '}
           <a
             className="underline"
             href="https://data.gov.in/resource/variety-wise-daily-market-prices-data-commodity"
             target="_blank"
             rel="noreferrer"
           >
-            Dataset
+            {vt('m4411e525721e')}
           </a>{' '}
           ·{' '}
           <a
@@ -265,7 +267,7 @@ export function OfficialMandiReference({
             target="_blank"
             rel="noreferrer"
           >
-            Government Open Data License
+            {vt('m45c33dfeb899')}
           </a>
           .
         </p>

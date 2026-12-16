@@ -261,6 +261,9 @@ for (const mobile of [false, true])
         return reply({ data: [] });
       });
       await page.goto('/transport-requests');
+      await page
+        .getByText('Pooling invitations and on-route planning', { exact: true })
+        .click();
       const pooling = page.getByRole('region', { name: 'On-route pooling' });
       await expect(pooling.getByLabel('Travelling truck')).toBeVisible();
       const fromInvitation = operation === 'ADD' && !mobile;

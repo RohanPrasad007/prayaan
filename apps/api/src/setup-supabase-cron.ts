@@ -80,7 +80,7 @@ try {
           ? ", 'x-vercel-protection-bypass', (select decrypted_secret from vault.decrypted_secrets where name='prayaan_worker_bypass')"
           : ''
       }),
-    timeout_milliseconds := 8000)`;
+    timeout_milliseconds := 30000)`;
   const old = await database.query(
     'select jobid from cron.job where jobname=any($1::text[])',
     [workerJobNames],

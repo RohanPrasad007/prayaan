@@ -2,12 +2,16 @@
 
 import { Suspense } from 'react';
 import { ProtectedRoute } from '@/routes/ProtectedRoute';
-import { InitialSessionLoadingScreen } from '@/components/auth';
+import { FleetSessionLoading } from '@/components/auth/FleetSessionLoading';
 import { MainLayout } from '@/layouts/MainLayout';
 
-export default function PortalLayout({ children }: { children: React.ReactNode }) {
+export default function PortalLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
-    <Suspense fallback={<InitialSessionLoadingScreen />}>
+    <Suspense fallback={<FleetSessionLoading />}>
       <ProtectedRoute>
         <MainLayout>{children}</MainLayout>
       </ProtectedRoute>

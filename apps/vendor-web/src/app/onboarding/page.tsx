@@ -2,18 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import {
-  Building2,
-  Phone,
-  User,
-  MapPin,
-  ShieldCheck,
-  ArrowRight,
-  CheckCircle2,
-  AlertCircle,
-  FileText,
-  Boxes,
-} from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import {
   Card,
   CardHeader,
@@ -24,24 +13,28 @@ import {
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { BusinessSetupProgress } from '@/components/shared/business-setup-progress';
 import { useAuth } from '@/features/auth/auth-context';
 import { BRAND_CONFIG } from '@/config/brand';
 import { normalizeOnboardingPhone } from '@/features/contacts/service';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
 
 export default function OnboardingPage() {
   const { user } = useAuth();
   return <OnboardingForm key={`${user?.id ?? ''}:${user?.email ?? ''}`} />;
 }
 function OnboardingForm() {
+  const workflowText = useWorkflowPresentation();
+
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const router = useRouter();
   const { user, status, completeOnboarding } = useAuth();
 
@@ -56,10 +49,7 @@ function OnboardingForm() {
       ? user.businessName
       : '',
   );
-  const [city, setCity] = useState('Jaipur');
-  const [state, setState] = useState('RJ');
-  const [gstin, setGstin] = useState('');
-
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const alive = useRef(true);
@@ -89,24 +79,17 @@ function OnboardingForm() {
     const cleanName = contactPerson.trim();
     const cleanPhone = normalizeOnboardingPhone(phone);
     const cleanBiz = businessName.trim();
-    const cleanCity = city.trim();
 
-    if (!cleanName || cleanName.length < 2) {
-      setErrorMessage('Please enter a valid trader/contact person name.');
-      return;
-    }
-
-    if (!cleanBiz || cleanBiz.length < 3) {
-      setErrorMessage(
-        'Please enter your mandi business / firm name (minimum 3 characters).',
-      );
-      return;
-    }
-
-    if (!cleanPhone) {
-      setErrorMessage(
-        'Enter a valid 10-digit Indian mobile number for pickup and delivery contacts. This does not change login identity.',
-      );
+    const errors: Record<string, string> = {};
+    if (cleanBiz.length < 3)
+      errors.businessName = 'Enter a business name with at least 3 characters.';
+    if (cleanName.length < 2)
+      errors.contactPerson = 'Enter your name with at least 2 characters.';
+    if (!cleanPhone)
+      errors.phone = 'Enter a valid 10-digit Indian mobile number.';
+    setFieldErrors(errors);
+    if (!cleanPhone || Object.keys(errors).length) {
+      document.getElementById(`onboarding-${Object.keys(errors)[0]}`)?.focus();
       return;
     }
     submitLock.current = true;
@@ -143,161 +126,143 @@ function OnboardingForm() {
     );
   }
 
+  const fields = [
+    {
+      key: 'businessName',
+      label: 'Business name',
+      value: businessName,
+      change: setBusinessName,
+      autocomplete: 'organization',
+      type: 'text',
+      placeholder: 'e.g. NH48 Rice Mills',
+    },
+    {
+      key: 'contactPerson',
+      label: 'Your name',
+      value: contactPerson,
+      change: setContactPerson,
+      autocomplete: 'name',
+      type: 'text',
+      placeholder: 'e.g. Asha Patel',
+    },
+    {
+      key: 'phone',
+      label: 'Business contact number',
+      value: phone,
+      change: setPhone,
+      autocomplete: 'tel',
+      type: 'tel',
+      placeholder: '10-digit mobile number',
+    },
+  ];
   return (
-    <div className="min-h-screen bg-gradient-to-b from-background via-muted/40 to-white px-4 py-8 sm:px-6 sm:py-12">
-      <div className="mx-auto max-w-2xl space-y-6">
-        {/* Header Branding */}
-        <div className="space-y-2 text-center">
-          <div className="font-space shadow-stamp-sm mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-primary/80 bg-primary text-2xl font-bold text-white">
-            {BRAND_CONFIG.name.charAt(0)}
-          </div>
-          <h1 className="font-space text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            Merchant Setup &amp; Mandi Profile
-          </h1>
-          <p className="mx-auto max-w-md text-sm text-muted-foreground">
-            Add your trading business to use {BRAND_CONFIG.name} marketplace and
-            freight workflows.
+    <main className="min-h-screen bg-background px-4 py-8 sm:py-12">
+      <div className="mx-auto max-w-xl space-y-6">
+        <div className="space-y-2">
+          <p className="text-sm font-semibold text-primary">
+            {BRAND_CONFIG.name}
           </p>
-          <div className="flex items-center justify-center gap-2 pt-1">
-            <Badge variant="success" className="font-mono text-xs">
-              <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
-              Signed in as: {user?.email || 'Account Active'}
-            </Badge>
-          </div>
+          <h1 className="text-3xl font-bold tracking-tight">
+            {vt('mb95ae65d4e43')}
+          </h1>
+          <p className="text-sm text-muted-foreground">{vt('m4ce070357fb0')}</p>
+          <p className="text-sm break-all text-muted-foreground">
+            {vt('mabc50e334be4')} {user?.email}
+          </p>
         </div>
-
-        {/* Onboarding Form Card */}
-        <Card className="shadow-earth border border-border bg-card">
-          <CardHeader className="border-b border-border pb-4">
-            <CardTitle className="font-space flex items-center gap-2 text-lg font-bold text-foreground">
-              <Building2 className="h-5 w-5 text-primary" />
-              Business &amp; Operational Credentials
-            </CardTitle>
-            <CardDescription className="text-xs text-muted-foreground">
-              Your contact name and business name will be saved to your{' '}
-              {BRAND_CONFIG.name} account.
-            </CardDescription>
+        <BusinessSetupProgress step="business" />
+        <Card className="border border-border bg-card shadow-sm">
+          <CardHeader>
+            <CardTitle className="text-xl">{vt('m2a6766f57641')}</CardTitle>
+            <CardDescription>{vt('mfc352d10ea5b')}</CardDescription>
           </CardHeader>
-
-          <form onSubmit={handleSubmit}>
-            <CardContent className="space-y-5 pt-6">
+          <form onSubmit={handleSubmit} noValidate>
+            <CardContent className="space-y-5">
               {errorMessage && (
                 <Alert variant="destructive">
-                  <AlertCircle className="h-4 w-4" />
-                  <AlertDescription className="font-mono text-xs">
-                    {errorMessage}
+                  <AlertDescription>
+                    {workflowError(errorMessage)}
                   </AlertDescription>
                 </Alert>
               )}
-
-              {/* Row 1: Contact Person & Mobile Number */}
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <label className="block font-mono text-xs font-bold tracking-wider text-foreground uppercase">
-                    Trader / Contact Person{' '}
-                    <span className="text-primary">*</span>
-                  </label>
-                  <div className="relative">
-                    <User className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      type="text"
-                      placeholder="e.g. Shivendra Singh"
-                      value={contactPerson}
-                      onChange={(e) => setContactPerson(e.target.value)}
-                      required
-                      className="pl-9 font-sans text-sm"
-                    />
-                  </div>
-                  <span className="text-[11px] text-muted-foreground">
-                    Full legal name for commercial contracts
-                  </span>
-                </div>
-                <div className="space-y-1.5">
+              {fields.map((field) => (
+                <div key={field.key} className="space-y-2">
                   <label
-                    htmlFor="onboarding-operation-phone"
+                    htmlFor={`onboarding-${field.key}`}
                     className="block text-sm font-semibold"
                   >
-                    Operational pickup / delivery phone (required)
+                    {workflowText(field.label)}{' '}
+                    <span className="text-muted-foreground">
+                      {vt('m89db19f651b1')}
+                    </span>
                   </label>
                   <Input
-                    id="onboarding-operation-phone"
-                    type="tel"
+                    id={`onboarding-${field.key}`}
+                    type={field.type}
+                    autoComplete={field.autocomplete}
                     required
-                    inputMode="tel"
-                    aria-describedby="onboarding-operation-phone-help"
-                    value={phone}
-                    maxLength={40}
-                    onChange={(event) => setPhone(event.target.value)}
-                    autoComplete="off"
+                    disabled={isLoading}
+                    maxLength={field.key === 'phone' ? 40 : 160}
+                    value={field.value}
+                    placeholder={field.placeholder}
+                    aria-invalid={Boolean(fieldErrors[field.key])}
+                    aria-describedby={
+                      fieldErrors[field.key]
+                        ? `onboarding-${field.key}-error`
+                        : field.key === 'phone'
+                          ? 'phone-help'
+                          : undefined
+                    }
+                    onChange={(event) => {
+                      field.change(event.target.value);
+                      setFieldErrors((current) => ({
+                        ...current,
+                        [field.key]: '',
+                      }));
+                    }}
                   />
-                  <p
-                    id="onboarding-operation-phone-help"
-                    className="text-xs text-muted-foreground"
-                  >
-                    Enter a 10-digit Indian mobile number (or its +91 format).
-                    Confirming this form saves this name and phone as private
-                    Pickup and Delivery business defaults. An alternate
-                    dispatcher is unverified; your login phone is unchanged.
-                    Manage pickup and delivery contacts separately in Profile
-                    after setup.
-                  </p>
+                  {fieldErrors[field.key] && (
+                    <p
+                      id={`onboarding-${field.key}-error`}
+                      role="alert"
+                      className="text-sm text-destructive"
+                    >
+                      {fieldErrors[field.key]}
+                    </p>
+                  )}
+                  {field.key === 'phone' && (
+                    <p
+                      id="phone-help"
+                      className="text-sm text-muted-foreground"
+                    >
+                      {vt('m0c70babc7646')}
+                    </p>
+                  )}
                 </div>
-              </div>
-
-              {/* Row 2: Firm Name */}
-              <div className="space-y-1.5">
-                <label className="block font-mono text-xs font-bold tracking-wider text-foreground uppercase">
-                  Mandi Trading Firm / Business Name{' '}
-                  <span className="text-primary">*</span>
-                </label>
-                <div className="relative">
-                  <Building2 className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    type="text"
-                    placeholder="e.g. Kushwah Agri Traders & Mandi Suppliers"
-                    value={businessName}
-                    onChange={(e) => setBusinessName(e.target.value)}
-                    required
-                    className="pl-9 font-sans text-sm"
-                  />
-                </div>
-                <span className="text-[11px] text-muted-foreground">
-                  Business name shown in your {BRAND_CONFIG.name} workspace
-                </span>
-              </div>
+              ))}
+              <details className="text-sm text-muted-foreground">
+                <summary className="cursor-pointer font-medium text-foreground">
+                  {vt('m87cdc2f4793e')}
+                </summary>
+                <p className="mt-2">{vt('mb0a697bd17c7')}</p>
+              </details>
             </CardContent>
-
-            <CardFooter className="flex flex-col items-center justify-between gap-3 border-t border-border bg-muted/40 pt-5 pb-6 sm:flex-row">
-              <div className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
-                <ShieldCheck className="h-4 w-4 text-[#15803D]" />
-                <span>
-                  Business membership is confirmed before you enter the
-                  workspace. Next, save actual pickup/delivery gates from
-                  Profile; legal and billing addresses stay separate.
-                </span>
-              </div>
-
+            <CardFooter className="border-t pt-5">
               <Button
                 type="submit"
-                disabled={isLoading}
-                className="font-space w-full px-6 font-semibold sm:w-auto"
+                className="w-full"
+                size="lg"
+                isLoading={isLoading}
               >
-                {isLoading ? (
-                  <span className="flex items-center gap-2">
-                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                    Activating Merchant Account...
-                  </span>
-                ) : (
-                  <span className="flex items-center gap-2">
-                    Complete Setup &amp; Launch Dashboard
-                    <ArrowRight className="h-4 w-4" />
-                  </span>
+                {isLoading ? vt('mf00545a9ffd6') : vt('mb905f51023ce')}
+                {!isLoading && (
+                  <ArrowRight aria-hidden="true" className="ml-2 h-4 w-4" />
                 )}
               </Button>
             </CardFooter>
           </form>
         </Card>
       </div>
-    </div>
+    </main>
   );
 }

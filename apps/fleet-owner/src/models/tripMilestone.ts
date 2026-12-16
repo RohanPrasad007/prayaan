@@ -22,11 +22,7 @@ export type MilestoneKind =
   | 'COMPLETED';
 
 export type MilestoneProgressStatus =
-  | 'PENDING'
-  | 'IN_PROGRESS'
-  | 'COMPLETED'
-  | 'DISCREPANCY'
-  | 'SKIPPED';
+  'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'DISCREPANCY' | 'SKIPPED';
 
 export interface TripMilestone {
   id: UUID;
@@ -49,8 +45,8 @@ export interface LoadEvent {
   consignmentId: UUID;
   driverId: UUID;
   kind: 'LOAD' | 'UNLOAD';
-  plannedWeightKg: number; // e.g. 18400
-  actualWeightKg: number; // e.g. 17900 (discrepancy)
+  plannedWeightKg?: number; // e.g. 18400
+  actualWeightKg?: number; // e.g. 17900 (discrepancy)
   plannedPackageCount?: number;
   actualPackageCount?: number;
   status: 'MATCHED' | 'DISCREPANCY' | 'OVERLOAD';
@@ -74,4 +70,3 @@ export interface Trip {
   completedAt?: ISODateString | null;
   createdAt: ISODateString;
 }
-

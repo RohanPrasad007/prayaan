@@ -11,6 +11,7 @@ import { cn } from '@vt/ui/lib/utils';
 import { ArrowDownIcon } from 'lucide-react';
 
 import { Button } from '@vt/ui/components/button';
+import { useWorkflowMessages } from '@vt/ui/lib/workflow-messages';
 
 function MessageScrollerProvider(
   props: React.ComponentProps<typeof MessageScrollerPrimitive.Provider>,
@@ -91,6 +92,8 @@ function MessageScrollerButton({
   ...props
 }: React.ComponentProps<typeof MessageScrollerPrimitive.Button> &
   Pick<React.ComponentProps<typeof Button>, 'variant' | 'size'>) {
+  const vt = useWorkflowMessages();
+
   return (
     <MessageScrollerPrimitive.Button
       data-slot="message-scroller-button"
@@ -109,7 +112,7 @@ function MessageScrollerButton({
         <>
           <ArrowDownIcon />
           <span className="sr-only">
-            {direction === 'end' ? 'Scroll to end' : 'Scroll to start'}
+            {direction === 'end' ? vt('mb634df9b233c') : vt('m5c8e6c43efaa')}
           </span>
         </>
       )}

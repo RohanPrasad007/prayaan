@@ -425,7 +425,9 @@ it('issues a scoped final-receipt PIN without another email, checkbox or confirm
   });
   const view = setup({ businessId: buyer, workspace: 'BUYER', cargo: pending });
   expect(
-    screen.getByRole('button', { name: /Issue this consignment/ }),
+    screen.getByRole('button', {
+      name: /Generate delivery PIN|Replace delivery PIN/,
+    }),
   ).toBeDisabled();
   expect(
     screen.queryByRole('button', { name: 'Request buyer email confirmation' }),
@@ -433,7 +435,9 @@ it('issues a scoped final-receipt PIN without another email, checkbox or confirm
   expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   view.rerender({ cargo: { ...pending, deliveryReceiptReady: true } });
   fireEvent.click(
-    screen.getByRole('button', { name: /Issue this consignment/ }),
+    screen.getByRole('button', {
+      name: /Generate delivery PIN|Replace delivery PIN/,
+    }),
   );
   await screen.findByText('112233');
   expect(vi.mocked(vtFetch).mock.calls.map((c) => c[0])).toEqual([
@@ -452,7 +456,9 @@ it('issues a scoped final-receipt PIN without another email, checkbox or confirm
   expect(screen.getByText(/pending reviewed reconciliation/)).toBeVisible();
   expect(screen.queryByText('112233')).not.toBeInTheDocument();
   expect(
-    screen.queryByRole('button', { name: /Issue this consignment/ }),
+    screen.queryByRole('button', {
+      name: /Generate delivery PIN|Replace delivery PIN/,
+    }),
   ).not.toBeInTheDocument();
   view.rerender({ cargo: { ...pending, backendStatus: 'DELIVERED' } });
   expect(screen.getByText('Goods received · Delivery complete')).toBeVisible();
@@ -847,8 +853,305 @@ it('rejects a returned handoff code bound to another trip without displaying it'
     },
   });
   fireEvent.click(
-    screen.getByRole('button', { name: /Issue this consignment/ }),
+    screen.getByRole('button', {
+      name: /Generate delivery PIN|Replace delivery PIN/,
+    }),
   );
   await screen.findByText(/Delivery PIN response is incomplete/);
   expect(screen.queryByText('600123', { exact: true })).not.toBeInTheDocument();
+});
+
+function deliveryTiming(
+  codeState:
+    'ACTIVE' | 'EXPIRED' | 'REVOKED' | 'VERIFIED' | 'EXHAUSTED' = 'ACTIVE',
+) {
+  const time = Date.now();
+  return {
+    consignmentId: cargoId,
+    challengeId,
+    tripId,
+    issuedAt: new Date(time).toISOString(),
+    expiresAt: new Date(time + 300000).toISOString(),
+    reissueAt: new Date(time + 60000).toISOString(),
+    serverNow: new Date(time).toISOString(),
+    codeState,
+    receivedAt: time,
+  };
+}
+const pendingReceipt = {
+  ...cargo,
+  status: 'delivery_pending_confirmation' as const,
+  backendStatus: 'DELIVERY_PENDING_CONFIRMATION',
+  tripId,
+  deliveryReceiptReady: true,
+};
+it('restores non-secret cooldown after reopening without issuing or inventing a private PIN', () => {
+  vi.useFakeTimers();
+  setup({
+    businessId: buyer,
+    workspace: 'BUYER',
+    cargo: { ...pendingReceipt, deliveryCodeState: deliveryTiming() },
+  });
+  expect(
+    screen.getByRole('button', { name: 'Replace delivery PIN' }),
+  ).toBeDisabled();
+  expect(
+    screen.getByText(/A PIN is active, but its private value is not stored/),
+  ).toBeVisible();
+  expect(screen.getByRole('timer')).toHaveAttribute('aria-live', 'off');
+  act(() => vi.advanceTimersByTime(61000));
+  expect(
+    screen.getByRole('button', { name: 'Replace delivery PIN' }),
+  ).toBeEnabled();
+  expect(vtFetch).not.toHaveBeenCalled();
+  act(() => vi.advanceTimersByTime(240000));
+  expect(screen.getByText(/previous PIN has expired/)).toBeVisible();
+  expect(vtFetch).not.toHaveBeenCalled();
+});
+it('retires a private PIN after a different server challenge replaces it and preserves the current cooldown', async () => {
+  vi.mocked(vtFetch).mockResolvedValue({
+    data: {
+      code: '112233',
+      expiresInSeconds: 300,
+      tripId,
+      consignmentId: cargoId,
+      challengeId,
+    },
+  });
+  const v = setup({
+    businessId: buyer,
+    workspace: 'BUYER',
+    cargo: pendingReceipt,
+  });
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Generate delivery PIN' }),
+  );
+  await screen.findByText('112233');
+  v.rerender({
+    cargo: {
+      ...pendingReceipt,
+      deliveryCodeState: {
+        ...deliveryTiming(),
+        challengeId: '550e8400-e29b-41d4-a716-446655440007',
+      },
+    },
+  });
+  expect(screen.queryByText('112233')).not.toBeInTheDocument();
+  expect(
+    screen.getByText(/A PIN is active, but its private value is not stored/),
+  ).toBeVisible();
+  expect(
+    screen.getByRole('button', { name: 'Replace delivery PIN' }),
+  ).toBeDisabled();
+  expect(vi.mocked(vtFetch).mock.calls).toHaveLength(1);
+});
+it.each(['REVOKED', 'EXHAUSTED'] as const)(
+  'hides a private PIN when server state becomes %s',
+  async (codeState) => {
+    vi.mocked(vtFetch).mockResolvedValue({
+      data: {
+        code: '112233',
+        expiresInSeconds: 300,
+        tripId,
+        consignmentId: cargoId,
+        challengeId,
+      },
+    });
+    const v = setup({
+      businessId: buyer,
+      workspace: 'BUYER',
+      cargo: pendingReceipt,
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Generate delivery PIN' }),
+    );
+    await screen.findByText('112233');
+    v.rerender({
+      cargo: {
+        ...pendingReceipt,
+        deliveryCodeState: deliveryTiming(codeState),
+      },
+    });
+    expect(screen.queryByText('112233')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Replace delivery PIN' }),
+    ).toBeDisabled();
+  },
+);
+it('does not offer a replacement when server timing confirms a verified legacy pending handover', () => {
+  setup({
+    businessId: buyer,
+    workspace: 'BUYER',
+    cargo: { ...pendingReceipt, deliveryCodeState: deliveryTiming('VERIFIED') },
+  });
+  expect(screen.getByText(/pending reviewed reconciliation/)).toBeVisible();
+  expect(
+    screen.queryByRole('button', {
+      name: /Generate delivery PIN|Replace delivery PIN/,
+    }),
+  ).not.toBeInTheDocument();
+  expect(vtFetch).not.toHaveBeenCalled();
+});
+
+async function sellerWithIssuedPin() {
+  let issued: ReturnType<typeof issuedPickupFixture> | undefined;
+  let override: Record<string, unknown> = {};
+  vi.mocked(vtFetch).mockImplementation(async (path, options) => {
+    if (path.endsWith('/pickup-code') && options?.method === 'POST') {
+      issued = issuedPickupFixture(tripId, challengeId);
+      return { data: issued };
+    }
+    return {
+      data: { ...pickupReadinessFixture(cargoId, {}, issued), ...override },
+    };
+  });
+  const view = setup({ cargo: { ...cargo, isCargoReady: true } });
+  const button = screen.getByRole('button', {
+    name: 'Generate Driver pickup PIN',
+  });
+  await waitFor(() => expect(button).toBeEnabled());
+  const initialRead = view.client
+    .getQueryCache()
+    .getAll()
+    .find((query) => query.queryKey.includes('seller-pickup-readiness'))!;
+  const beforeIssue = initialRead.state.data;
+  fireEvent.click(button);
+  await screen.findByText('654321');
+  return {
+    ...view,
+    initialReadKey: initialRead.queryKey,
+    beforeIssue,
+    changeReadiness: (value: Record<string, unknown>) => {
+      override = value;
+    },
+  };
+}
+
+it.each(['VERIFIED', 'REVOKED', 'EXPIRED'] as const)(
+  'clears an issued Seller PIN after fresh server state becomes %s',
+  async (codeState) => {
+    const view = await sellerWithIssuedPin();
+    view.changeReadiness({ codeState, canIssueCode: false });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Refresh pickup prerequisites' }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText('654321')).not.toBeInTheDocument(),
+    );
+    expect(
+      vi
+        .mocked(vtFetch)
+        .mock.calls.filter(([, options]) => options?.method === 'POST'),
+    ).toHaveLength(1);
+  },
+);
+
+it.each(['tripId', 'challengeId'] as const)(
+  'clears an issued Seller PIN when its %s changes on a fresh read',
+  async (field) => {
+    const view = await sellerWithIssuedPin();
+    view.changeReadiness({ [field]: '550e8400-e29b-41d4-a716-446655440099' });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Refresh pickup prerequisites' }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText('654321')).not.toBeInTheDocument(),
+    );
+    // Another successful refresh must not resurrect the retired private value.
+    view.changeReadiness({});
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Refresh pickup prerequisites' }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Refresh pickup prerequisites' }),
+      ).toBeEnabled(),
+    );
+    expect(screen.queryByText('654321')).not.toBeInTheDocument();
+  },
+);
+
+it.each(['userId', 'businessId'] as const)(
+  'does not carry a Seller PIN to a different %s',
+  async (field) => {
+    const view = await sellerWithIssuedPin();
+    view.rerender({ [field]: field === 'userId' ? 'user-b' : buyer });
+    expect(screen.queryByText('654321')).not.toBeInTheDocument();
+  },
+);
+
+it('expires an issued Seller PIN locally without automatically issuing another', async () => {
+  await sellerWithIssuedPin();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 301000);
+  try {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+    });
+    expect(screen.queryByText('654321')).not.toBeInTheDocument();
+  } finally {
+    clock.mockRestore();
+  }
+  expect(
+    vi
+      .mocked(vtFetch)
+      .mock.calls.filter(([, options]) => options?.method === 'POST'),
+  ).toHaveLength(1);
+});
+
+it('still resets versioned measured-cargo drafts when the same consignment revision changes', () => {
+  const view = setup();
+  measurements();
+  view.rerender({
+    cargo: {
+      ...cargo,
+      version: 3,
+      cargoRequirements: {
+        ...cargo.cargoRequirements,
+        requiredBodyType: 'OPEN',
+      },
+    },
+  });
+  const legacy = screen.queryByRole('button', {
+    name: 'Use actual measured totals instead (legacy capacity units)',
+  });
+  if (legacy) fireEvent.click(legacy);
+  expect(screen.getByLabelText('Measured weight (kg)')).toHaveValue('');
+  expect(screen.getByLabelText('Required body type (optional)')).toHaveValue(
+    'OPEN',
+  );
+  expect(screen.getByLabelText(/I measured this cargo/)).not.toBeChecked();
+  expect(
+    vi
+      .mocked(vtFetch)
+      .mock.calls.some(([, options]) => options?.method === 'POST'),
+  ).toBe(false);
+});
+
+it('does not discard a freshly issued PIN when an older readiness snapshot is delivered', async () => {
+  const view = await sellerWithIssuedPin();
+  act(() => {
+    view.client.setQueryData(view.initialReadKey, view.beforeIssue);
+  });
+  // Hide digits until current server state is confirmed, but do not erase them
+  // merely because a read from before issuance reported no challenge.
+  await waitFor(() =>
+    expect(screen.queryByText('654321')).not.toBeInTheDocument(),
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Refresh pickup prerequisites' }),
+  );
+  expect(await screen.findByText('654321')).toBeVisible();
+  expect(
+    vi
+      .mocked(vtFetch)
+      .mock.calls.filter(([, options]) => options?.method === 'POST'),
+  ).toHaveLength(1);
+  expect(
+    JSON.stringify(
+      view.client
+        .getQueryCache()
+        .getAll()
+        .map((query) => query.state.data),
+    ),
+  ).not.toContain('654321');
 });

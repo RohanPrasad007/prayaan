@@ -19,7 +19,7 @@
         "EXPO_PUBLIC_APP_NAME": "Prayaan Driver",
         "EXPO_PUBLIC_BRAND_NAME": "Prayaan",
         "EXPO_PUBLIC_DEMO_KYC": "true",
-        "EXPO_PUBLIC_VT_API_BASE_URL": "https://vt-api-git-staging-akuma-lakshays-projects.vercel.app"
+        "EXPO_PUBLIC_VT_API_BASE_URL": "https://prayaan-api.vercel.app"
       }
     }
   }

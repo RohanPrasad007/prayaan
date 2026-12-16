@@ -27,6 +27,11 @@ import {
 import { RoadGeometry } from '@/features/locations/RoadGeometry';
 import { roadSegments } from '@/features/locations/road-provenance';
 import { endpointStops } from '@/features/locations/road-map-model';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
+
 const corridorFormSchema = z
   .object({
     origin: z.uuid('Choose a confirmed origin base.'),
@@ -81,6 +86,10 @@ function Workspace({
   businessId: string;
   userId: string;
 }) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const client = useQueryClient(),
     key = ['fleet', 'service-areas', userId, businessId];
   const [editingBase, setEditingBase] = useState<
@@ -215,43 +224,83 @@ function Workspace({
     setReviewed(false);
   };
   return (
-    <div className="mx-auto max-w-5xl space-y-5 p-6">
-      <h1 className="text-2xl font-bold">
-        Operating bases and service corridors
-      </h1>
-      <p>
-        Configure the selected Fleet business’s real operating gates and
-        directed coverage. Postal/legal profile details do not establish a
-        dispatch gate. A corridor’s radius is straight-line endpoint coverage,
-        not road distance or guaranteed truck access.
-      </p>
-      {!enabled && <p>Sign in and select a Fleet business.</p>}
-      {enabled && !canEdit && (
-        <p>Read-only until active owner membership is confirmed.</p>
-      )}
-      <Button variant="outline" onClick={() => void refresh()}>
-        Reload current versions
+    <div className="mx-auto max-w-6xl space-y-6 [&_button]:min-h-11">
+      <header className="space-y-2">
+        <h1 className="font-archivo text-3xl font-bold tracking-tight text-ink">
+          {vt('m23d6a9ec2f91')}
+        </h1>
+        <p className="max-w-3xl text-sm leading-relaxed text-ink-muted">
+          {vt('operatingIntro')}
+        </p>
+      </header>
+      <nav
+        aria-label={vt('operatingNavigation')}
+        className="grid gap-3 sm:grid-cols-2"
+      >
+        <a
+          href="#operating-bases"
+          className="flex min-h-11 items-center rounded-card border border-line bg-white p-4 font-semibold text-sage underline"
+        >
+          {vt('operatingBasesStep')}
+        </a>
+        <a
+          href="#coverage-corridors"
+          className="flex min-h-11 items-center rounded-card border border-line bg-white p-4 font-semibold text-sage underline"
+        >
+          {vt('operatingCorridorsStep')}
+        </a>
+      </nav>
+      <details className="rounded-card border border-line bg-white px-5 py-3">
+        <summary className="min-h-11 cursor-pointer font-semibold">
+          {vt('operatingCoverageHelp')}
+        </summary>
+        <p className="pb-3 text-sm leading-relaxed">{vt('mea37f10faf92')}</p>
+      </details>
+      {!enabled && <p>{vt('m56b64e66c596')}</p>}
+      {enabled && !canEdit && <p>{vt('ma8180e417537')}</p>}
+      <Button
+        variant="outline"
+        className="min-h-11"
+        disabled={
+          !enabled || me.isFetching || bases.isFetching || corridors.isFetching
+        }
+        onClick={() => void refresh()}
+      >
+        {vt('m45f66ea5ccbc')}
       </Button>
-      {[
-        me.error,
-        bases.error,
-        corridors.error,
-        save.error,
-        deletion.error,
-        road.error,
-      ]
+      {[me.error, bases.error, corridors.error, save.error, deletion.error]
         .filter(Boolean)
         .map((e, i) => (
           <p key={i} role="alert">
-            {e instanceof Error ? e.message : 'Could not update service areas.'}{' '}
-            Last confirmed data may remain visible.
+            {workflowError(e)} {vt('m7be929c33b99')}
           </p>
         ))}
-      <section className="space-y-3">
-        <h2 className="font-semibold">Canonical operating bases</h2>
+      <section
+        id="operating-bases"
+        aria-labelledby="operating-bases-title"
+        className="scroll-mt-6 space-y-4 rounded-card border border-line bg-white p-5 sm:p-6"
+      >
+        <h2
+          id="operating-bases-title"
+          className="font-archivo text-xl font-bold"
+        >
+          {vt('operatingBasesStep')}
+        </h2>
+        <p className="text-sm text-ink-muted">{vt('operatingBasesHelp')}</p>
+        {enabled && bases.isFetching && (
+          <p role="status">{vt('operatingBasesLoading')}</p>
+        )}
+        {enabled &&
+          bases.isSuccess &&
+          !bases.isFetching &&
+          !bases.data?.some((base) => base.kind === 'OPERATING_BASE') && (
+            <p className="rounded border border-dashed border-line p-4 text-sm">
+              {vt('operatingBasesEmpty')}
+            </p>
+          )}
         {canEdit && (
           <Button onClick={() => setEditingBase(null)}>
-            Add operating base
+            {vt('m11b3b2b6dd2a')}
           </Button>
         )}
         {editingBase !== undefined && canEdit && (
@@ -266,173 +315,240 @@ function Workspace({
         {(bases.data ?? [])
           .filter((b) => b.kind === 'OPERATING_BASE')
           .map((b) => (
-            <article key={b.id} className="rounded-lg border p-3">
+            <article
+              key={b.id}
+              className="space-y-2 rounded-card border border-line bg-sand-elevated p-4"
+            >
               <h3 className="font-semibold">
-                {b.label} · version {b.current_version}
+                {b.label} {vt('m01ed56b70902')} {b.current_version}
               </h3>
               <p>
                 {b.address_line}, {b.city}
-                {b.pin_code ? ` · PIN ${b.pin_code}` : ''}
+                {b.pin_code ? vt('me949109754fa', { v0: b.pin_code }) : ''}
               </p>
-              <p>
-                {b.confirmation_status} · pin {b.latitude ?? 'missing'},{' '}
-                {b.longitude ?? 'missing'} · gate ID {b.id}
+              <p className="my-2 inline-flex rounded border border-line bg-sand-canvas px-2 py-1 text-sm font-semibold">
+                {b.confirmation_status === 'USER_CONFIRMED'
+                  ? vt('operatingConfirmed')
+                  : vt('operatingUnconfirmed')}
               </p>
+              <details className="text-sm text-ink-muted">
+                <summary className="min-h-11 cursor-pointer">
+                  {vt('operatingGateAudit')}
+                </summary>
+                <p className="break-all">
+                  {vt('m7ccadf3f4590')} {b.latitude ?? vt('mffa63583dfa6')},{' '}
+                  {b.longitude ?? vt('mffa63583dfa6')} {vt('m789d90d3f836')}{' '}
+                  {b.id}
+                </p>
+              </details>
               {canEdit && (
                 <Button variant="outline" onClick={() => setEditingBase(b)}>
-                  Review / revise base
+                  {vt('m11a853267633')}
                 </Button>
               )}
             </article>
           ))}
       </section>
-      {canEdit && (
-        <form
-          className="space-y-3 rounded-lg border p-4"
-          onSubmit={handleSubmit(() => save.mutate())}
+      <section
+        id="coverage-corridors"
+        aria-labelledby="coverage-corridors-title"
+        className="scroll-mt-6 space-y-4 rounded-card border border-line bg-white p-5 sm:p-6"
+      >
+        <h2
+          id="coverage-corridors-title"
+          className="font-archivo text-xl font-bold"
         >
-          <h2 className="font-semibold">
-            {edit ? 'Update / upgrade' : 'Add'} a directed service corridor
-          </h2>
-          {(['origin', 'destination'] as const).map((side) => (
-            <label key={side} className="block">
-              {side === 'origin' ? 'Origin' : 'Destination'} operating base
-              <select
-                {...register(side)}
-                className="block w-full rounded border p-2"
-                required
-                value={side === 'origin' ? origin : destination}
-                onChange={(e) => {
-                  (side === 'origin' ? setOrigin : setDestination)(
-                    e.target.value,
-                  );
-                  setReviewed(false);
-                }}
-              >
-                <option value="">Choose a confirmed gate</option>
-                {confirmed.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.label} · {b.city} · {b.address_line} · version{' '}
-                    {b.current_version} · {b.id.slice(0, 8)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
-          <label className="block">
-            Straight-line endpoint coverage radius (km)
-            <input
-              className="block rounded border p-2"
-              type="number"
-              {...register('radius')}
-              required
-              min="1"
-              max="200"
-              step="1"
-              value={radius}
-              onChange={(e) => {
-                setRadius(e.target.value);
-                setReviewed(false);
-              }}
-            />
-          </label>
-          <label className="flex gap-2">
-            <input
-              type="checkbox"
-              {...register('reviewed')}
-              checked={reviewed}
-              onChange={(e) => setReviewed(e.target.checked)}
-            />
-            I reviewed the exact gates, direction and straight-line coverage.
-            Road distance is calculated separately.
-          </label>
-          <Button
-            disabled={
-              save.isPending ||
-              !reviewed ||
-              !origin ||
-              !destination ||
-              origin === destination
-            }
-          >
-            Save corridor
-          </Button>
-          {Object.values(errors).map((error, index) => (
-            <p role="alert" key={index}>
-              {error?.message}
-            </p>
-          ))}
-          {edit && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setEdit(null);
-                setReviewed(false);
-                setOrigin('');
-                setDestination('');
-              }}
-            >
-              Cancel corridor edit
-            </Button>
-          )}
-        </form>
-      )}
-      <section className="space-y-3">
-        <h2 className="font-semibold">Saved coverage (up to 200 corridors)</h2>
-        {corridors.data?.length === 0 && (
-          <p>
-            No service corridors configured. {BRAND_CONFIG.name} will not
-            register broad placeholder coverage automatically.
-          </p>
+          {vt('operatingCorridorsStep')}
+        </h2>
+        <p className="rounded border border-sage/30 bg-green-50 p-4 text-sm">
+          {vt('operatingDirectionLegend')}
+        </p>
+        {enabled && corridors.isFetching && (
+          <p role="status">{vt('operatingCorridorsLoading')}</p>
         )}
-        {corridors.data?.map((c) => (
-          <article key={c.id} className="space-y-2 rounded-lg border p-4">
-            <h3 className="font-semibold">
-              {c.origin_location
-                ? addressLabel(c.origin_location)
-                : c.origin_city}{' '}
-              →{' '}
-              {c.destination_location
-                ? addressLabel(c.destination_location)
-                : c.destination_city}
-            </h3>
-            <p>
-              Corridor version {c.version} · {(c.radius_m / 1000).toFixed(0)} km
-              straight-line endpoint radius ·{' '}
-              {c.origin_location
-                ? 'Confirmed saved gate snapshots'
-                : 'Legacy coverage; no confirmed gate identity'}
-            </p>
-            <p>
-              Gate versions {c.origin_location_version ?? 'legacy'} →{' '}
-              {c.destination_location_version ?? 'legacy'}.{' '}
+        {canEdit && (
+          <details
+            open={Boolean(edit)}
+            className="rounded-card border border-line p-4"
+          >
+            <summary className="min-h-11 cursor-pointer font-semibold">
+              {edit ? vt('me67d718415a2') : vt('operatingAddCorridor')}
+            </summary>
+            <form
+              className="space-y-3 rounded-lg border p-4"
+              onSubmit={handleSubmit(() => save.mutate())}
+            >
+              <h2 className="font-semibold">
+                {edit ? vt('mc6ca37be661d') : vt('m9fd728c66c9a')}{' '}
+                {vt('mdb85d285524c')}
+              </h2>
+              {(['origin', 'destination'] as const).map((side) => (
+                <label key={side} className="block">
+                  {side === 'origin'
+                    ? vt('md3e1c5f8a6e2')
+                    : vt('m293d404a500f')}{' '}
+                  {vt('ma25f4b673168')}
+                  <select
+                    {...register(side)}
+                    aria-invalid={Boolean(errors[side])}
+                    className="block min-h-11 w-full rounded border border-line p-2"
+                    required
+                    value={side === 'origin' ? origin : destination}
+                    onChange={(e) => {
+                      (side === 'origin' ? setOrigin : setDestination)(
+                        e.target.value,
+                      );
+                      setReviewed(false);
+                    }}
+                  >
+                    <option value="">{vt('mb03e6a3e759e')}</option>
+                    {confirmed.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.label} · {b.city} · {b.address_line}{' '}
+                        {vt('m01ed56b70902')} {b.current_version} ·{' '}
+                        {b.id.slice(0, 8)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+              <label className="block">
+                {vt('med0ab08d37d1')}
+                <input
+                  className="block min-h-11 w-full rounded border border-line p-2 sm:max-w-xs"
+                  type="number"
+                  {...register('radius')}
+                  aria-invalid={Boolean(errors.radius)}
+                  required
+                  min="1"
+                  max="200"
+                  step="1"
+                  value={radius}
+                  onChange={(e) => {
+                    setRadius(e.target.value);
+                    setReviewed(false);
+                  }}
+                />
+              </label>
+              <label className="flex gap-2">
+                <input
+                  type="checkbox"
+                  {...register('reviewed')}
+                  checked={reviewed}
+                  onChange={(e) => setReviewed(e.target.checked)}
+                />
+                {vt('m57a433c0ea90')}
+              </label>
+              {origin && destination && origin === destination && (
+                <p role="alert">{vt('m8cb0de877751')}</p>
+              )}
+              <Button
+                disabled={
+                  save.isPending ||
+                  !reviewed ||
+                  !origin ||
+                  !destination ||
+                  origin === destination
+                }
+              >
+                {vt('m3af460a2a77c')}
+              </Button>
+              {Object.values(errors).map((error, index) => (
+                <p role="alert" key={index}>
+                  {workflowError(error)}
+                </p>
+              ))}
+              {edit && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setEdit(null);
+                    setReviewed(false);
+                    setOrigin('');
+                    setDestination('');
+                  }}
+                >
+                  {vt('m1c453be82d25')}
+                </Button>
+              )}
+            </form>
+          </details>
+        )}
+        <div className="space-y-3">
+          <h2 className="font-semibold">{vt('m1feac2936391')}</h2>
+          {enabled &&
+            corridors.isSuccess &&
+            !corridors.isFetching &&
+            corridors.data?.length === 0 && (
+              <p>
+                {vt('m5678b1f944e8')} {BRAND_CONFIG.name} {vt('mbe97258264e4')}
+              </p>
+            )}
+          {corridors.data?.map((c) => (
+            <article
+              key={c.id}
+              className="space-y-3 rounded-card border border-line bg-sand-elevated p-4"
+            >
+              <h3 className="font-semibold">
+                {c.origin_location
+                  ? addressLabel(c.origin_location)
+                  : c.origin_city}{' '}
+                →{' '}
+                {c.destination_location
+                  ? addressLabel(c.destination_location)
+                  : c.destination_city}
+              </h3>
+              <p>
+                {vt('m7489e8100261')} {c.version} ·{' '}
+                {(c.radius_m / 1000).toFixed(0)} {vt('md0277867383d')}{' '}
+                {c.origin_location && c.destination_location
+                  ? vt('m64f5593cb14e')
+                  : vt('m24817f998cb0')}
+              </p>
+              <details className="text-sm">
+                <summary className="min-h-11 cursor-pointer text-ink-muted">
+                  {vt('operatingGateVersions')}
+                </summary>
+                <p>
+                  {vt('md38f54a3acae')}{' '}
+                  {c.origin_location_version ?? vt('mc49fea7425fa')} →{' '}
+                  {c.destination_location_version ?? vt('mc49fea7425fa')}.{' '}
+                  {(c.origin_current_version !== c.origin_location_version ||
+                    c.destination_current_version !==
+                      c.destination_location_version) &&
+                    vt('me785a798610b')}
+                </p>
+              </details>
               {(c.origin_current_version !== c.origin_location_version ||
                 c.destination_current_version !==
-                  c.destination_location_version) &&
-                'A saved base has changed. Review and explicitly update this corridor; its snapshot has not moved.'}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                disabled={!c.origin_location}
-                onClick={() => setRoadId(c.id)}
-              >
-                Load directed road geometry
-              </Button>
-              {canEdit && (
-                <>
-                  <Button variant="outline" onClick={() => editCorridor(c)}>
-                    Review / edit corridor
-                  </Button>
-                  <Button variant="destructive" onClick={() => setRemove(c)}>
-                    Remove corridor
-                  </Button>
-                </>
+                  c.destination_location_version) && (
+                <p className="rounded border border-amber-300 bg-amber-50 p-3 text-sm">
+                  {vt('me785a798610b')}
+                </p>
               )}
-            </div>
-          </article>
-        ))}
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  disabled={!c.origin_location || !c.destination_location}
+                  onClick={() => setRoadId(c.id)}
+                >
+                  {vt('ma7d9a3020e58')}
+                </Button>
+                {canEdit && (
+                  <>
+                    <Button variant="outline" onClick={() => editCorridor(c)}>
+                      {vt('me67d718415a2')}
+                    </Button>
+                    <Button variant="destructive" onClick={() => setRemove(c)}>
+                      {vt('mf6f9a9848fd3')}
+                    </Button>
+                  </>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
       </section>
       <AlertDialog
         open={Boolean(remove && canEdit)}
@@ -442,16 +558,17 @@ function Workspace({
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Confirm corridor removal</AlertDialogTitle>
+            <AlertDialogTitle>{vt('m181b92c67682')}</AlertDialogTitle>
             <AlertDialogDescription>
-              Remove only corridor {remove?.origin_city} →{' '}
-              {remove?.destination_city}, version {remove?.version}? Existing
-              bookings, completed trips and documents remain unchanged.
+              {vt('mb8f08fd82cfa')} {remove?.origin_city} →{' '}
+              {remove?.destination_city}
+              {vt('mf0d93fc35335')} {remove?.version}
+              {vt('m78266bf23c81')}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={deletion.isPending}>
-              Keep corridor
+              {vt('m3cd26a7fee6b')}
             </AlertDialogCancel>
             <AlertDialogAction
               disabled={deletion.isPending}
@@ -460,19 +577,39 @@ function Workspace({
                 deletion.mutate();
               }}
             >
-              Confirm corridor removal
+              {vt('m181b92c67682')}
             </AlertDialogAction>
           </AlertDialogFooter>
-          {deletion.error && <p role="alert">{deletion.error.message}</p>}
+          {deletion.error && (
+            <p role="alert">{workflowError(deletion.error)}</p>
+          )}
         </AlertDialogContent>
       </AlertDialog>
 
       {selected && (
-        <section>
-          <h2 className="font-semibold">
-            Directed road preview · corridor version {selected.version}
+        <section
+          aria-label={vt('operatingMapTitle')}
+          className="space-y-4 rounded-card border border-line bg-white p-5 sm:p-6"
+        >
+          <h2 className="font-archivo text-xl font-bold">
+            {vt('m98dd665acde8')} {selected.version}
           </h2>
-          {road.isFetching && <p>Calculating directed road data…</p>}
+          <p className="text-sm font-semibold">
+            {selected.origin_city} → {selected.destination_city}
+          </p>
+          <p className="text-sm text-ink-muted">
+            {vt('operatingDirectionLegend')}
+          </p>
+          {road.isFetching && <p role="status">{vt('m612a3db9d540')}</p>}
+          {road.isError && (
+            <div
+              role="alert"
+              className="rounded border border-amber-300 bg-amber-50 p-3 text-sm"
+            >
+              {workflowError(road.error)}
+              {road.data && <p>{vt('operatingMapStale')}</p>}
+            </div>
+          )}
           {road.data?.status === 'AVAILABLE' ? (
             <RoadGeometry
               segments={roadSegments([
@@ -491,13 +628,18 @@ function Workspace({
           ) : (
             road.data && (
               <p role="status">
-                Road data unavailable: {String(road.data.reason)}. No radius,
-                city-centre distance, price or line is substituted.
+                {vt('mac99d5a2c48f')}{' '}
+                {typeof road.data.reason === 'string' ? road.data.reason : ''}
+                {vt('m70dda4ae8b89')}
               </p>
             )
           )}
-          <Button variant="outline" onClick={() => void road.refetch()}>
-            Retry road calculation
+          <Button
+            variant="outline"
+            disabled={road.isFetching}
+            onClick={() => void road.refetch()}
+          >
+            {vt('m535659ac5e26')}
           </Button>
         </section>
       )}

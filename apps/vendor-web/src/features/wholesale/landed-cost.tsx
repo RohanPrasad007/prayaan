@@ -11,6 +11,12 @@ import {
 import { checkoutMoney } from '@/features/checkout/price-format';
 import type { AggregateOrder } from '@/types/order';
 import { Button } from '@/components/ui/button';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
+
 const money = z.string().regex(/^\d+$/);
 const readiness = z.object({
   orderId: z.string(),
@@ -27,6 +33,12 @@ const readiness = z.object({
   ),
 });
 export function LandedCost({ order }: { order: AggregateOrder }) {
+  const workflowText = useWorkflowPresentation();
+
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const { user, status } = useAuth(),
     { activeBusinessId, activeWorkspace } = useWorkspace();
   const viewer = status === 'authenticated' ? (user?.id ?? '') : '';
@@ -106,15 +118,11 @@ export function LandedCost({ order }: { order: AggregateOrder }) {
       : false;
   return (
     <section
-      aria-label="Landed cost components"
+      aria-label={vt('m78525ecfe392')}
       className="flex flex-col gap-3 rounded border p-4"
     >
-      <h3 className="font-semibold">Landed cost components</h3>
-      <p>
-        Catalogue goods, estimated freight and accepted freight are separate.
-        Unknown is never zero; an estimate is not an accepted landed price. This
-        view does not accept a quote or change a payment.
-      </p>
+      <h3 className="font-semibold">{vt('m78525ecfe392')}</h3>
+      <p>{vt('mfa7849deaa2b')}</p>
       <Button
         type="button"
         variant="outline"
@@ -123,50 +131,42 @@ export function LandedCost({ order }: { order: AggregateOrder }) {
           void query.refetch();
         }}
       >
-        Refresh cost components
+        {vt('m448fe4b304d3')}
       </Button>
       <p>
-        Order’s recorded historical total: {price(order.totalMinor)} · Other
-        recorded charges: {price(order.chargesMinor)}
+        {vt('m9579752c1e17')} {price(order.totalMinor)} {vt('m8c76b39cdbd8')}{' '}
+        {price(order.chargesMinor)}
       </p>
       {query.isPending ? (
-        <p role="status">Loading current freight components…</p>
+        <p role="status">{vt('ma10ed1d4f479')}</p>
       ) : query.isError ? (
-        <p role="alert">{query.error.message}</p>
+        <p role="alert">{workflowError(query.error.message)}</p>
       ) : data ? (
         <>
-          <p>Server goods subtotal: {price(data.goodsSubtotalMinor)}</p>
+          <p>
+            {vt('mba9199fec9a4')} {price(data.goodsSubtotalMinor)}
+          </p>
           {data.freightByConsignment.map((row) => (
             <p key={row.consignmentId}>
-              Consignment {row.consignmentId} · {row.state} ·{' '}
-              {freightLabel(row)}
+              {vt('mb7b3ed2060cd')} {row.consignmentId} · {row.state} ·{' '}
+              {workflowText(freightLabel(row))}
               {row.estimateId
-                ? ` · Quote / tariff reference ${row.estimateId}`
+                ? vt('ma987fcfa0e78', { v0: row.estimateId })
                 : ''}
-              {row.state === 'ESTIMATED'
-                ? ' · Proposal only; excluded from accepted totals.'
-                : ''}
+              {row.state === 'ESTIMATED' ? vt('m8a83f2f2eb2e') : ''}
             </p>
           ))}
           {ids.length === 0 ? (
-            <p>No active consignments require a current freight component.</p>
+            <p>{vt('mf8cb1a9ea13f')}</p>
           ) : totalReady ? (
             <p>
-              Recorded current goods/freight total: {price(data.totalMinor)}.
-              All required freight components are accepted.
+              {vt('m3de0080ec130')} {price(data.totalMinor)}
+              {vt('m79c2b347a9c7')}
             </p>
           ) : (
-            <p>
-              A complete current landed total is unavailable until all required
-              freight is accepted and the server supplies matching totals.
-              Estimated amounts are shown separately.
-            </p>
+            <p>{vt('m58b9ccd6ae03')}</p>
           )}
-          <p>
-            Tax/issuer-invoice details are separate; no tax or extra fee is
-            inferred from freight. Historical amounts remain the purchase record
-            even if a current quote is missing or expires.
-          </p>
+          <p>{vt('m882bb4d0c483')}</p>
         </>
       ) : null}
     </section>

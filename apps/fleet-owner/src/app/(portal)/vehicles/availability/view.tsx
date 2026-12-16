@@ -12,10 +12,13 @@ import {
   type OperationFeedback,
 } from '@/services/operationFeedback';
 import { vehicleService } from '@/services/vehicle.service';
+import { useWorkflowMessages } from '@/i18n/workflow-messages';
 
 type Feedback = { scope: string; result: OperationFeedback<Vehicle> };
 
 export function VehicleAvailabilityPage() {
+  const vt = useWorkflowMessages();
+
   const { session } = useAuth();
   const queryClient = useQueryClient();
   const userId = session?.user?.userId ?? session?.userId ?? '';
@@ -79,12 +82,9 @@ export function VehicleAvailabilityPage() {
     <main className="space-y-5 p-6">
       <header>
         <h1 className="font-archivo text-2xl font-extrabold text-ink">
-          Vehicle availability
+          {vt('m49c75d9e32d9')}
         </h1>
-        <p className="mt-2 text-ink-muted">
-          Changes are checked against active assignments before the server saves
-          them.
-        </p>
+        <p className="mt-2 text-ink-muted">{vt('m5e26317edb19')}</p>
       </header>
 
       <OperationBanner
@@ -92,42 +92,40 @@ export function VehicleAvailabilityPage() {
         onDismiss={() => setFeedback(null)}
       />
 
-      {!localMode && !businessId && (
-        <p role="alert">Select a fleet business first.</p>
-      )}
+      {!localMode && !businessId && <p role="alert">{vt('m2fe5e2a98b85')}</p>}
       {!localMode && businessId && !userId && (
-        <p role="alert">Sign in again to load vehicle availability.</p>
+        <p role="alert">{vt('mdd3b436ba3fa')}</p>
       )}
       {vehiclesQuery.isPending && vehiclesQuery.isFetching && (
-        <p role="status">Loading vehicles…</p>
+        <p role="status">{vt('me6d4c5ba32bf')}</p>
       )}
       {vehiclesQuery.isError && (
         <div
           role="alert"
           className="rounded-card border-2 border-red-interlock p-4"
         >
-          Vehicle availability could not be loaded.{' '}
+          {vt('md9a78eadc2bc')}{' '}
           <Button
             type="button"
             variant="outline"
             size="sm"
             onClick={() => void vehiclesQuery.refetch()}
           >
-            Retry
+            {vt('m942087cc2d41')}
           </Button>
         </div>
       )}
       {vehiclesQuery.data && vehicles.length === 0 && (
-        <p>No vehicles are registered for this fleet business.</p>
+        <p>{vt('m9fecad1f7088')}</p>
       )}
       {vehicles.length > 0 && (
         <div className="overflow-x-auto rounded-card border border-line bg-white p-4">
           <table className="w-full border-collapse text-left">
             <thead>
               <tr className="border-b border-line text-xs text-ink-muted uppercase">
-                <th className="p-3">Vehicle</th>
-                <th className="p-3">Status</th>
-                <th className="p-3">Availability</th>
+                <th className="p-3">{vt('ma62394ba4acc')}</th>
+                <th className="p-3">{vt('m920e413c7d41')}</th>
+                <th className="p-3">{vt('m12f67f8539c4')}</th>
               </tr>
             </thead>
             <tbody>
@@ -141,24 +139,30 @@ export function VehicleAvailabilityPage() {
                   </td>
                   <td className="p-3">
                     {vehicle.status === 'ON_ASSIGNMENT'
-                      ? 'On assignment'
+                      ? vt('m04011145b164')
                       : vehicle.status}
                   </td>
                   <td className="p-3">
                     {vehicle.status === 'ON_ASSIGNMENT' ? (
-                      <span>Manage through the assignment</span>
+                      <span>{vt('m5d64bbc6c9b3')}</span>
                     ) : (
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
-                        aria-label={`Mark ${vehicle.registrationNumber} ${vehicle.status === 'AVAILABLE' ? 'unavailable' : 'available'}`}
+                        aria-label={vt('m65b80ef0c8ec', {
+                          v0: vehicle.registrationNumber,
+                          v1:
+                            vehicle.status === 'AVAILABLE'
+                              ? vt('mba691ba042bc')
+                              : vt('mddd9818abacf'),
+                        })}
                         disabled={updateAvailability.isPending}
                         onClick={() => toggle(vehicle)}
                       >
                         {vehicle.status === 'AVAILABLE'
-                          ? 'Mark unavailable'
-                          : 'Mark available'}
+                          ? vt('m183892a265fe')
+                          : vt('m8d3d280eb790')}
                       </Button>
                     )}
                   </td>

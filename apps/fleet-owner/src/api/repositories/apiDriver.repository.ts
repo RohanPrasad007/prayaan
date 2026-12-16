@@ -50,7 +50,24 @@ export class ApiDriverRepository {
     });
     if (!Array.isArray(list))
       throw new Error('Invalid fleet driver list response.');
-    return list.map(mapDriverFromDb);
+    if (apiOwnerRepository.getActiveBusinessId() !== businessId)
+      throw new Error('Fleet business changed.');
+    if (
+      list.some(
+        (row) =>
+          !row?.id ||
+          ((row.owner_business_id || row.ownerBusinessId) &&
+            (row.owner_business_id || row.ownerBusinessId) !== businessId),
+      )
+    )
+      throw new Error('Driver roster scope could not be confirmed.');
+    return list.map((row) =>
+      mapDriverFromDb({
+        ...row,
+        owner_business_id:
+          row.owner_business_id || row.ownerBusinessId || businessId,
+      }),
+    );
   }
 
   /**
@@ -58,24 +75,29 @@ export class ApiDriverRepository {
    */
   async getById(id: string): Promise<Driver | null> {
     if (!id) return null;
+    const businessId = apiOwnerRepository.getActiveBusinessId();
+    if (!businessId) throw new Error('Active Fleet business required.');
     try {
       const data = await httpClient.get<any>(
         `/api/v1/drivers/${encodeURIComponent(id)}`,
       );
-      return data ? mapDriverFromDb(data) : null;
+      if (apiOwnerRepository.getActiveBusinessId() !== businessId)
+        throw new Error('Fleet business changed.');
+      if (!data) return null;
+      if (
+        data.id !== id ||
+        (data.owner_business_id || data.ownerBusinessId) !== businessId
+      )
+        throw new Error(
+          'Driver profile identity or business could not be confirmed.',
+        );
+      return mapDriverFromDb(data);
     } catch (error) {
       if (!(error instanceof ApiError) || ![400, 404].includes(error.status))
         throw error;
       // Public references are resolved against the active roster.
       const all = await this.getAll();
-      return (
-        all.find(
-          (d) =>
-            d.id === id ||
-            d.publicRef === id ||
-            d.fullName.toLowerCase() === id.toLowerCase(),
-        ) || null
-      );
+      return all.find((d) => d.id === id || d.publicRef === id) || null;
     }
   }
 
@@ -226,7 +248,7 @@ export class ApiDriverRepository {
       res?.data?.code || res?.code || (typeof res === 'string' ? res : '');
     const code = String(rawCode).trim().toUpperCase();
     const expiresInHours =
-      res?.data?.expiresInHours ?? res?.expiresInHours ?? 24;
+      res?.data?.expiresInHours ?? res?.expiresInHours ?? Number.NaN;
     return {
       code,
       expiresInHours: Number(expiresInHours),

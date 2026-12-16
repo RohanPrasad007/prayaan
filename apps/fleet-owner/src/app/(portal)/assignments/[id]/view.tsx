@@ -1,3 +1,5 @@
+'use client';
+import { useWorkflowCounts } from '@vt/i18n/react';
 import { FleetTripProgress } from '@/features/locations/FleetTripProgress';
 import { FleetSplitDelivery } from '@/features/locations/FleetSplitDelivery';
 import { FleetEwayStatus } from '@/features/eway/FleetEwayStatus';
@@ -14,9 +16,25 @@ import { Button } from '@/components/common/Button';
 import { EmptyState } from '@/components/common/states';
 import { useLocalOperation } from '@/hooks/useLocalOperation';
 import { ROUTES } from '@/routes/paths';
+import {
+  useWorkflowError,
+  useWorkflowLocale,
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
 
 export const AssignmentDetailPage: React.FC = () => {
-  const { id = 'TR-2026-0131' } = useParams<{ id: string }>();
+  const workflowLocale = useWorkflowLocale();
+
+  const workflowCount = useWorkflowCounts();
+
+  const workflowText = useWorkflowPresentation();
+
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
+  const { id = '' } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [assignment, setAssignment] = useState<DriverAssignment | null>(null);
   const [notFound, setNotFound] = useState<boolean>(false);
@@ -53,6 +71,13 @@ export const AssignmentDetailPage: React.FC = () => {
   const loadAssignment = useCallback(() => {
     setIsLoading(true);
     setLoadError(null);
+    setLoadEventsError(null);
+    setIncidentsError(null);
+    if (!id) {
+      setNotFound(true);
+      setIsLoading(false);
+      return;
+    }
     assignmentService
       .getAssignmentById(id)
       .then((found) => {
@@ -189,7 +214,7 @@ export const AssignmentDetailPage: React.FC = () => {
         data-testid="assignment-loading"
         className="py-12 text-center font-mono text-sm text-ink-muted"
       >
-        Loading assignment details...
+        {vt('m246177b145db')}
       </div>
     );
   }
@@ -197,9 +222,9 @@ export const AssignmentDetailPage: React.FC = () => {
   if (loadError) {
     return (
       <EmptyState
-        title="Assignment unavailable"
-        description={loadError}
-        actionLabel="TRY AGAIN"
+        title={vt('m99414be905e2')}
+        description={workflowError(loadError)}
+        actionLabel={vt('md31d3eb7fcba')}
         onAction={loadAssignment}
       />
     );
@@ -208,9 +233,9 @@ export const AssignmentDetailPage: React.FC = () => {
   if (notFound || !assignment) {
     return (
       <EmptyState
-        title="Assignment Not Found"
-        description={`No assignment was found matching identifier "${id}".`}
-        actionLabel="← BACK TO ASSIGNMENTS"
+        title={vt('m4e9b5af47a2c')}
+        description={vt('m3ede01ab4d30', { v0: id })}
+        actionLabel={vt('m6c243afe5f55')}
         onAction={() => navigate(ROUTES.ASSIGNMENTS)}
       />
     );
@@ -229,13 +254,21 @@ export const AssignmentDetailPage: React.FC = () => {
     assignment?.status === 'DISCREPANCY' ||
     assignment?.category === 'EXCEPTIONS';
   const isCompleted = assignment?.status === 'COMPLETED';
+  const isClosed =
+    isCompleted || ['CANCELLED', 'REASSIGNED'].includes(assignment.status);
+  const tonnes = (kg: number | null | undefined) =>
+    typeof kg === 'number' && Number.isFinite(kg)
+      ? `${(kg / 1000).toLocaleString(workflowLocale)} t`
+      : vt('assignmentDetailUnavailable');
 
   // Compute overdue minutes if overdue
   let overdueText = isOverdue
     ? 'Overdue; due time unavailable'
     : isAwaiting
       ? 'Due time unavailable'
-      : 'Acknowledged ✓';
+      : assignment.acknowledgedAt || isAcknowledged
+        ? 'Acknowledged ✓'
+        : vt('assignmentDetailUnavailable');
   if (isOverdue && assignment?.acknowledgementDueAt) {
     const diffMs = Math.max(
       0,
@@ -254,26 +287,6 @@ export const AssignmentDetailPage: React.FC = () => {
 
   return (
     <div data-testid="assignment-detail-page" className="space-y-[14px]">
-      <TripRoadPanel tripId={assignment.tripId || assignment.id} />
-      <FleetTripProgress tripId={assignment.tripId || assignment.id} />
-      <Link
-        to={`/operations/address-changes?tripId=${encodeURIComponent(assignment.tripId || assignment.id)}`}
-        className="text-sm underline"
-      >
-        Audit booked gates and predeparture route
-      </Link>
-      {isCompleted && assignment && (
-        <FleetTripReviews tripId={assignment.tripId || assignment.id} />
-      )}
-      {assignment && (
-        <FleetTripPacket tripId={assignment.tripId || assignment.id} />
-      )}
-      {assignment && (
-        <FleetEwayStatus tripId={assignment.tripId || assignment.id} />
-      )}
-      {assignment && (
-        <FleetSplitDelivery tripId={assignment.tripId || assignment.id} />
-      )}
       {/* ── Top Header Row ── */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
@@ -281,9 +294,9 @@ export const AssignmentDetailPage: React.FC = () => {
             to={ROUTES.ASSIGNMENTS}
             className="mb-1.5 inline-flex items-center gap-1 font-mono text-[10.5px] font-bold tracking-[0.08em] text-ink-muted uppercase no-underline hover:underline"
           >
-            &larr; BACK TO ASSIGNMENTS
+            {vt('m452197797ce9')}
           </Link>
-          <h1 className="m-0 font-archivo text-[32px] leading-[1.15] font-extrabold tracking-tight text-ink uppercase">
+          <h1 className="m-0 font-archivo text-[28px] leading-tight font-bold tracking-tight break-words text-ink">
             {assignment?.publicRef || id}
           </h1>
           <div className="mt-1.5 flex items-center gap-2">
@@ -298,17 +311,21 @@ export const AssignmentDetailPage: React.FC = () => {
                       : 'border-sage bg-chip-success-bg text-sage'
               }`}
             >
-              {assignment?.status.replace('_', ' ') || 'ACTIVE'}
+              {workflowText(assignment.status.replace(/_/g, ' '))}
             </span>
             <span className="font-archivo text-[12px] font-medium text-ink-muted">
-              Assigned{' '}
+              {vt('m8191888dd97c')}{' '}
               {assignment?.assignedAt
-                ? new Date(assignment.assignedAt).toLocaleDateString('en-GB', {
-                    day: 'numeric',
-                    month: 'short',
-                  })
-                : 'Date unavailable'}{' '}
-              · Last update {assignment?.lastUpdateDisplay || 'unavailable'}
+                ? new Date(assignment.assignedAt).toLocaleDateString(
+                    workflowLocale,
+                    {
+                      day: 'numeric',
+                      month: 'short',
+                    },
+                  )
+                : vt('mf41419fb08be')}{' '}
+              {vt('m5f2205151b16')}{' '}
+              {assignment?.lastUpdateDisplay || vt('mba691ba042bc')}
             </span>
           </div>
         </div>
@@ -322,11 +339,11 @@ export const AssignmentDetailPage: React.FC = () => {
               isLoading={loading}
               className="flex h-11 items-center gap-1.5 bg-sand-canvas px-5 text-[12px] uppercase"
             >
-              <span>🔄</span> SYNC DRIVER TELEMETRY
+              <span>🔄</span> {vt('mecd53919ed5e')}
             </Button>
           )}
 
-          {!isCompleted && assignment?.status !== 'CANCELLED' && (
+          {!isClosed && (
             <div className="flex items-center gap-2">
               <Button
                 variant="secondary"
@@ -337,20 +354,42 @@ export const AssignmentDetailPage: React.FC = () => {
                 }}
                 className="h-11 border-red-800 px-5 text-[12px] text-red-800 uppercase hover:bg-red-50"
               >
-                CANCEL ASSIGNMENT
+                {vt('m1706cae2238d')}
               </Button>
               <Link
                 to={`/assignments/${id}/reassign`}
                 data-testid="reassign-btn"
                 className="inline-flex h-11 shrink-0 cursor-pointer items-center justify-center rounded-[3px] border-2 border-ink bg-rust px-6 font-archivo text-[12px] font-extrabold tracking-[0.05em] text-white uppercase no-underline transition-opacity hover:opacity-95"
               >
-                REASSIGN VEHICLE / DRIVER
+                {vt('md426acb70d82')}
               </Link>
             </div>
           )}
         </div>
       </div>
 
+      <nav
+        aria-label={vt('assignmentDetailNavigation')}
+        className="flex flex-wrap gap-2 rounded-card border border-line bg-white p-2"
+      >
+        {(
+          [
+            ['assignment-route', 'assignmentDetailRoute'],
+            ['assignment-measurements', 'assignmentDetailMeasurements'],
+            ['assignment-incidents', 'assignmentDetailIncidents'],
+            ['assignment-documents', 'assignmentDetailDocuments'],
+            ['assignment-history', 'assignmentDetailHistory'],
+          ] as const
+        ).map(([target, label]) => (
+          <a
+            key={target}
+            href={`#${target}`}
+            className="inline-flex min-h-11 items-center rounded px-3 text-sm font-semibold text-sage underline underline-offset-4 focus-visible:outline-2"
+          >
+            {vt(label)}
+          </a>
+        ))}
+      </nav>
       {/* ── Operation Feedback Banner ── */}
       <OperationBanner feedback={feedback} onDismiss={clearFeedback} />
 
@@ -360,11 +399,8 @@ export const AssignmentDetailPage: React.FC = () => {
           data-testid="ack-overdue-alert"
           className="rounded-card border-2 border-red-interlock bg-[#FBEDEB] px-5 py-3.5 text-[13px] leading-relaxed text-ink shadow-[0_1px_0_rgba(43,29,22,0.06)]"
         >
-          <strong className="font-bold text-ink">
-            ⚠ Driver acknowledgement is overdue.
-          </strong>{' '}
-          The order is not automatically cancelled. You can choose to wait,
-          contact the driver directly, or reassign a replacement truck.
+          <strong className="font-bold text-ink">{vt('mb773da376ddc')}</strong>{' '}
+          {vt('meedf1c71c89e')}
         </div>
       )}
 
@@ -374,9 +410,7 @@ export const AssignmentDetailPage: React.FC = () => {
           className="flex items-center gap-2 rounded-card border-[1.5px] border-sage bg-[#E3F2E7] px-5 py-3.5 text-[13px] leading-relaxed text-ink shadow-[0_1px_0_rgba(43,29,22,0.06)]"
         >
           <span className="font-bold text-sage">✓</span>
-          <span>
-            Trip acknowledged by driver. Vehicle is en route to pickup location.
-          </span>
+          <span>{vt('mcef06aa7508a')}</span>
         </div>
       )}
 
@@ -388,7 +422,7 @@ export const AssignmentDetailPage: React.FC = () => {
         >
           <div className="flex items-center justify-between">
             <span className="font-mono text-xs font-bold tracking-wider text-[#B45309] uppercase">
-              ⚠ TRIP EXCEPTION: {assignment.exception.title}
+              {vt('mcaaed7572662')} {assignment.exception.title}
             </span>
             <span className="rounded-[2px] bg-[#D97706]/20 px-2 py-0.5 font-mono text-[10px] font-bold text-[#B45309] uppercase">
               {assignment.exception.status}
@@ -402,41 +436,43 @@ export const AssignmentDetailPage: React.FC = () => {
           {assignment.exception.discrepancyMetrics && (
             <div className="flex items-center gap-4 pt-1 font-mono text-xs">
               <span>
-                Expected:{' '}
+                {vt('m836f5620d2a7')}{' '}
                 <strong>
-                  {(assignment.exception.discrepancyMetrics.plannedWeightKg ||
-                    18400) / 1000}{' '}
-                  t
+                  {tonnes(
+                    assignment.exception.discrepancyMetrics.plannedWeightKg,
+                  )}
                 </strong>
               </span>
               <span>
-                Actual:{' '}
+                {vt('m9c723441abd6')}{' '}
                 <strong>
-                  {(assignment.exception.discrepancyMetrics.actualWeightKg ||
-                    17900) / 1000}{' '}
-                  t
+                  {tonnes(
+                    assignment.exception.discrepancyMetrics.actualWeightKg,
+                  )}
                 </strong>
               </span>
               <span className="font-bold text-red-interlock">
-                Variance:{' '}
-                {(assignment.exception.discrepancyMetrics.differenceWeightKg ||
-                  -500) / 1000}{' '}
-                t
+                {vt('m7403376964e4')}{' '}
+                {tonnes(
+                  assignment.exception.discrepancyMetrics.differenceWeightKg,
+                )}
               </span>
             </div>
           )}
 
-          <div className="flex items-center gap-3 pt-2">
-            <Link
-              to={`/assignments/${id}/reassign`}
-              className="inline-flex items-center justify-center rounded-[2px] border border-ink bg-rust px-4 py-2 font-archivo text-[11px] font-extrabold tracking-wider text-white uppercase no-underline hover:opacity-95"
-            >
-              REASSIGN TO NEW TRUCK &rarr;
-            </Link>
-            <span className="font-archivo text-xs text-ink-muted">
-              Next step: Reassign or review variance with customer
-            </span>
-          </div>
+          {!isClosed && (
+            <div className="flex items-center gap-3 pt-2">
+              <Link
+                to={`/assignments/${id}/reassign`}
+                className="inline-flex items-center justify-center rounded-[2px] border border-ink bg-rust px-4 py-2 font-archivo text-[11px] font-extrabold tracking-wider text-white uppercase no-underline hover:opacity-95"
+              >
+                {vt('mb82d3c366986')}
+              </Link>
+              <span className="font-archivo text-xs text-ink-muted">
+                {vt('m5ccead219bcb')}
+              </span>
+            </div>
+          )}
         </div>
       )}
 
@@ -445,39 +481,40 @@ export const AssignmentDetailPage: React.FC = () => {
         {/* Card 1: Vehicle Link */}
         <div className="rounded-card border-[1.5px] border-line bg-sand-elevated p-5 shadow-[0_1px_0_rgba(43,29,22,0.06)]">
           <div className="mb-2 font-mono text-[10px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-            VEHICLE
+            {vt('m2ebd7ba49a63')}
           </div>
           <Link
             to={`/vehicles/${encodeURIComponent(assignment.vehicleRegistration || assignment.vehicleId)}`}
             className="block font-mono text-[15px] leading-tight font-bold text-ink no-underline hover:underline"
           >
-            {assignment.vehicleRegistration || assignment.vehicleId} &rarr;
+            {assignment.vehicleRegistration || assignment.vehicleId}{' '}
+            {vt('m2036ca779c46')}
           </Link>
           <div className="mt-1 font-archivo text-[12px] font-medium text-ink-muted">
-            Registered fleet truck
+            {vt('m76e93bd235af')}
           </div>
         </div>
 
         {/* Card 2: Driver Link */}
         <div className="rounded-card border-[1.5px] border-line bg-sand-elevated p-5 shadow-[0_1px_0_rgba(43,29,22,0.06)]">
           <div className="mb-2 font-mono text-[10px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-            DRIVER
+            {vt('md61d9b699f59')}
           </div>
           <Link
             to={`/drivers/${encodeURIComponent(assignment.driverId)}`}
             className="block font-archivo text-[15px] leading-tight font-extrabold text-ink no-underline hover:underline"
           >
-            {assignment.driverName} &rarr;
+            {assignment.driverName} {vt('m2036ca779c46')}
           </Link>
           <div className="mt-1 font-archivo text-[12px] font-medium text-sage">
-            KYC Verified
+            {vt('assignmentDetailDriverRecord')}
           </div>
         </div>
 
         {/* Card 3: Ack Timer — 2px ink border highlight */}
         <div className="rounded-card border-2 border-ink bg-sand-elevated p-5 shadow-[0_1px_0_rgba(43,29,22,0.06)]">
           <div className="mb-2 font-mono text-[10px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-            ACK TIMER
+            {vt('m85623d3b8a7f')}
           </div>
           <div
             data-testid="ack-timer-display"
@@ -485,7 +522,7 @@ export const AssignmentDetailPage: React.FC = () => {
               isOverdue ? 'text-red-interlock' : 'text-sage'
             }`}
           >
-            {overdueText}
+            {workflowText(overdueText)}
           </div>
         </div>
       </div>
@@ -494,7 +531,7 @@ export const AssignmentDetailPage: React.FC = () => {
       <div className="flex items-center justify-between rounded-card border-[1.5px] border-line bg-sand-elevated p-4 shadow-[0_1px_0_rgba(43,29,22,0.06)]">
         <div>
           <div className="font-mono text-[10px] tracking-wider text-ink-muted uppercase">
-            RELATED TRANSPORT REQUEST
+            {vt('me17b6214dd31')}
           </div>
           <div className="mt-0.5 font-mono text-sm font-bold text-ink">
             {assignment.transportRequestRef || assignment.transportRequestId}
@@ -504,118 +541,52 @@ export const AssignmentDetailPage: React.FC = () => {
           to={`/transport-requests/${encodeURIComponent(assignment?.transportRequestId || '')}`}
           className="inline-flex items-center gap-1 font-mono text-xs font-bold tracking-wider text-rust uppercase no-underline hover:underline"
         >
-          VIEW REQUEST &rarr;
+          {vt('mac180e1825c1')}
         </Link>
       </div>
 
-      {/* ── Status History / Milestones Timeline (PRD 4.13 & 4.14: Stored records, no GPS claims) ── */}
-      <div className="space-y-4 rounded-card border-[1.5px] border-line bg-sand-elevated px-6 py-5 shadow-[0_1px_0_rgba(43,29,22,0.06)]">
-        <div className="flex items-center justify-between">
-          <div className="font-mono text-[10px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-            TRIP MILESTONES
-          </div>
-          <span className="font-archivo text-[11px] text-ink-muted">
-            Progress appears when the driver records trip events.
-          </span>
+      <section
+        id="assignment-route"
+        aria-labelledby="assignment-route-title"
+        className="scroll-mt-6 space-y-4"
+      >
+        <h2
+          id="assignment-route-title"
+          className="font-archivo text-xl font-bold text-ink"
+        >
+          {vt('assignmentDetailRoute')}
+        </h2>
+        <div className="grid items-start gap-4 xl:grid-cols-2">
+          <TripRoadPanel tripId={assignment.tripId || assignment.id} />
+          <FleetTripProgress tripId={assignment.tripId || assignment.id} />
         </div>
-
-        <div data-testid="milestones-timeline" className="space-y-3.5">
-          {assignment?.milestones && assignment.milestones.length > 0 ? (
-            assignment.milestones.map((m) => {
-              const isDone = m.status === 'COMPLETED';
-              const isInProg = m.status === 'IN_PROGRESS';
-              const isDiscr = m.status === 'DISCREPANCY';
-
-              return (
-                <div key={m.id} className="flex items-center gap-3">
-                  <span
-                    className={`inline-block h-3.5 w-3.5 shrink-0 border-2 border-ink ${
-                      isDone
-                        ? 'bg-sage'
-                        : isInProg
-                          ? 'animate-pulse bg-rust'
-                          : isDiscr
-                            ? 'bg-[#D97706]'
-                            : 'bg-white'
-                    }`}
-                  />
-                  <span className="flex-1 font-archivo text-[13px] font-extrabold text-ink">
-                    {m.title}
-                  </span>
-                  <span className="font-mono text-[11px] text-ink-muted">
-                    {m.actualAt
-                      ? new Date(m.actualAt).toLocaleTimeString([], {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })
-                      : m.status.toLowerCase()}
-                  </span>
-                </div>
-              );
-            })
-          ) : (
-            <div className="py-2 font-archivo text-xs text-ink-muted">
-              No milestones recorded yet.
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* ── Reassignment History Section (PRD 4.17) ── */}
-      {assignment?.reassignmentHistory &&
-        assignment.reassignmentHistory.length > 0 && (
-          <div
-            data-testid="reassignment-history"
-            className="space-y-3 rounded-card border-[1.5px] border-line bg-sand-elevated p-5 shadow-[0_1px_0_rgba(43,29,22,0.06)]"
-          >
-            <div className="font-mono text-[10px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-              REASSIGNMENT HISTORY LOG
-            </div>
-            <div className="space-y-2">
-              {assignment.reassignmentHistory.map((h, i) => (
-                <div
-                  key={i}
-                  className="space-y-1 rounded-[3px] border border-line bg-white p-3 font-archivo text-xs"
-                >
-                  <div className="flex items-center justify-between font-mono font-bold text-ink">
-                    <span>
-                      Replaced {h.vehicleRegistration} ({h.driverName})
-                    </span>
-                    <span className="text-[11px] text-ink-muted">
-                      {new Date(h.reassignedAt).toLocaleTimeString([], {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </span>
-                  </div>
-                  <div className="text-ink-muted">
-                    <span className="font-bold">Reason:</span> {h.reason}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        <Link
+          to={`/operations/address-changes?tripId=${encodeURIComponent(assignment.tripId || assignment.id)}`}
+          className="inline-flex min-h-11 items-center text-sm underline"
+        >
+          {vt('m26df94d4575f')}
+        </Link>
+      </section>
       {/* ── Load Events (Step 7 Review) ── */}
       <div
+        id="assignment-measurements"
         data-testid="load-events-section"
         className="space-y-4 rounded-card border-[1.5px] border-line bg-sand-elevated p-6 shadow-[0_1px_0_rgba(43,29,22,0.06)]"
       >
         <div className="flex items-center justify-between border-b border-line pb-3">
           <div>
             <div className="font-mono text-[10.5px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-              TRIP LOAD EVENTS &amp; WEIGHT REVIEWS
+              {vt('m6acd2206eef7')}
             </div>
             <p className="mt-0.5 mb-0 font-archivo text-xs text-ink-muted">
-              Weighbridge and cargo package verification records recorded during
-              dispatch and delivery.
+              {vt('m237c60fb5f66')}
             </p>
           </div>
           <span
             data-testid="load-events-count-badge"
             className="rounded-[2px] border border-line bg-sand-canvas px-2 py-0.5 font-mono text-xs font-bold text-ink uppercase"
           >
-            {loadEvents.length} Event{loadEvents.length === 1 ? '' : 's'}
+            {workflowCount('events', loadEvents.length)}
           </span>
         </div>
 
@@ -624,7 +595,7 @@ export const AssignmentDetailPage: React.FC = () => {
             data-testid="load-events-loading"
             className="py-4 text-center font-mono text-xs text-ink-muted"
           >
-            Loading trip load events...
+            {vt('md2e7d5bdf021')}
           </div>
         ) : loadEventsError ? (
           <div
@@ -638,16 +609,21 @@ export const AssignmentDetailPage: React.FC = () => {
             data-testid="load-events-empty"
             className="py-4 text-center font-archivo text-xs text-ink-muted"
           >
-            No load events recorded for this trip.
+            {vt('mddad0e3f8613')}
           </div>
         ) : (
           <div className="space-y-3">
             {loadEvents.map((evt) => {
               const weightDiff =
-                (evt.actualWeightKg ?? 0) - (evt.plannedWeightKg ?? 0);
+                typeof evt.actualWeightKg === 'number' &&
+                typeof evt.plannedWeightKg === 'number' &&
+                Number.isFinite(evt.actualWeightKg) &&
+                Number.isFinite(evt.plannedWeightKg)
+                  ? evt.actualWeightKg - evt.plannedWeightKg
+                  : null;
               const hasPackageDiff =
-                evt.plannedPackageCount !== undefined &&
-                evt.actualPackageCount !== undefined &&
+                Number.isFinite(evt.plannedPackageCount) &&
+                Number.isFinite(evt.actualPackageCount) &&
                 evt.plannedPackageCount !== evt.actualPackageCount;
               const packageDiff =
                 (evt.actualPackageCount ?? 0) - (evt.plannedPackageCount ?? 0);
@@ -661,7 +637,7 @@ export const AssignmentDetailPage: React.FC = () => {
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-xs font-bold text-ink uppercase">
-                        {evt.kind} EVENT
+                        {evt.kind} {vt('mb3c5c91627ba')}
                       </span>
                       <span
                         data-testid="load-event-status-badge"
@@ -687,23 +663,23 @@ export const AssignmentDetailPage: React.FC = () => {
                   <div className="grid grid-cols-1 gap-3 pt-1 font-mono text-xs text-ink sm:grid-cols-2">
                     <div className="rounded border border-line bg-sand-canvas p-2.5">
                       <span className="block text-[10px] text-ink-muted uppercase">
-                        Cargo Weight
+                        {vt('mad29d9b15d3f')}
                       </span>
                       <div className="mt-0.5 flex items-center justify-between">
                         <span>
-                          Planned:{' '}
-                          <strong>{evt.plannedWeightKg / 1000} t</strong>
+                          {vt('md635b9546c55')}{' '}
+                          <strong>{tonnes(evt.plannedWeightKg)}</strong>
                         </span>
                         <span>
-                          Actual: <strong>{evt.actualWeightKg / 1000} t</strong>
+                          {vt('m9c723441abd6')}{' '}
+                          <strong>{tonnes(evt.actualWeightKg)}</strong>
                         </span>
                         <span
-                          className={`font-bold ${weightDiff !== 0 ? 'text-[#9B1313]' : 'text-sage'}`}
+                          className={`font-bold ${weightDiff === null ? 'text-ink-muted' : weightDiff !== 0 ? 'text-[#9B1313]' : 'text-sage'}`}
                         >
-                          {weightDiff > 0
-                            ? `+${weightDiff / 1000}`
-                            : `${weightDiff / 1000}`}{' '}
-                          t
+                          {weightDiff === null
+                            ? vt('assignmentDetailUnavailable')
+                            : `${weightDiff > 0 ? '+' : ''}${tonnes(weightDiff)}`}
                         </span>
                       </div>
                     </div>
@@ -712,15 +688,15 @@ export const AssignmentDetailPage: React.FC = () => {
                       evt.actualPackageCount !== undefined) && (
                       <div className="rounded border border-line bg-sand-canvas p-2.5">
                         <span className="block text-[10px] text-ink-muted uppercase">
-                          Package Count
+                          {vt('mdc37fb59bee6')}
                         </span>
                         <div className="mt-0.5 flex items-center justify-between">
                           <span>
-                            Planned:{' '}
+                            {vt('md635b9546c55')}{' '}
                             <strong>{evt.plannedPackageCount ?? '—'}</strong>
                           </span>
                           <span>
-                            Actual:{' '}
+                            {vt('m9c723441abd6')}{' '}
                             <strong>{evt.actualPackageCount ?? '—'}</strong>
                           </span>
                           {hasPackageDiff && (
@@ -728,7 +704,7 @@ export const AssignmentDetailPage: React.FC = () => {
                               {packageDiff > 0
                                 ? `+${packageDiff}`
                                 : packageDiff}{' '}
-                              pkgs
+                              {vt('mdb9e140e3c75')}
                             </span>
                           )}
                         </div>
@@ -739,7 +715,7 @@ export const AssignmentDetailPage: React.FC = () => {
                   {evt.discrepancyNote && (
                     <div className="rounded border border-amber-200 bg-amber-50/60 p-2 font-archivo text-xs text-ink">
                       <strong className="text-amber-900">
-                        Discrepancy Note:
+                        {vt('maf7b5e75d321')}
                       </strong>{' '}
                       {evt.discrepancyNote}
                     </div>
@@ -747,8 +723,7 @@ export const AssignmentDetailPage: React.FC = () => {
 
                   <div className="flex items-center justify-between pt-1 text-xs text-ink-muted">
                     <span className="font-archivo text-[11px] italic">
-                      * Resolve action contract pending backend payload
-                      specification (unspecified in API Guide).
+                      {vt('m78bbb0320cc7')}
                     </span>
                   </div>
                 </div>
@@ -760,24 +735,24 @@ export const AssignmentDetailPage: React.FC = () => {
 
       {/* ── Trip Incidents Section (Step 7 Review) ── */}
       <div
+        id="assignment-incidents"
         data-testid="trip-incidents-section"
         className="space-y-4 rounded-card border-[1.5px] border-line bg-sand-elevated p-6 shadow-[0_1px_0_rgba(43,29,22,0.06)]"
       >
         <div className="flex items-center justify-between border-b border-line pb-3">
           <div>
             <div className="font-mono text-[10.5px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-              TRIP INCIDENTS &amp; OPERATIONAL EXCEPTIONS
+              {vt('mdde64de7075c')}
             </div>
             <p className="mt-0.5 mb-0 font-archivo text-xs text-ink-muted">
-              Breakdowns, route delays, scale discrepancies, and incident
-              resolution workflows.
+              {vt('m07d89f007eca')}
             </p>
           </div>
           <span
             data-testid="trip-incidents-count-badge"
             className="rounded-[2px] border border-line bg-sand-canvas px-2 py-0.5 font-mono text-xs font-bold text-ink uppercase"
           >
-            {incidents.length} Incident{incidents.length === 1 ? '' : 's'}
+            {workflowCount('incidents', incidents.length)}
           </span>
         </div>
 
@@ -786,7 +761,7 @@ export const AssignmentDetailPage: React.FC = () => {
             data-testid="trip-incidents-loading"
             className="py-4 text-center font-mono text-xs text-ink-muted"
           >
-            Loading trip incidents...
+            {vt('m31cb1649abef')}
           </div>
         ) : incidentsError ? (
           <div
@@ -800,7 +775,7 @@ export const AssignmentDetailPage: React.FC = () => {
             data-testid="trip-incidents-empty"
             className="py-4 text-center font-archivo text-xs text-ink-muted"
           >
-            No incidents reported for this trip.
+            {vt('m525b564a4d8c')}
           </div>
         ) : (
           <div className="space-y-3">
@@ -850,7 +825,7 @@ export const AssignmentDetailPage: React.FC = () => {
                       onClick={() => handleOpenIncident(inc.id)}
                       className="h-8 px-3 text-[11px] uppercase"
                     >
-                      {isResolved ? 'VIEW DETAILS' : 'REVIEW & RESOLVE'}
+                      {isResolved ? vt('mead918711191') : vt('m9dc32265b22c')}
                     </Button>
                   </div>
 
@@ -859,7 +834,10 @@ export const AssignmentDetailPage: React.FC = () => {
                   </p>
 
                   <div className="flex items-center justify-between border-t border-line/60 pt-1 font-mono text-[11px] text-ink-muted">
-                    <span>Reported by: {inc.reportedBy || 'Driver'}</span>
+                    <span>
+                      {vt('m17be259138eb')}{' '}
+                      {inc.reportedBy || vt('m9fe4c68ec20d')}
+                    </span>
                     <span>
                       {new Date(inc.createdAt).toLocaleString([], {
                         dateStyle: 'short',
@@ -874,26 +852,142 @@ export const AssignmentDetailPage: React.FC = () => {
         )}
       </div>
 
+      <details
+        id="assignment-documents"
+        className="scroll-mt-6 rounded-card border border-line bg-white p-5"
+      >
+        <summary className="min-h-11 cursor-pointer font-archivo text-lg font-bold text-ink">
+          {vt('assignmentDetailDocuments')}
+        </summary>
+        <div className="space-y-4 pt-4">
+          <FleetTripPacket tripId={assignment.tripId || assignment.id} />
+          <FleetEwayStatus tripId={assignment.tripId || assignment.id} />
+          <FleetSplitDelivery tripId={assignment.tripId || assignment.id} />
+          {isCompleted && (
+            <FleetTripReviews tripId={assignment.tripId || assignment.id} />
+          )}
+        </div>
+      </details>
+      <details
+        id="assignment-history"
+        className="scroll-mt-6 rounded-card border border-line bg-white p-5"
+      >
+        <summary className="min-h-11 cursor-pointer font-archivo text-lg font-bold text-ink">
+          {vt('assignmentDetailHistory')}
+        </summary>
+        <div className="space-y-4 pt-4">
+          {/* ── Status History / Milestones Timeline (PRD 4.13 & 4.14: Stored records, no GPS claims) ── */}
+          <div className="space-y-4 rounded-card border-[1.5px] border-line bg-sand-elevated px-6 py-5 shadow-[0_1px_0_rgba(43,29,22,0.06)]">
+            <div className="flex items-center justify-between">
+              <div className="font-mono text-[10px] font-bold tracking-[0.09em] text-ink-muted uppercase">
+                {vt('m80c37958d4eb')}
+              </div>
+              <span className="font-archivo text-[11px] text-ink-muted">
+                {vt('mbcd169fec7fc')}
+              </span>
+            </div>
+
+            <div data-testid="milestones-timeline" className="space-y-3.5">
+              {assignment?.milestones && assignment.milestones.length > 0 ? (
+                assignment.milestones.map((m) => {
+                  const isDone = m.status === 'COMPLETED';
+                  const isInProg = m.status === 'IN_PROGRESS';
+                  const isDiscr = m.status === 'DISCREPANCY';
+
+                  return (
+                    <div key={m.id} className="flex items-center gap-3">
+                      <span
+                        className={`inline-block h-3.5 w-3.5 shrink-0 border-2 border-ink ${
+                          isDone
+                            ? 'bg-sage'
+                            : isInProg
+                              ? 'animate-pulse bg-rust'
+                              : isDiscr
+                                ? 'bg-[#D97706]'
+                                : 'bg-white'
+                        }`}
+                      />
+                      <span className="flex-1 font-archivo text-[13px] font-extrabold text-ink">
+                        {m.title}
+                      </span>
+                      <span className="font-mono text-[11px] text-ink-muted">
+                        {m.actualAt
+                          ? new Date(m.actualAt).toLocaleTimeString([], {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })
+                          : m.status.toLowerCase()}
+                      </span>
+                    </div>
+                  );
+                })
+              ) : (
+                <div className="py-2 font-archivo text-xs text-ink-muted">
+                  {vt('m8dc0ba074ba6')}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* ── Reassignment History Section (PRD 4.17) ── */}
+          {assignment?.reassignmentHistory &&
+            assignment.reassignmentHistory.length > 0 && (
+              <div
+                data-testid="reassignment-history"
+                className="space-y-3 rounded-card border-[1.5px] border-line bg-sand-elevated p-5 shadow-[0_1px_0_rgba(43,29,22,0.06)]"
+              >
+                <div className="font-mono text-[10px] font-bold tracking-[0.09em] text-ink-muted uppercase">
+                  {vt('m3248de8236da')}
+                </div>
+                <div className="space-y-2">
+                  {assignment.reassignmentHistory.map((h, i) => (
+                    <div
+                      key={i}
+                      className="space-y-1 rounded-[3px] border border-line bg-white p-3 font-archivo text-xs"
+                    >
+                      <div className="flex items-center justify-between font-mono font-bold text-ink">
+                        <span>
+                          {vt('m27386b1c065f')} {h.vehicleRegistration} (
+                          {h.driverName})
+                        </span>
+                        <span className="text-[11px] text-ink-muted">
+                          {new Date(h.reassignedAt).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      </div>
+                      <div className="text-ink-muted">
+                        <span className="font-bold">{vt('m3425d1086921')}</span>{' '}
+                        {h.reason}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+        </div>
+      </details>
       {/* ── Cancel Assignment Confirmation Modal ── */}
       <Modal
         isOpen={isCancelModalOpen}
         onClose={() => !isCancelling && setIsCancelModalOpen(false)}
-        title="CANCEL ASSIGNMENT"
+        title={vt('m1706cae2238d')}
         maxWidth="md"
       >
         <div data-testid="cancel-confirmation-dialog" className="space-y-4">
           <p className="m-0 font-archivo text-sm leading-relaxed text-ink">
-            Are you sure you want to cancel assignment{' '}
+            {vt('m84f1cef2f56e')}{' '}
             <strong className="font-mono">
               {assignment?.publicRef || assignment?.id}
             </strong>
-            ? This will release the vehicle (
+            {vt('mc499de30f73f')}
             <span className="font-mono font-bold">
               {assignment?.vehicleRegistration}
             </span>
-            ) and driver (
-            <span className="font-bold">{assignment?.driverName}</span>) back to
-            the available fleet.
+            {vt('me750d0001cd4')}
+            <span className="font-bold">{assignment?.driverName}</span>
+            {vt('m62c6aa9cf81b')}
           </p>
 
           {cancelError && (
@@ -913,7 +1007,7 @@ export const AssignmentDetailPage: React.FC = () => {
               disabled={isCancelling}
               className="h-10 px-4 text-[11.5px] uppercase"
             >
-              KEEP ASSIGNMENT
+              {vt('m0f1d51002a4a')}
             </Button>
             <Button
               variant="primary"
@@ -923,7 +1017,7 @@ export const AssignmentDetailPage: React.FC = () => {
               disabled={isCancelling}
               className="h-10 bg-red-700 px-5 text-[11.5px] text-white uppercase hover:bg-red-800"
             >
-              CONFIRM CANCELLATION
+              {vt('md8978be66a86')}
             </Button>
           </div>
         </div>
@@ -935,8 +1029,10 @@ export const AssignmentDetailPage: React.FC = () => {
         onClose={() => !isResolvingIncident && setIsIncidentModalOpen(false)}
         title={
           selectedIncident
-            ? `INCIDENT: ${selectedIncident.publicRef || selectedIncident.id}`
-            : 'INCIDENT REVIEW'
+            ? vt('m25512dd5c0f1', {
+                v0: selectedIncident.publicRef || selectedIncident.id,
+              })
+            : vt('mc0bea52bcec6')
         }
         maxWidth="lg"
       >
@@ -966,18 +1062,21 @@ export const AssignmentDetailPage: React.FC = () => {
 
             <div className="space-y-2">
               <div className="font-mono text-[10px] text-ink-muted uppercase">
-                DESCRIPTION &amp; REPORT
+                {vt('m46cb274424fb')}
               </div>
               <p className="m-0 rounded border border-line bg-sand-canvas p-3 leading-relaxed text-ink">
                 {selectedIncident.description}
               </p>
               <div className="flex justify-between font-mono text-[11px] text-ink-muted">
                 <span>
-                  Reported by: {selectedIncident.reportedBy || 'Driver'}
+                  {vt('m17be259138eb')}{' '}
+                  {selectedIncident.reportedBy || vt('m9fe4c68ec20d')}
                 </span>
                 <span>
-                  Reported at:{' '}
-                  {new Date(selectedIncident.createdAt).toLocaleString()}
+                  {vt('mafcfa016a10e')}{' '}
+                  {new Date(selectedIncident.createdAt).toLocaleString(
+                    workflowLocale,
+                  )}
                 </span>
               </div>
             </div>
@@ -985,7 +1084,7 @@ export const AssignmentDetailPage: React.FC = () => {
             {selectedIncident.status === 'RESOLVED' ? (
               <div className="space-y-1 rounded border border-sage bg-[#E3F2E7]/50 p-4">
                 <span className="block font-mono text-[10px] font-bold text-sage uppercase">
-                  ✓ RESOLUTION DETAILS (RESOLVED)
+                  {vt('mc6e52ec5a5ac')}
                 </span>
                 <p
                   data-testid="incident-resolved-notes"
@@ -993,23 +1092,25 @@ export const AssignmentDetailPage: React.FC = () => {
                 >
                   {selectedIncident.resolutionNotes ||
                     selectedIncident.resolutionSummary ||
-                    'Resolved by fleet operator.'}
+                    vt('m179f562b8787')}
                 </p>
                 {selectedIncident.resolvedAt && (
                   <span className="mt-1 block font-mono text-[10px] text-ink-muted">
-                    Resolved at:{' '}
-                    {new Date(selectedIncident.resolvedAt).toLocaleString()}
+                    {vt('m1ec71f222f5c')}{' '}
+                    {new Date(selectedIncident.resolvedAt).toLocaleString(
+                      workflowLocale,
+                    )}
                   </span>
                 )}
               </div>
             ) : (
               <div className="space-y-3 border-t border-line pt-2">
                 <span className="block font-mono text-[10px] font-bold text-ink-muted uppercase">
-                  RESOLVE INCIDENT
+                  {vt('md293a661f567')}
                 </span>
                 <div>
                   <label className="mb-1 block font-mono text-[10px] font-bold text-ink-muted uppercase">
-                    RESOLUTION NOTES *
+                    {vt('mc40d61038e76')}
                   </label>
                   <textarea
                     data-testid="incident-notes-input"
@@ -1019,7 +1120,7 @@ export const AssignmentDetailPage: React.FC = () => {
                       setResolutionNotes(e.target.value);
                       setResolutionError(null);
                     }}
-                    placeholder="Enter resolution notes and operational corrective action..."
+                    placeholder={vt('m9cec0d535975')}
                     className="w-full rounded-[3px] border-2 border-ink bg-white p-2.5 font-archivo text-xs text-ink outline-none focus:border-rust"
                   />
                   {resolutionError && (
@@ -1039,7 +1140,7 @@ export const AssignmentDetailPage: React.FC = () => {
                     disabled={isResolvingIncident}
                     className="h-10 px-4 text-[11.5px] uppercase"
                   >
-                    CANCEL
+                    {vt('mad8d698573fc')}
                   </Button>
                   <Button
                     variant="primary"
@@ -1049,7 +1150,7 @@ export const AssignmentDetailPage: React.FC = () => {
                     disabled={isResolvingIncident}
                     className="h-10 px-6 text-[11.5px] uppercase"
                   >
-                    SUBMIT RESOLUTION
+                    {vt('m06b19322c234')}
                   </Button>
                 </div>
               </div>

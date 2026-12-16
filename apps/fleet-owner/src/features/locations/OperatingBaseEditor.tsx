@@ -6,6 +6,12 @@ import { z } from 'zod';
 import { useMutation } from '@tanstack/react-query';
 import { Button } from '@vt/ui/components/button';
 import { httpClient, generateIdempotencyKey } from '@/api/client/httpClient';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
+
 export interface OperatingBase {
   id: string;
   kind: string;
@@ -92,6 +98,12 @@ export function OperatingBaseEditor({
   onSaved: () => Promise<unknown>;
   onCancel: () => void;
 }) {
+  const workflowText = useWorkflowPresentation();
+
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const {
     register,
     handleSubmit,
@@ -121,9 +133,13 @@ export function OperatingBaseEditor({
     name: ['latitude', 'longitude', 'city', 'addressLine'],
   });
   const [confirmed, setConfirmed] = useState(false),
-    [suggestions, setSuggestions] = useState<
-      { label: string; latitude: number; longitude: number }[]
-    >([]);
+    [searchResult, setSearchResult] = useState<{
+      query: string;
+      items: { label: string; latitude: number; longitude: number }[];
+    } | null>(null);
+  const searchQuery = `${addressLine}, ${city}`.slice(0, 160);
+  const suggestions =
+    searchResult?.query === searchQuery ? searchResult.items : [];
   const pending = useRef<{
     fingerprint: string;
     id: string;
@@ -192,12 +208,27 @@ export function OperatingBaseEditor({
     },
   });
   const search = useMutation({
-    mutationFn: () =>
-      httpClient.get<{ label: string; latitude: number; longitude: number }[]>(
-        '/api/v1/reference/geocode',
-        { params: { q: `${addressLine}, ${city}`.slice(0, 160) } },
-      ),
-    onSuccess: setSuggestions,
+    mutationFn: async (query: string) => {
+      const value = await httpClient.get<unknown>('/api/v1/reference/geocode', {
+        params: { q: query },
+      });
+      if (
+        !Array.isArray(value) ||
+        !value.every(
+          (item) =>
+            item &&
+            typeof item.label === 'string' &&
+            typeof item.latitude === 'number' &&
+            typeof item.longitude === 'number' &&
+            schema.shape.latitude.safeParse(String(item.latitude)).success &&
+            schema.shape.longitude.safeParse(String(item.longitude)).success,
+        )
+      ) {
+        throw new Error(vt('operatingSearchInvalid'));
+      }
+      return value as { label: string; latitude: number; longitude: number }[];
+    },
+    onSuccess: (items, query) => setSearchResult({ query, items }),
   });
   const reverse = useMutation({
     mutationFn: () =>
@@ -209,30 +240,33 @@ export function OperatingBaseEditor({
   const busy = save.isPending;
   return (
     <form
-      className="space-y-3 rounded-lg border p-4"
+      aria-label={vt('operatingBaseEditor')}
+      aria-busy={busy}
+      className="space-y-4 rounded-card border border-line bg-sand-elevated p-4 sm:p-5 [&_button]:min-h-11"
       onSubmit={handleSubmit((v) => save.mutate(v))}
       onChange={() => setConfirmed(false)}
     >
       <h2 className="font-semibold">
-        {base ? 'Revise' : 'Create'} an operational base
+        {base ? vt('mf1323f09f63c') : vt('m4759498ac2a7')} {vt('md46e66d4a0c7')}
       </h2>
-      <p>
-        This is an operational gate, separate from legal/profile/billing
-        addresses. Editing it does not move booked consignments or existing
-        corridor snapshots.
-      </p>
+      <p>{vt('m95ae5bd8ba72')}</p>
       <div className="grid gap-3 sm:grid-cols-2">
-        {textFields.map(([key, label]) => (
-          <label key={key}>
-            {label}
-            <input
-              className="block w-full rounded border p-2"
-              {...register(key)}
-              disabled={busy}
-            />
-            {errors[key] && <span role="alert">{errors[key]?.message}</span>}
-          </label>
-        ))}
+        {textFields
+          .filter(([key]) => ['label', 'city', 'addressLine'].includes(key))
+          .map(([key, label]) => (
+            <label key={key}>
+              {workflowText(label)}
+              <input
+                className="block min-h-11 w-full rounded border border-line bg-white p-2"
+                {...register(key)}
+                aria-invalid={Boolean(errors[key])}
+                disabled={busy}
+              />
+              {errors[key] && (
+                <span role="alert">{workflowError(errors[key]?.message)}</span>
+              )}
+            </label>
+          ))}
       </div>
       <Button
         type="button"
@@ -240,14 +274,20 @@ export function OperatingBaseEditor({
         disabled={
           busy || search.isPending || city.length < 2 || addressLine.length < 4
         }
-        onClick={() => search.mutate()}
+        onClick={() => {
+          setSearchResult(null);
+          search.mutate(searchQuery);
+        }}
       >
-        Search place suggestions
+        {vt('m9746e97c0ee9')}
       </Button>
-      {search.isSuccess && suggestions.length === 0 && (
-        <p>
-          No suggestion available. Enter the exact gate pin manually; a city
-          centre or PIN centroid will not be substituted.
+      {search.isPending && <p role="status">{vt('operatingSearching')}</p>}
+      {search.isSuccess &&
+        searchResult?.query === searchQuery &&
+        suggestions.length === 0 && <p>{vt('mb958eaf8be83')}</p>}
+      {suggestions.length > 0 && (
+        <p className="text-sm font-semibold">
+          {vt('operatingSelectSuggestion')}
         </p>
       )}
       {suggestions.map((s, i) => (
@@ -255,6 +295,8 @@ export function OperatingBaseEditor({
           <Button
             type="button"
             variant="outline"
+            className="h-auto min-h-11 w-full justify-start text-left whitespace-normal"
+            disabled={busy}
             onClick={() => {
               setValue('latitude', s.latitude.toFixed(6));
               setValue('longitude', s.longitude.toFixed(6));
@@ -263,57 +305,115 @@ export function OperatingBaseEditor({
           >
             {s.label}
           </Button>
-          <span className="text-xs">
-            {' '}
-            Suggestion only — review the actual gate.
-          </span>
+          <span className="text-xs"> {vt('m207bbe97d96b')}</span>
         </div>
       ))}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label>
-          Gate latitude
-          <input
-            className="block w-full rounded border p-2"
-            {...register('latitude')}
-            disabled={busy}
-          />
-          {errors.latitude && (
-            <span role="alert">{errors.latitude.message}</span>
-          )}
-        </label>
-        <label>
-          Gate longitude
-          <input
-            className="block w-full rounded border p-2"
-            {...register('longitude')}
-            disabled={busy}
-          />
-          {errors.longitude && (
-            <span role="alert">{errors.longitude.message}</span>
-          )}
-        </label>
-      </div>
-      <Button
-        type="button"
-        variant="outline"
-        disabled={
-          busy ||
-          reverse.isPending ||
-          !schema.shape.latitude.safeParse(latitude).success ||
-          !schema.shape.longitude.safeParse(longitude).success
-        }
-        onClick={() => reverse.mutate()}
+      <details
+        open={Boolean(errors.latitude || errors.longitude)}
+        className="rounded border border-line bg-white p-4"
       >
-        Check nearby address labels
-      </Button>
-      {reverse.data && (
-        <p>
-          Nearby label status: {reverse.data.status}.{' '}
-          {reverse.data.suggestions?.map((s) => s.label).join('; ')} Labels do
-          not verify your gate or change the entered address.
+        <summary className="min-h-11 cursor-pointer font-semibold">
+          {vt('operatingManualPin')}
+        </summary>
+        <div className="space-y-3 pt-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label>
+              {vt('m388bf986387b')}
+              <input
+                className="block min-h-11 w-full rounded border border-line bg-white p-2"
+                {...register('latitude')}
+                aria-invalid={Boolean(errors.latitude)}
+                disabled={busy}
+              />
+              {errors.latitude && (
+                <span role="alert">
+                  {workflowError(errors.latitude.message)}
+                </span>
+              )}
+            </label>
+            <label>
+              {vt('mcc152805a334')}
+              <input
+                className="block min-h-11 w-full rounded border border-line bg-white p-2"
+                {...register('longitude')}
+                aria-invalid={Boolean(errors.longitude)}
+                disabled={busy}
+              />
+              {errors.longitude && (
+                <span role="alert">
+                  {workflowError(errors.longitude.message)}
+                </span>
+              )}
+            </label>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={
+              busy ||
+              reverse.isPending ||
+              !schema.shape.latitude.safeParse(latitude).success ||
+              !schema.shape.longitude.safeParse(longitude).success
+            }
+            onClick={() => reverse.mutate()}
+          >
+            {vt('mdce06278334d')}
+          </Button>
+          {reverse.data && (
+            <p>
+              {vt('m60c23d23eb4c')} {reverse.data.status}.{' '}
+              {reverse.data.suggestions?.map((s) => s.label).join('; ')}{' '}
+              {vt('meda40e4898ea')}
+            </p>
+          )}
+        </div>
+      </details>
+      <details
+        open={textFields.some(
+          ([key]) =>
+            !['label', 'city', 'addressLine'].includes(key) &&
+            Boolean(errors[key]),
+        )}
+        className="rounded border border-line bg-white p-4"
+      >
+        <summary className="min-h-11 cursor-pointer font-semibold">
+          {vt('operatingOptionalDetails')}
+        </summary>
+        <div className="grid gap-3 pt-3 sm:grid-cols-2">
+          {textFields
+            .filter(([key]) => !['label', 'city', 'addressLine'].includes(key))
+            .map(([key, label]) => (
+              <label key={key}>
+                {workflowText(label)}
+                <input
+                  className="block min-h-11 w-full rounded border border-line p-2"
+                  {...register(key)}
+                  aria-invalid={Boolean(errors[key])}
+                  disabled={busy}
+                />
+                {errors[key] && (
+                  <span role="alert">
+                    {workflowError(errors[key]?.message)}
+                  </span>
+                )}
+              </label>
+            ))}
+        </div>
+      </details>
+      <div className="rounded border border-sage/30 bg-green-50 p-4 text-sm">
+        <h3 className="mb-2 font-semibold">{vt('operatingConfirmStep')}</h3>
+        <p className="break-words">
+          {addressLine || vt('operatingAddressMissing')}
+          {city ? `, ${city}` : ''}
         </p>
-      )}
-      <label className="flex gap-2">
+        <p className="mt-1">
+          {vt('operatingSelectedPin', {
+            v0: latitude || '—',
+            v1: longitude || '—',
+          })}
+        </p>
+      </div>
+      <label className="flex min-h-11 items-start gap-2">
         <input
           type="checkbox"
           checked={confirmed}
@@ -323,26 +423,22 @@ export function OperatingBaseEditor({
           }}
           disabled={busy}
         />
-        I checked the exact operating gate and confirm this pin. This is user
-        confirmation, not official or truck-access verification.
+        {vt('m4dfa7ec3c5eb')}
       </label>
       {[save.error, search.error, reverse.error].filter(Boolean).map((e, i) => (
         <p role="alert" key={i}>
-          {e instanceof Error
-            ? e.message
-            : 'Location operation unavailable. Retry after checking the current version.'}
+          {e instanceof Error ? e.message : vt('m3111ad1f32b2')}
         </p>
       ))}
-      <p className="text-xs">
-        Search labels: Geoapify / ORS Pelias, © OpenStreetMap contributors. A
-        failed confirmation leaves a visible unconfirmed draft; retry reuses
-        this attempt. For a stale edit, reload and review the current gate.
-      </p>
-      <div className="flex gap-2">
+      <details className="text-sm text-ink-muted">
+        <summary className="min-h-11 cursor-pointer">
+          {vt('operatingSearchAudit')}
+        </summary>
+        <p>{vt('m99f451651aaf')}</p>
+      </details>
+      <div className="flex min-h-11 items-start gap-2">
         <Button disabled={!confirmed || busy}>
-          {busy
-            ? 'Saving and confirming…'
-            : 'Save and confirm operational base'}
+          {busy ? vt('m4bdf944154da') : vt('mdbd1c0b2d8e7')}
         </Button>
         <Button
           type="button"
@@ -350,7 +446,7 @@ export function OperatingBaseEditor({
           disabled={busy}
           onClick={onCancel}
         >
-          Cancel editor
+          {vt('ma11cb4e4ce6b')}
         </Button>
       </div>
     </form>

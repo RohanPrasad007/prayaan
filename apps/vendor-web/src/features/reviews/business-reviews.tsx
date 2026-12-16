@@ -5,6 +5,11 @@ import { useAuth } from '@/features/auth/auth-context';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { reviewsService } from './service';
+import {
+  useWorkflowError,
+  useWorkflowLocale,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
 
 export function BusinessReviews({
   businessId,
@@ -33,6 +38,12 @@ function Profile({
   label: string;
   viewer: string;
 }) {
+  const workflowLocale = useWorkflowLocale();
+
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const [offset, setOffset] = useState(0);
   const query = useQuery({
     queryKey: ['business-reviews', viewer, businessId, offset],
@@ -43,55 +54,63 @@ function Profile({
   return (
     <section
       className="flex flex-col gap-3 rounded border p-4"
-      aria-label={`Verified reviews for ${label}`}
+      aria-label={vt('m6f69f8143dfe', { v0: label })}
     >
-      <h3 className="font-semibold">{label} · verified transaction reviews</h3>
+      <h3 className="font-semibold">
+        {label} {vt('m660d2cae16ac')}
+      </h3>
       {!viewer ? (
-        <p>Sign in to view business reviews.</p>
+        <p>{vt('mb89a079d0626')}</p>
       ) : query.isPending ? (
-        <p role="status">Loading verified reviews…</p>
+        <p role="status">{vt('mc5bc15e75a97')}</p>
       ) : query.isError ? (
         <>
           <p role="alert">
-            Could not load this profile: {query.error.message}. This is not a
-            zero-rating result.
+            {vt('m4ed0a718bf39')} {workflowError(query.error.message)}
+            {vt('m97aba0e60bae')}
           </p>
           <Button
             type="button"
             variant="outline"
             onClick={() => void query.refetch()}
           >
-            Retry business reviews
+            {vt('m7ba49c79c35c')}
           </Button>
         </>
       ) : query.data ? (
         <>
           <Badge variant="secondary">
             {query.data.metrics.status === 'NO_RATINGS'
-              ? 'No rating history'
+              ? vt('m83477640e459')
               : query.data.metrics.status === 'LIMITED_SAMPLE'
-                ? 'Limited sample'
-                : 'Observed ratings'}
+                ? vt('mef3d0aeba851')
+                : vt('ma45135b25b7a')}
           </Badge>
           <p>
-            {query.data.metrics.sampleCount} published verified{' '}
-            {query.data.metrics.sampleCount === 1 ? 'review' : 'reviews'}
+            {query.data.metrics.sampleCount} {vt('m209f0df2e901')}{' '}
+            {query.data.metrics.sampleCount === 1
+              ? vt('mc97ace4c8fef')
+              : vt('m546410512038')}
           </p>
           {query.data.metrics.sampleCount > 0 && (
             <dl className="grid grid-cols-2 gap-2">
-              <dt>Overall</dt>
-              <dd>{query.data.metrics.overallMean ?? 'Unavailable'} / 5</dd>
-              <dt>Communication</dt>
+              <dt>{vt('m715b1458abbe')}</dt>
               <dd>
-                {query.data.metrics.communicationMean ?? 'Unavailable'} / 5
+                {query.data.metrics.overallMean ?? vt('mca1844969742')} / 5
               </dd>
-              <dt>Timeliness</dt>
-              <dd>{query.data.metrics.timelinessMean ?? 'Unavailable'} / 5</dd>
+              <dt>{vt('m3981a2b9c1ef')}</dt>
+              <dd>
+                {query.data.metrics.communicationMean ?? vt('mca1844969742')} /
+                5
+              </dd>
+              <dt>{vt('m73bf4f45e8d8')}</dt>
+              <dd>
+                {query.data.metrics.timelinessMean ?? vt('mca1844969742')} / 5
+              </dd>
             </dl>
           )}
           <p className="text-sm text-muted-foreground">
-            {query.data.metrics.notice} Ratings are subjective; they do not
-            guarantee future performance.
+            {query.data.metrics.notice} {vt('m5f41fffc4126')}
           </p>
           {query.data.data.map((review) => (
             <article
@@ -99,13 +118,14 @@ function Profile({
               className="flex flex-col gap-1 rounded border p-3"
             >
               <p>
-                Verified completed consignment ·{' '}
-                {new Date(review.createdAt).toLocaleDateString('en-IN')} ·
-                revision {review.version}
+                {vt('maa32d025deb5')}{' '}
+                {new Date(review.createdAt).toLocaleDateString(workflowLocale)}{' '}
+                {vt('mc281c642339e')} {review.version}
               </p>
               <p>
-                Overall {review.overall}/5 · Communication{' '}
-                {review.communication}/5 · Timeliness {review.timeliness}/5
+                {vt('m715b1458abbe')} {review.overall}
+                {vt('m844b79a9582d')} {review.communication}
+                {vt('m0637a2d32c24')} {review.timeliness}/5
               </p>
               {review.comment && (
                 <p className="whitespace-pre-wrap">{review.comment}</p>
@@ -119,7 +139,7 @@ function Profile({
               disabled={query.isFetching}
               onClick={() => void query.refetch()}
             >
-              Refresh business reviews
+              {vt('m94183e64506b')}
             </Button>
             <Button
               type="button"
@@ -127,7 +147,7 @@ function Profile({
               disabled={!offset || query.isFetching}
               onClick={() => setOffset((v) => Math.max(0, v - 20))}
             >
-              Previous reviews
+              {vt('mc5a6f022071b')}
             </Button>
             <Button
               type="button"
@@ -139,7 +159,7 @@ function Profile({
               }
               onClick={() => setOffset((v) => v + 20)}
             >
-              More reviews
+              {vt('m8757e600fcf6')}
             </Button>
           </div>
         </>

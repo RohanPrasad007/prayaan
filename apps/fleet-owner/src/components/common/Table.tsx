@@ -1,6 +1,8 @@
+'use client';
 import React from 'react';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { useWorkflowPresentation } from '@/i18n/workflow-messages';
 
 export interface TableProps extends React.TableHTMLAttributes<HTMLTableElement> {
   isLoading?: boolean;
@@ -20,6 +22,8 @@ export const Table: React.FC<TableProps> = ({
   hasData = true,
   ...props
 }) => {
+  const workflowText = useWorkflowPresentation();
+
   return (
     <div className="w-full overflow-x-auto">
       <table
@@ -52,7 +56,7 @@ export const Table: React.FC<TableProps> = ({
                 colSpan={skeletonCols}
                 className="py-8 text-center font-archivo text-xs font-medium text-ink-muted"
               >
-                {emptyMessage}
+                {workflowText(emptyMessage)}
               </td>
             </tr>
           </tbody>

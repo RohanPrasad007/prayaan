@@ -15,6 +15,32 @@ test('flags new visible static copy and accessibility labels', () => {
     1,
   );
 });
+test('guards native alert actions and share captions without translating phone/data values', () => {
+  assert.equal(
+    untranslatedUiCopy(
+      `Alert.alert(driverCopy('Confirm'), driverCopy('Ready'), [{text: 'New action'}]);`,
+    ).length,
+    1,
+  );
+  assert.equal(
+    untranslatedUiCopy(
+      `sharing.shareAsync(uri, { dialogTitle: 'New share caption' });`,
+    ).length,
+    1,
+  );
+  assert.deepEqual(
+    untranslatedUiCopy(
+      `Alert.alert(driverCopy('Confirm'), customer.name, [{text: driverCopy('Cancel'), onPress: callback}]);`,
+    ),
+    [],
+  );
+  assert.deepEqual(
+    untranslatedUiCopy(
+      `sharing.shareAsync(uri, { dialogTitle: driverCopy('Open or share trip document') });`,
+    ),
+    [],
+  );
+});
 test('allows typed translations, verbatim business expressions and explicit unit/language tokens', () => {
   assert.deepEqual(
     untranslatedUiCopy(

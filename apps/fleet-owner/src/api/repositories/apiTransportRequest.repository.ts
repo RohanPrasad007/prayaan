@@ -27,6 +27,16 @@ export class ApiTransportRequestRepository {
     });
     if (!Array.isArray(list))
       throw new Error('Invalid transport request list response.');
+    if (apiOwnerRepository.getActiveBusinessId() !== businessId)
+      throw new Error('Fleet business changed.');
+    if (
+      list.some(
+        (row) =>
+          (row.owner_business_id || row.ownerBusinessId) &&
+          (row.owner_business_id || row.ownerBusinessId) !== businessId,
+      )
+    )
+      throw new Error('Transport request roster scope could not be confirmed.');
     return list.map(mapTransportRequestFromDb);
   }
 
@@ -88,10 +98,17 @@ export class ApiTransportRequestRepository {
 
   /**
    * Accepts an incoming transport request via POST /api/v1/transport-requests/:id/accept.
-   * If planningState is READY_TO_PLAN, optionally triggers planned trip initialization via POST /api/v1/trips.
+   * Planning is a separate explicit flow; acceptance never invents trip windows.
    */
   async accept(id: string): Promise<TransportRequest> {
+    const businessId = apiOwnerRepository.getActiveBusinessId();
     const existing = await this.getByIdOrFail(id);
+    if (
+      !businessId ||
+      apiOwnerRepository.getActiveBusinessId() !== businessId ||
+      (existing.ownerBusinessId && existing.ownerBusinessId !== businessId)
+    )
+      throw new Error('Transport request business changed.');
     if (existing.status === 'REJECTED') {
       throw new InvalidOperationError(
         'TransportRequest',
@@ -100,33 +117,20 @@ export class ApiTransportRequestRepository {
       );
     }
 
-    const fleetBusinessId =
-      apiOwnerRepository.getActiveBusinessId() || undefined;
+    const fleetBusinessId = businessId;
     // The API claims and accepts the request atomically.
     const acceptResponse = await httpClient.post<any>(
       `/api/v1/transport-requests/${encodeURIComponent(id)}/accept`,
       { fleetBusinessId },
     );
-    if (!acceptResponse?.id || acceptResponse.status !== 'ACCEPTED') {
+    if (
+      acceptResponse?.id !== id ||
+      acceptResponse.owner_business_id !== businessId ||
+      acceptResponse.status !== 'ACCEPTED'
+    ) {
       throw new Error('Invalid transport request acceptance response.');
     }
 
-    // If backend reports consignment is READY_TO_PLAN, attempt planned trip initialization
-    if (acceptResponse?.planningState === 'READY_TO_PLAN') {
-      try {
-        await httpClient.post<any>('/api/v1/trips', {
-          requestId: id,
-          fleetBusinessId,
-          plannedStartAt:
-            existing.origin?.windowStart || new Date().toISOString(),
-          plannedEndAt:
-            existing.destination?.windowStart ||
-            new Date(Date.now() + 24 * 3600000).toISOString(),
-        });
-      } catch {
-        // Trip creation can also occur during vehicle/driver allocation
-      }
-    }
     return mapTransportRequestFromDb(acceptResponse);
   }
 
@@ -135,7 +139,14 @@ export class ApiTransportRequestRepository {
    * Note: Backend schema requires reason string of min 3, max 500 characters.
    */
   async reject(id: string, reason?: string): Promise<TransportRequest> {
+    const businessId = apiOwnerRepository.getActiveBusinessId();
     const existing = await this.getByIdOrFail(id);
+    if (
+      !businessId ||
+      apiOwnerRepository.getActiveBusinessId() !== businessId ||
+      (existing.ownerBusinessId && existing.ownerBusinessId !== businessId)
+    )
+      throw new Error('Transport request business changed.');
     if (existing.status === 'ACCEPTED') {
       throw new InvalidOperationError(
         'TransportRequest',
@@ -144,6 +155,8 @@ export class ApiTransportRequestRepository {
       );
     }
 
+    if (existing.ownerBusinessId !== businessId)
+      throw new Error('Unclaimed requests cannot be declined.');
     const finalReason = reason?.trim();
     if (!finalReason || finalReason.length < 3 || finalReason.length > 500) {
       throw new InvalidOperationError(
@@ -157,7 +170,11 @@ export class ApiTransportRequestRepository {
       `/api/v1/transport-requests/${encodeURIComponent(id)}/reject`,
       { reason: finalReason },
     );
-    if (!updated?.id || updated.status !== 'REJECTED') {
+    if (
+      updated?.id !== id ||
+      updated.owner_business_id !== businessId ||
+      updated.status !== 'REJECTED'
+    ) {
       throw new Error('Invalid transport request rejection response.');
     }
     return mapTransportRequestFromDb(updated);

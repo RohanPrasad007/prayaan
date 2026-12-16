@@ -1,3 +1,4 @@
+'use client';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { FleetTripProgress as Progress } from '@vt/api-contract';
@@ -5,6 +6,11 @@ import { useAuth } from '@/context/AuthContext';
 import { apiOwnerRepository } from '@/api/repositories/apiOwner.repository';
 import { httpClient } from '@/api/client/httpClient';
 import { Button } from '@vt/ui/components/button';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
+
 type Quantity = {
   readonly weightKg: string;
   readonly packageCount: number;
@@ -20,23 +26,29 @@ function Quantities({
   label: string;
   value: Quantity | null;
 }) {
+  const vt = useWorkflowMessages();
+
   return (
     <div>
       <p>
         {label}:{' '}
         {value
-          ? `${value.weightKg} kg · ${value.packageCount} packages`
-          : 'Not recorded'}
+          ? vt('maf6a1d4ad1d2', { v0: value.weightKg, v1: value.packageCount })
+          : vt('mb37c7879f6c3')}
       </p>
       {value?.items.map((i) => (
         <p className="text-sm" key={i.orderItemId}>
-          Item {i.orderItemId}: {i.quantity}
+          {vt('m652bcc3a4784')} {i.orderItemId}: {i.quantity}
         </p>
       ))}
     </div>
   );
 }
 function ProofPhoto({ assetId }: { assetId: string }) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const [link, setLink] = useState<{ url: string; expires: number } | null>(
       null,
     ),
@@ -73,7 +85,7 @@ function ProofPhoto({ assetId }: { assetId: string }) {
   return (
     <div>
       <Button variant="outline" disabled={busy} onClick={() => void prepare()}>
-        {busy ? 'Preparing proof…' : 'Prepare proof photo'}
+        {busy ? vt('mf6b4919ff9d2') : vt('m79ac0c136baf')}
       </Button>
       {link && (
         <a
@@ -89,20 +101,21 @@ function ProofPhoto({ assetId }: { assetId: string }) {
             }
           }}
         >
-          Open proof photo
+          {vt('m9414db2da7f5')}
         </a>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{workflowError(error)}</p>}
     </div>
   );
 }
 function RevisionNotice({ version }: { version: number }) {
+  const vt = useWorkflowMessages();
+
   const [openedVersion] = useState(version);
   return openedVersion !== version ? (
     <p role="alert">
-      Trip revision changed from {openedVersion} to {version}. The progress
-      below is refreshed; reload any open planning or handover form before
-      acting.
+      {vt('m3689b67af8c0')} {openedVersion} {vt('m663ea1bfffe5')} {version}
+      {vt('m3d49b42ea4d4')}
     </p>
   ) : null;
 }
@@ -132,6 +145,10 @@ function Scoped({
   userId: string;
   businessId: string;
 }) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const query = useQuery({
     queryKey: ['fleet', 'trip-progress', userId, businessId, tripId],
     queryFn: async ({ signal }) => {
@@ -161,47 +178,36 @@ function Scoped({
   if (query.isSuccess && query.data === null) return null;
   return (
     <section
-      aria-label="Trip stop and cargo progress"
+      aria-label={vt('m17d87e07f2f7')}
       className="space-y-4 rounded border p-4"
     >
-      <h2 className="font-bold">Route, stop and consignment progress</h2>
+      <h2 className="font-bold">{vt('mf6ab92a14b86')}</h2>
       <Button
         variant="outline"
         disabled={query.isFetching}
         onClick={() => void query.refetch()}
       >
-        Refresh trip progress
+        {vt('md8ec7da55171')}
       </Button>
-      {query.isPending && (
-        <p role="status">Loading current route and cargo progress…</p>
-      )}
+      {query.isPending && <p role="status">{vt('m8c27e84189af')}</p>}
       {query.isError && (
         <p role="alert">
-          Current progress unavailable. {query.error.message} Refresh before
-          relying on earlier route details.
+          {vt('m6a04c1eae494')} {workflowError(query.error.message)}{' '}
+          {vt('mf35154ac46fb')}
         </p>
       )}
       {data && (
         <>
           <RevisionNotice version={data.tripVersion} />
           <p>
-            Trip revision {data.tripVersion} · route revision{' '}
+            {vt('m0e157b136024')} {data.tripVersion} {vt('mb03192685410')}{' '}
             {data.routeRevision} · {data.tripStatus}
           </p>
-          <p className="text-sm">
-            This view reloads saved progress every 15 seconds. After a route
-            revision, refresh any open planning or handover form; older versions
-            cannot authorize a different stop.
-          </p>
-          {data.waiting && (
-            <p role="status">
-              Current pickup is waiting for Seller readiness. No automatic
-              skipping or delivery completion.
-            </p>
-          )}
+          <p className="text-sm">{vt('m2afdfe5bc579')}</p>
+          {data.waiting && <p role="status">{vt('m714cc24441f1')}</p>}
           {data.exceptions.length > 0 && (
-            <div aria-label="Trip exceptions">
-              <h3 className="font-semibold">Exceptions</h3>
+            <div aria-label={vt('m69b533fb8507')}>
+              <h3 className="font-semibold">{vt('ma0c002f91bf9')}</h3>
               {data.exceptions.map((e) => (
                 <p key={e.id}>
                   {e.kind} · {e.status}: {e.description}
@@ -209,9 +215,7 @@ function Scoped({
               ))}
             </div>
           )}
-          <h3 className="font-semibold">
-            Planned route order and actual stop state
-          </h3>
+          <h3 className="font-semibold">{vt('ma47708eb03e9')}</h3>
           <ol className="space-y-3">
             {data.stops.map((s) => {
               const cargo = data.consignments.find((c) =>
@@ -225,31 +229,31 @@ function Scoped({
                   <p>
                     {s.sequence + 1}. {s.kind} · {s.label} ·{' '}
                     {s.completed
-                      ? 'Completed'
+                      ? vt('m22a970d2e5b1')
                       : s.preparedAt
-                        ? 'Prepared · receipt pending'
-                        : 'Pending'}
+                        ? vt('ma7229f0ad431')
+                        : vt('m331551b0de41')}
                   </p>
                   <p>
-                    Load:{' '}
+                    {vt('mcff13d432bf1')}{' '}
                     {s.cargoIds
                       .map(
                         (id) =>
                           data.consignments.find((c) => c.id === id)
                             ?.publicRef ?? id,
                       )
-                      .join(', ') || 'Transit waypoint'}
+                      .join(', ') || vt('m96086cba1f52')}
                   </p>
                   {drop && (
                     <>
                       <p>
-                        Booked allocation: {drop.plannedWeightKg} kg ·{' '}
-                        {drop.plannedPackageCount} packages ·{' '}
-                        {drop.plannedVolumeM3} m³
+                        {vt('m17585be80ed6')} {drop.plannedWeightKg}{' '}
+                        {vt('m3fb505e73c76')} {drop.plannedPackageCount}{' '}
+                        {vt('m704d628f4466')} {drop.plannedVolumeM3} m³
                       </p>
                       {drop.items.map((i) => (
                         <p className="text-sm" key={i.orderItemId}>
-                          Planned item {i.orderItemId}: {i.quantity}
+                          {vt('m6557677e8574')} {i.orderItemId}: {i.quantity}
                         </p>
                       ))}
                     </>
@@ -257,23 +261,25 @@ function Scoped({
                   <Quantities
                     label={
                       s.kind === 'PICKUP'
-                        ? 'Measured loaded'
-                        : 'Measured unloaded'
+                        ? vt('m575c6443840f')
+                        : vt('mbd3bbb2a808e')
                     }
                     value={s.measurement}
                   />
                   {s.measurement && (
                     <p>
-                      Measurement: {s.measurement.status}. Measurement evidence:{' '}
-                      {s.measurement.evidenceId ?? 'Not recorded'}
+                      {vt('m8435fb737c35')} {s.measurement.status}
+                      {vt('mff0b75d7f195')}{' '}
+                      {s.measurement.evidenceId ?? vt('mb37c7879f6c3')}
                     </p>
                   )}
                   <p>
-                    Proof:{' '}
+                    {vt('mfa8f34ad8c8f')}{' '}
                     {s.evidenceId
-                      ? `Recorded (${s.evidenceId})`
-                      : 'Not recorded'}{' '}
-                    · Receiver receipt: {s.receiptVerifiedAt ?? 'Not confirmed'}
+                      ? vt('ma925ddd2c253', { v0: s.evidenceId })
+                      : vt('mb37c7879f6c3')}{' '}
+                    {vt('m9be9362a14bc')}{' '}
+                    {s.receiptVerifiedAt ?? vt('mbc1c29a467ae')}
                   </p>
                   {s.proofMediaAssetId && (
                     <ProofPhoto
@@ -283,9 +289,8 @@ function Scoped({
                   )}
                   {s.completed && (
                     <p>
-                      Completion time:{' '}
-                      {s.completedAt ??
-                        'Historical evidence; timestamp unavailable'}
+                      {vt('mc291e4e4aa7c')}{' '}
+                      {s.completedAt ?? vt('mc3e7fa64615a')}
                     </p>
                   )}
                 </li>
@@ -294,82 +299,72 @@ function Scoped({
           </ol>
           <details>
             <summary className="min-h-11 cursor-pointer">
-              Actual evidenced completion order
+              {vt('me32ca5728c22')}
             </summary>
             <ol>
               {data.actualOrder.map((s) => (
                 <li key={s.stopId}>
                   {data.stops.find((stop) => stop.id === s.stopId)?.label ??
                     s.stopId}{' '}
-                  ·{' '}
-                  {s.completedAt ??
-                    'Historical timestamp unavailable; exact chronology unknown'}
+                  · {s.completedAt ?? vt('m1e98429e34af')}
                 </li>
               ))}
             </ol>
           </details>
-          <h3 className="font-semibold">Each consignment</h3>
+          <h3 className="font-semibold">{vt('md5e7e4e51f67')}</h3>
           {data.consignments.map((c) => (
             <article
-              aria-label={`Progress ${c.publicRef}`}
+              aria-label={vt('m4e8b5fb3d4ef', { v0: c.publicRef })}
               className="space-y-2 rounded border p-3"
               key={c.id}
             >
               <h4 className="font-semibold">
                 {c.publicRef} · {c.status}
               </h4>
-              <p>Pickup: {c.pickupState.replace(/_/g, ' ').toLowerCase()}</p>
-              {c.reviewRequired && (
-                <p role="alert">
-                  Quantity review required. Recorded quantities are provisional
-                  until resolved.
-                </p>
-              )}
-              <Quantities label="Actual loaded" value={c.loaded} />
-              <Quantities label="Physically unloaded" value={c.unloaded} />
-              <Quantities
-                label="Not yet physically unloaded"
-                value={c.remaining}
-              />
+              <p>
+                {vt('m850508a3e8fb')}{' '}
+                {c.pickupState.replace(/_/g, ' ').toLowerCase()}
+              </p>
+              {c.reviewRequired && <p role="alert">{vt('me5f3bed6845c')}</p>}
+              <Quantities label={vt('m145941533006')} value={c.loaded} />
+              <Quantities label={vt('m9b581aafc5af')} value={c.unloaded} />
+              <Quantities label={vt('mf3db482c343d')} value={c.remaining} />
               {c.splitState && (
                 <p>
-                  Split receipt progress:{' '}
+                  {vt('m0b9f34c25c5c')}{' '}
                   {c.splitState.drops.filter((d) => d.receipt).length} /{' '}
-                  {c.splitState.drops.length}. Capacity remains conservatively
-                  reserved through the final drop, independently of other
-                  consignments.
+                  {c.splitState.drops.length}
+                  {vt('mb136a6e0603b')}
                 </p>
               )}
               {c.splitState?.reconciliation && (
                 <p>
-                  Accounted shortage: {c.splitState.reconciliation.weightKg} kg
-                  · {c.splitState.reconciliation.packageCount} packages.{' '}
-                  {c.splitState.reconciliation.reason}. This is not a physical
-                  unload.
+                  {vt('ma88df31af066')} {c.splitState.reconciliation.weightKg}{' '}
+                  {vt('m3fb505e73c76')}{' '}
+                  {c.splitState.reconciliation.packageCount}{' '}
+                  {vt('m4b2249b3ad8a')} {c.splitState.reconciliation.reason}
+                  {vt('m7a5e28b01ddb')}
                 </p>
               )}
             </article>
           ))}
           <details>
             <summary className="min-h-11 cursor-pointer">
-              Cargo by booked leg
+              {vt('mb4f5809f08c0')}
             </summary>
-            <p>
-              Planning reservation and recorded quantities are separate.
-              Recorded remainders use current audited measurements at preceding
-              drops; they are not historical GPS telemetry or proof of receipt.
-              Future unmeasured drops do not reduce cargo.
-            </p>
+            <p>{vt('m3958665c4d9e')}</p>
             {data.legs.map((l) => (
               <article className="rounded border p-3" key={l.id}>
                 <h4>
-                  Leg {l.sequence + 1}:{' '}
+                  {vt('m7c94ee113e1b')} {l.sequence + 1}:{' '}
                   {data.stops.find((s) => s.id === l.fromStopId)?.label} →{' '}
                   {data.stops.find((s) => s.id === l.toStopId)?.label}
                 </h4>
                 <p>
-                  Reserved: {l.plannedWeightKg} kg · {l.plannedVolumeM3} m³ ·{' '}
-                  {l.plannedPackageCount ?? 'Unknown'} packages
+                  {vt('m061080cae919')} {l.plannedWeightKg}{' '}
+                  {vt('m3fb505e73c76')} {l.plannedVolumeM3} m³ ·{' '}
+                  {l.plannedPackageCount ?? vt('mb764cdc0eab7')}{' '}
+                  {vt('mb28b1ed9821f')}
                 </p>
                 {l.recordedCargo.map((c) => (
                   <div key={c.consignmentId}>
@@ -377,12 +372,10 @@ function Scoped({
                       {data.consignments.find(
                         (item) => item.id === c.consignmentId,
                       )?.publicRef ?? c.consignmentId}
-                      {c.reviewRequired
-                        ? ' · Provisional / review required'
-                        : ''}
+                      {c.reviewRequired ? vt('md1ff04dd42a8') : ''}
                     </p>
                     <Quantities
-                      label="Recorded remainder after preceding drops"
+                      label={vt('mf5ca23b3dc2f')}
                       value={c.remaining}
                     />
                   </div>

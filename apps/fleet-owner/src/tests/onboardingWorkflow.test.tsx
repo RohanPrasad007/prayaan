@@ -3,7 +3,8 @@ import {
   onboardingFleetFixture,
 } from './fixtures/fleet-identity';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
+import { renderFleetLanguage as render } from './render-fleet-language';
 import { MemoryRouter, Routes, Route } from 'react-router';
 import { OnboardingPage } from '@/app/(onboarding)/onboarding/view';
 import { DashboardPage } from '@/app/(portal)/dashboard/view';
@@ -432,9 +433,15 @@ describe('Fleet Owner Onboarding Flow & UUID Business Guard', () => {
       });
       expect(submit).toBeDisabled();
       rejectRegistration(new Error('Onboarding unavailable'));
-      expect(
-        await screen.findByText('Onboarding unavailable'),
-      ).toBeInTheDocument();
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'FLEET_ONBOARDING_FAILED',
+      );
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Failed to complete fleet business onboarding',
+      );
+      expect(screen.getByRole('alert')).not.toHaveTextContent(
+        'Onboarding unavailable',
+      );
       await waitFor(() => expect(submit).not.toBeDisabled());
     });
 

@@ -1,7 +1,7 @@
 import AsyncStorage from '@/src/storage/compatible-storage';
 import { create } from 'zustand';
 
-export type DriverLanguage = 'en' | 'hi';
+export type DriverLanguage = 'en' | 'hi' | 'kn';
 const key = 'vt_driver_language';
 type Storage = Pick<typeof AsyncStorage, 'getItem' | 'setItem'>;
 interface LanguageState {
@@ -22,12 +22,19 @@ export function createDriverLanguageStore(storage: Storage) {
     saveError: false,
     hydrate: () => {
       if (get().hydrated) return Promise.resolve();
+      if (revision > 0) {
+        set({ hydrated: true });
+        return Promise.resolve();
+      }
       if (!hydration) {
         const started = revision;
         hydration = storage
           .getItem(key)
           .then((value) => {
-            if (started === revision && (value === 'en' || value === 'hi'))
+            if (
+              started === revision &&
+              (value === 'en' || value === 'hi' || value === 'kn')
+            )
               set({ language: value });
           })
           .catch(() => {

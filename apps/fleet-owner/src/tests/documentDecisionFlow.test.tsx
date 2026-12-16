@@ -105,7 +105,7 @@ it('shows passing manual inspection separately from pending entity approval and 
   fireEvent.click(
     screen.getByRole('button', { name: 'Refresh review status' }),
   );
-  await screen.findByRole('link', { name: 'Upload replacement' });
+  await screen.findAllByRole('link', { name: 'Upload replacement' });
   expect(screen.getByText('0 / 4 CURRENT MANUAL REVIEWS')).toBeVisible();
   const reviewDetails = screen.getAllByText('Review details')[0];
   expect(reviewDetails.closest('details')).not.toHaveAttribute('open');
@@ -125,7 +125,7 @@ it('a pending replacement wins over a historical passing document', async () => 
   page();
   await screen.findByTestId('vehicle-detail-page');
   expect(screen.getByText('0 / 4 CURRENT MANUAL REVIEWS')).toBeVisible();
-  const rcRow = screen
+  const rcRow = within(screen.getByTestId('vehicle-compliance-table'))
     .getByText('Registration Certificate (RC)')
     .closest('tr')!;
   expect(within(rcRow).getByText('replacement.pdf')).toBeVisible();

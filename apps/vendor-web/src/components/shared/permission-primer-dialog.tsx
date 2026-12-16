@@ -12,6 +12,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Bell, Camera, ShieldCheck, Check } from 'lucide-react';
 import { BRAND_CONFIG } from '@/config/brand';
+import { useWorkflowMessages } from '@/i18n/workflow-messages';
 
 interface PermissionPrimerDialogProps {
   open: boolean;
@@ -24,6 +25,8 @@ export function PermissionPrimerDialog({
   onOpenChange,
   onContinue,
 }: PermissionPrimerDialogProps) {
+  const vt = useWorkflowMessages();
+
   const [notificationsGranted, setNotificationsGranted] = useState(false);
   const [cameraGranted, setCameraGranted] = useState(false);
 
@@ -56,12 +59,11 @@ export function PermissionPrimerDialog({
               <ShieldCheck className="h-5 w-5" />
             </div>
             <DialogTitle className="font-space text-lg font-bold text-foreground">
-              Enable Vendor Capabilities
+              {vt('m7a5ce702a7f6')}
             </DialogTitle>
           </div>
           <DialogDescription className="text-xs text-muted-foreground">
-            {BRAND_CONFIG.name} requests contextual device permissions to ensure
-            smooth order tracking and dispatch evidence capture.
+            {BRAND_CONFIG.name} {vt('m8642b10a25f2')}
           </DialogDescription>
         </DialogHeader>
 
@@ -73,16 +75,15 @@ export function PermissionPrimerDialog({
             </div>
             <div className="flex-1 text-xs">
               <h5 className="flex items-center justify-between font-bold text-foreground">
-                <span>Order & Milestone Notifications</span>
+                <span>{vt('m0807e33f996f')}</span>
                 {notificationsGranted && (
                   <span className="flex items-center gap-0.5 font-mono text-[10px] font-bold text-[#15803D]">
-                    <Check className="h-3 w-3" /> Enabled
+                    <Check className="h-3 w-3" /> {vt('m92c1cdfdf4cb')}
                   </span>
                 )}
               </h5>
               <p className="mt-0.5 font-sans text-[11px] leading-relaxed text-muted-foreground">
-                Receive instant alerts for vehicle dispatch arrivals,
-                counteroffers, and daily asking-price updates.
+                {vt('m1bd7b8f56ec1')}
               </p>
             </div>
           </div>
@@ -94,16 +95,15 @@ export function PermissionPrimerDialog({
             </div>
             <div className="flex-1 text-xs">
               <h5 className="flex items-center justify-between font-bold text-foreground">
-                <span>Evidence & Document Attachment</span>
+                <span>{vt('me36a6d83d457')}</span>
                 {cameraGranted && (
                   <span className="flex items-center gap-0.5 font-mono text-[10px] font-bold text-[#15803D]">
-                    <Check className="h-3 w-3" /> Enabled
+                    <Check className="h-3 w-3" /> {vt('m92c1cdfdf4cb')}
                   </span>
                 )}
               </h5>
               <p className="mt-0.5 font-sans text-[11px] leading-relaxed text-muted-foreground">
-                Upload weighbridge slips, packaging photos, and shortage
-                evidence when receiving consignments.
+                {vt('m4e55671a38d7')}
               </p>
             </div>
           </div>
@@ -116,10 +116,10 @@ export function PermissionPrimerDialog({
             onClick={handleSkip}
             className="text-[#475D50]"
           >
-            Not Now (Continue with limitations)
+            {vt('m92b3a66dbaf4')}
           </Button>
           <Button size="sm" onClick={handleEnablePermissions}>
-            Enable Permissions
+            {vt('m82b7b662ceb2')}
           </Button>
         </DialogFooter>
       </DialogContent>

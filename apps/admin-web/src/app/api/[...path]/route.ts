@@ -1,4 +1,5 @@
 import { BRAND_NAME } from '@/config/brand';
+import { resolveLanguage } from '@vt/i18n';
 import type { NextRequest } from 'next/server';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -16,6 +17,8 @@ async function proxy(
   const { path } = await context.params;
   const authPath = path.join('/');
   const allowed =
+    (authPath === 'auth/judge-sign-in' && request.method === 'POST') ||
+    (authPath === 'auth/get-session' && request.method === 'GET') ||
     [
       'auth/email-otp/send-verification-otp',
       'auth/sign-in/email-otp',
@@ -48,6 +51,7 @@ async function proxy(
       return Response.json(
         {
           error: {
+            code: 'ADMIN_EMAIL_NOT_APPROVED',
             message: `This email is not approved for ${BRAND_NAME} Operations`,
           },
         },
@@ -73,6 +77,10 @@ async function proxy(
     upstream,
   );
   const headers = new Headers();
+  headers.set(
+    'X-VT-Language',
+    resolveLanguage(request.headers.get('X-VT-Language')),
+  );
   for (const name of [
     'accept',
     'content-type',

@@ -17,6 +17,16 @@ is labelled with its timestamp and accuracy; the circle radius uses metres
 exactly. GPS capture/upload and offline queue confirmation remain separate.
 An external map's blue dot does not establish uploaded VT telemetry.
 
+Active Trip and navigation read stored GPS through the existing authorized
+`GET /api/v1/driver/trips/:tripId/location`, validating both Driver and trip.
+The shared GPS panel distinguishes OS permission, fresh acquisition, uploading,
+durably queued data and actual server confirmation. Capture age and reported
+accuracy stay visible even when uploaded data is stale/coarse. Retry never
+replaces capture time with upload time. Sync Queue uses the original queued event
+and only shows Uploaded after acknowledgement; a new failed attempt retires the
+prior success label. See the [14 December implementation and evidence](../../testing/ux/driver-gps-connectivity/verification.md)
+and [Rohan's independent acceptance](https://trello.com/c/jrhwuyMg).
+
 Labels are JSON-escaped and inserted through `textContent`. WebView/script/tile
 failures show an unavailable state. Native map failures expose Retry; the web
 iframe displays its own tile-failure notice. Leaflet and OSM attribution remain

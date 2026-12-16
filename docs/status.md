@@ -1,9 +1,458 @@
-# VT project status
+# Project status
+
+Use [Prayaan Links](https://prayaan-links.vercel.app) for all workspaces and [Prayaan Driver](https://prayaan-driver.vercel.app/driver.html) for Android. See the [domain and deployment record](operations/fresh-hosting-2026-12-16.md). [Hosted judge access](testing/judge-demo.md) is enabled for seven synthetic accounts through 23 December 2026 at 05:39 UTC, including a shared staging Admin. Ordinary accounts still require OTP. The [Expo Driver project](https://expo.dev/accounts/lakshay52800/projects/vt-driver) belongs to the organization.
+
+## Product feedback — 16 December 2026
+
+[Feedback implementation and merge review](testing/product-feedback.md) cover
+Vendor/Fleet/Driver submissions and Admin conversations, assignment, status,
+private notes, scope isolation and exact retry. PR#663 review fixed private-note
+exposure on creation replay and included the actual restricted runtime role in
+migration policies/grants. Local app/API suites and isolated HTTP/PostgreSQL checks
+passed. Fresh-hosting verification found that the canonical database has only
+`prayaan_api`, so the migration now targets whichever supported restricted roles
+actually exist. The exact corrected migration was applied to canonical
+`vt-staging` on 16 December. Live sign-in/device acceptance remains.
+
+## Fresh hosting — 16 December 2026
+
+The previous Vercel account is paused after exhausting its free Active CPU quota.
+Fresh `vt-api`, `vt-fleet-owner` and `vt-vendor-web` projects reached READY in
+the BEFALL account's `lakshay-goyal1` team. Environments were imported privately;
+the database remains `vt-staging` / `tester` / `akshaytester5280@gmail.com`.
+See the [deployment record](operations/fresh-hosting-2026-12-16.md) for verified
+release URLs, source revisions and remaining acceptance. Public health, database,
+auth rejection, web login/proxy and CORS smoke checks pass. The existing worker
+schedule targets the new API; Mumbai function placement and a 30-second pg_net
+timeout address cross-region latency and observed request timeout.
+Driver keeps the existing Expo project; its new development and standalone test
+builds are FINISHED against the new API, and both APK downloads returned HTTP 200.
+The standalone APK runs without Metro. Rohan is assigned to
+[independent release QA](https://trello.com/c/Ng6C0vJi). The [Admin login](https://prayaan-admin.vercel.app/login)
+uses the same API via a server proxy. Its fixed roster permits one Super Admin
+and three Admins after email verification. Hosted staff sign-in is pending.
+The 37 historical events completed with zero eligible email deliveries. The
+Wheat watch stored 50 prices and the operational endpoint returned `ok` with
+no alerts. Ten consecutive scheduled HTTP responses succeeded after earlier
+intermittent HTTP/2 failures. Continue monitoring transport and device QA.
+
+## Admin Staff Access — 15 December 2026
+
+[Implementation and evidence](testing/ux/admin-staff-access/verification.md) cover
+verified identity and current/proposed access before reason/confirmation,
+protected fixed roles, exact uncertain retries and confirmed-write/readback
+recovery without duplicate grants. [Rohan QA](https://trello.com/c/YljEcq1T) is
+Review; actual membership awaits browser access. No API/migration/env change.
+
+## Admin Audit — 15 December 2026
+
+[Implementation and evidence](testing/ux/admin-audit/verification.md) cover readable
+actions/current directory names, original reasons and disclosed IDs, responsive
+immutable history, India time and bounded pagination. Directory failure never
+hides events. [Rohan QA](https://trello.com/c/O7a1A8EE) is Review; actual membership
+awaits browser access. No API, migration, env or permission change.
+
+## Admin Operations — 15 December 2026
+
+[Implementation and evidence](testing/ux/admin-operations/verification.md) cover
+failure-focused jobs/outbox cards, current source observation/page count,
+pending/processed/dead-letter distinctions, safe metadata disclosures and valid
+affected-record links. No retry/requeue or delivery guarantee is invented.
+[Rohan QA](https://trello.com/c/NFUBG4dK) is Review; actual membership awaits browser
+access. No API, migration, env, dependency, worker-policy or permission change.
+
+## Admin exact lookup — 15 December 2026
+
+[Implementation and evidence](testing/ux/admin-exact-lookup/verification.md) cover
+exact-reference versus Records discovery guidance, useful not-found recovery,
+validated type/reference/UUID replies, lifecycle summaries and a safe workspace
+return preserving lookup context. Existing request retirement, role and audit
+semantics remain. [Rohan QA](https://trello.com/c/xY90UR7f) is Review; actual
+membership awaits browser access. No API, migration, env or permission change.
+
+## Admin Records — 15 December 2026
+
+[Implementation and evidence](testing/ux/admin-records/verification.md) cover
+type-specific lifecycle summaries, technical disclosures, exact relationship
+identity/bounds checks and party-reported bank states with exact paise. Records
+and the Case business picker now use the actual Records API `label` field.
+[Rohan QA](https://trello.com/c/0rAPkTiy) is Review; actual membership awaits browser
+access. No API, migration, env, dependency, permission or financial-policy change.
+
+## Admin case workspace — 14 December 2026
+
+[Implementation and evidence](testing/ux/admin-case-workspace/verification.md)
+cover supported customer-status filters, explicit business name/reference lookup
+to canonical case scope, responsive case cards and separate customer report,
+internal notes and internal triage. Failed readback hides stale report/actions.
+Existing exact retries, permissions and customer-outcome separation remain.
+[Rohan QA](https://trello.com/c/onNrK7e2) is Review; actual membership awaits browser
+access. No API, migration, env, dependency or customer-policy change.
+
+## Admin rating moderation — 14 December 2026
+
+[Implementation and evidence](testing/ux/admin-rating-moderation/verification.md)
+cover original review/subject/publication prominence, explicit Hide/Publish
+outcomes, exact selected-revision context and readable reasoned history.
+Versioned server moderation and unknown-outcome replay remain unchanged.
+[Rohan QA](https://trello.com/c/1y2p47Wq) is Review; actual membership awaits
+browser access. Hosted/fluent/public readback acceptance remains independent.
+No API, migration, env, dependency or permission change.
+
+## Admin party e-way review — 14 December 2026
+
+[Implementation and evidence](testing/ux/admin-eway-review/verification.md) cover
+structured bill/vehicle/validity/applicability context, larger private evidence,
+specific decision blockers and readable disclosed history. Existing rejection,
+version, independence and exact-retry rules remain. [Rohan QA](https://trello.com/c/HKQs9QFb)
+is in Review; actual membership awaits browser access. Hosted, real-document,
+screen-reader and fluent acceptance remain separate. No API, migration, env,
+dependency or access change.
+
+## Admin document queue/detail — 14 December 2026
+
+[Implementation and evidence](testing/ux/admin-document-queue/verification.md)
+cover document-first cards, business and expiry context, distinct recorded review
+versus final approval, grouped filters and exact-workspace/return navigation.
+Legacy detail retains private manual reviews and secondary metadata/history;
+invalid references preserve sanitized local return filters without evidence reads.
+Independent [Rohan QA](https://trello.com/c/2qQq0ZcO) is in Review with his owner
+label; actual membership awaits browser access. Hosted/fluent acceptance remains
+separate. No API, migration, dependency, environment or approval-policy change.
+
+## Admin Driver/vehicle workspace — 14 December 2026
+
+[Workspace implementation and verification](testing/ux/admin-entity-workspace/verification.md)
+cover the navigable document checklist, retained review drafts, larger private
+preview, saved-review/expiry context and inline final-decision blockers. Existing
+independence, evidence, version and retry rules remain. Independent
+[Rohan QA](https://trello.com/c/VjleDLHf) is in Review with his owner label;
+actual member assignment awaits browser access. Hosted/fluent usability remains
+separate. No API, migration, dependency, environment or policy change.
+
+## Admin Driver/vehicle queue — 14 December 2026
+
+[Queue implementation and evidence](testing/ux/admin-entity-queue/verification.md)
+record identity-first cards, grouped search/filters, document disclosures and
+valid-progress checks separating readiness from actual approval. Existing order,
+scope and exact document/return navigation remain. Independent
+[Rohan QA](https://trello.com/c/oCq1m7aA) is in Review with his owner label;
+actual member assignment requires browser access. Hosted/fluent usability remains
+separate. No API, migration, dependency, environment or policy change.
+
+## Admin Review Desk — 14 December 2026
+
+[Review Desk implementation and evidence](testing/ux/admin-review-desk/verification.md)
+provide a clear Driver/vehicle primary workflow, separate manual e-way/rating
+guidance and honest unavailable counts. E-way/rating details now preserve their
+supported queue filters/page with restricted return URLs. All 65 selected browser
+scenarios and type/lint/i18n/guard checks passed, including responsive axe checks.
+[Rohan QA](https://trello.com/c/lRHa816p) remains in Review with his owner label;
+actual member assignment awaits browser access. Hosted/fluent acceptance remains
+separate. No API, migration, dependency, environment or policy change.
+
+## Admin Overview — 14 December 2026
+
+[Overview implementation and verification](testing/ux/admin-overview/verification.md)
+separate OPEN customer cases from worker/jobs/outbox health, provide exact queue
+links and preserve unknown/partial/stale states and safe refresh recovery. Local
+Admin type/lint/i18n checks and 61 browser scenarios passed. Independent
+[Rohan QA](https://trello.com/c/d5qUI1G6) is in Review with his owner label;
+actual member assignment requires browser access. Hosted/fluent usability remains
+separate. No API, migration, dependency or environment change.
+
+## Admin sign-in and denied access — 14 December 2026
+
+[Implementation and verification](testing/ux/admin-login-access/verification.md)
+cover clear email/OTP/staff stages, challenge and rate-limit recovery, duplicate
+submission protection, current denied identity and safe account switching. Staff
+permissions remain fixed. [Rohan QA](https://trello.com/c/sFKnOiUn) is in Review
+with his owner label; actual member assignment awaits the requested BEFALL browser
+connection. Hosted/live-provider and fluent acceptance remain independent.
+
+## Driver GPS and connectivity — 14 December 2026
+
+[GPS and connectivity verification](testing/ux/driver-gps-connectivity/verification.md)
+records shared capture/permission/upload states, exact server acknowledgement,
+authorized GPS readback, real observation age/accuracy and scoped queue recovery.
+All 577 Driver tests, typecheck, zero-warning lint and web export passed, with
+controlled mobile/desktop screenshots. Independent [Rohan QA](https://trello.com/c/jrhwuyMg)
+is assigned in Review; physical Android, real offline/reconnect and fluent
+acceptance remain separate. No API, migration, dependency or environment change.
+
+## Vendor and Driver redesign integration — 14 December 2026
+
+The [combined integration review](testing/vendor-driver-pr-merge-2026-12-14.md)
+tracks nine Vendor and thirteen Driver PRs, their original per-screen evidence,
+restored localization after conflict resolution and independent acceptance limits.
+Driver's full 546-test suite and web export passed; Vendor's 910 tests and
+production build passed, alongside 23 API financial-scope tests. All 33 selected
+browser scenarios passed across the full run and focused rechecks. Hosted
+deployment remains subject to Vercel's account
+block; physical Android and fluent review are separate from local implementation.
+
+## Fleet Select Vehicle / Pooling — 14 December 2026
+
+[Vehicle selection and pooling review](testing/ux/fleet-vehicle-selection/verification.md)
+is delivered in [PR #644](https://github.com/LaKsHaY5280/vt/pull/644) and
+now provide explicit available/travelling paths, exact vehicle-ID navigation,
+source GPS/search limits and one geometry/stop/timing/capacity preview beside its
+actions. Current fit, freight, discovery, preview-version and idempotency checks
+remain authoritative. Late/foreign context and mismatched claim responses cannot
+confirm another trip. The five dependent Fleet PRs #639–#643 were reviewed and
+merged first; their database-test/hosted limits are recorded with the evidence.
+[Rohan QA](https://trello.com/c/eWZF32QI) remains Review/incomplete with his owner
+label. Actual member assignment is pending because browser access became
+unavailable; the label is not proof of member assignment.
+
+## Fleet Request Details — 14 December 2026
+
+The [Request Details implementation](testing/ux/fleet-request-detail/verification.md),
+delivered in [PR #633](https://github.com/LaKsHaY5280/vt/pull/633),
+separates early transport planning from pickup readiness, surfaces authoritative
+existing-plan/assignment recovery and puts cargo/gates/approved freight before
+secondary road, fit and bank context. Closed/unknown requests cannot fall through
+to acceptance. Scoped confirmations retain drafts on failure, require readback
+before retry and preserve cargo after partial decision responses. Independent
+[Rohan QA](https://trello.com/c/BwHSmqjA) is assigned in Review and remains separate;
+no API, migration, environment or dependency change.
+
+## Fleet Transport Requests queue — 14 December 2026
+
+The [request queue implementation](testing/ux/fleet-request-queue/verification.md)
+is delivered in [PR #631](https://github.com/LaKsHaY5280/vt/pull/631). It
+prioritizes actionable returned requests, separates freight/readiness/ownership,
+preserves exact cargo units and provides real scoped accept/decline confirmations.
+Acceptance no longer creates a draft trip with invented windows. Failed writes
+retain drafts and require readback before retry; refresh preserves filters.
+Pooling remains available separately. [Rohan QA](https://trello.com/c/NHyxwHJ5)
+is assigned in Review; independent acceptance remains separate;
+no API, migration, environment or dependency change.
+
+## Fleet Drivers list/detail — 14 December 2026
+
+The [Drivers implementation](testing/ux/fleet-drivers/verification.md), delivered in [PR #626](https://github.com/LaKsHaY5280/vt/pull/626), separates activation/KYC/duty/assignment state, provides current blocking assignment links and readable mobile profiles, and preserves scoped registration/email/code workflows. Unknown source facts and failed clipboard/code results cannot imply readiness or success. Current Driver approval feedback remains authoritative and independent. [Rohan QA](https://trello.com/c/NMxamUCL) is assigned in Review; independent acceptance remains separate. No migration or environment change.
+
+## Fleet Add/Edit Vehicle — 14 December 2026
+
+The [vehicle-form implementation](testing/ux/fleet-vehicle-forms/verification.md), delivered in [PR #625](https://github.com/LaKsHaY5280/vt/pull/625),
+separates identity/reference information from measured cargo capacity, displays
+tonnes/kg conversion and preserves mutually exclusive idle-edit/assigned
+missing-length completion modes. Unknown permissions fail closed, failed saves
+retain entries, and measurement changes require renewed completion consent.
+[Rohan QA](https://trello.com/c/OP8mdF3l) is assigned in Review; independent acceptance remains separate. No migration or env change.
+
+## Fleet Vehicles list/detail — 14 December 2026
+
+The [Vehicles implementation and evidence](testing/ux/fleet-vehicles/verification.md),
+delivered in [PR #622](https://github.com/LaKsHaY5280/vt/pull/622), separates recorded approval, availability and actual assignment links, preserves
+exact physical capacity, and makes missing details/current document actions clear.
+Roster scope/denial guards and authoritative detail reads retain private boundaries.
+Private previews use existing five-minute signed tickets and validated local blobs;
+no migration, environment, dependency or new API route is introduced.
+
+[Rohan QA](https://trello.com/c/vsX4YC5f) is assigned in Review. Controlled local
+checks/screenshots do not establish hosted, fluent or independent usability acceptance.
+
+## Fleet Dashboard redesign — 14 December 2026
+
+The [Fleet Dashboard implementation](testing/ux/fleet-dashboard/verification.md),
+delivered in [PR #620](https://github.com/LaKsHaY5280/vt/pull/620), prioritizes decisions/exceptions, makes returned-record scope explicit, separates
+availability from RC/dispatch approval, and adds a bounded trip/GPS watchlist and
+contextual setup. Independent partial/stale recovery preserves same-business data;
+missing facts stay unknown. One assignment read supplies the overview summaries;
+status buckets and reassignment conflict handling are corrected.
+
+[Rohan QA](https://trello.com/c/m2j35IqQ) is assigned in Review. Controlled local
+verification and before/after screenshots do not establish hosted or independent
+usability/fluent acceptance. No migration or environment changes.
+
+## Localization consolidation — 14 December 2026
+
+Localization implementation is delivered in one consolidated [PR #618](https://github.com/LaKsHaY5280/vt/pull/618).
+The [parent card](https://trello.com/c/l1Zb1zdT) tracks implementation closure;
+independent acceptance is tracked separately in Rohan’s Review card.
+Driver Kannada, broad Fleet/Vendor workflows, shared controls/calendars, curated
+reference labels, request/recipient language, system notifications and generated
+exports are implemented and pass the final local verification gates. All source records,
+identity/business scope, canonical values and existing action gates remain unchanged.
+
+The canonical `vt-staging` database in `tester` is migrated through 201. Local
+verification includes the complete API unit gate, isolated recipient/push tests,
+646 Fleet, 828 Vendor and 461 Driver tests, shared state-preservation tests,
+regional documents and 220 production-build browser cases. Independent fluent,
+hosted and physical-device QA remains with [Rohan](https://trello.com/c/4rlViJqK).
+See the [current architecture](architecture/project-localization.md) and
+[verification record](testing/project-localization-2026-12-14.md) for exact evidence
+and limits. Fluent-language and hosted/device acceptance are not claimed.
+Vercel checks on this PR report an account deployment block; the browser evidence
+above uses local production builds, not those blocked deployments.
+
+The scheduler remains paused. After localization, only Ready implementation cards
+with Lakshay as an actual member are eligible, in board order, one at a time.
+Documentation and Trello progress remain part of each implementation.
+
+## Earlier implementation records
+
+The dated records below describe earlier revisions and incremental evidence. For
+localization coverage and current pending gates, use the consolidation links above.
+
+Vendor Catalogue/Product Details now prioritize sale-unit price/MOQ, Seller,
+packing/pickup facts and one procurement path, with safe return URLs retaining
+search/filter/sort/page. Loaded-view origin/stock/sort is explicitly bounded to
+up to50records; cart PUT retains quantity replacement and exact readback before
+success. [Review evidence](testing/ux/catalogue/verification.md) records826Vendor
+tests and4production browser cases; [Rohan QA](https://trello.com/c/qGidxhhK)
+keeps real authenticated/device/screen-reader acceptance separate.
+
+Fleet notification controls now have draft EN/HI/KN presentation while original
+titles/messages remain source records. Counts, recovery, pagination, kind badges
+and explicit read actions translate without changing business/user Query keys or
+the10s polling schedule. Only explicit clicks mark read; late old-scope responses
+cannot navigate or toast into a replacement account/business. Empty pages no
+longer claim the entire inbox is caught up. Full localization remains In Progress.
+All635 Fleet tests/97files and31 production-build browser cases pass, including
+read-row contrast, narrow wrapping and keyboard retry. Types/lint, scoped source
+31files/26technical occurrences and policy/docs/dependency checks pass.
+[Rohan notification QA](https://trello.com/c/b0upQuny) is assigned in Review.
+
+Fleet connected Profile and read-only ratings now join draft EN/HI/KN coverage.
+Original account/contact/ref/score data and scope are preserved. Stale/error/logout
+recovery is explicit and private failures stay out of UI/console. The unreachable
+mock profile layout is removed; active features and trip review mutations remain.
+Converted-Fleet guard now covers31files/26technical occurrences. Full project and
+independent fluent/hosted/device acceptance remain unfinished. Latest local
+Profile gates:628 Fleet tests/97files and29 production-build browser cases pass;
+source policy, types/lint/docs/dependency checks pass.
+
+[Focused Profile QA](https://trello.com/c/5O5vV78h) is assigned to Rohan in Review.
+The320px long original-name recovery probe passes with visible source text,
+existing overflow and axe checks; no wrapping defect reproduced or runtime fix
+was needed. The full localization parent remains In Progress.
+
+Local static-copy enforcement now covers converted Fleet auth/access/onboarding,
+navigation/root locale, Dashboard, Profile and notification controls:
+31scoped files/26exact technical occurrences.
+Four new policy regressions join five Dashboard and12 Admin/inventory cases.
+Husky/root tests use the broader gate; the Dashboard-only command remains.
+Unconverted routes/imported builders and fluent/runtime QA are not certified.
+
+Fleet global document language/title/description now follow the public locale
+through one stable root owner. Auth/onboarding no longer compete on cleanup.
+The shared metadata helper preserves Admin's streamed-Next handling and original
+records. Other untranslated Fleet page regions remain English. Full project
+localization and independent Rohan fluent/device/hosted QA remain pending.
+Latest verification:628 Fleet tests/97files,29 Fleet and95 Admin production-build
+browser cases pass; shared/source/type/lint/docs/dependency checks pass.
+
+Fleet Dashboard now has a local fail-closed static-copy guard: three source files,
+seven exact technical occurrences, five policy regression cases. Husky and root
+tests run it without paid Actions. This prevents new copy regressions in that
+converted workflow; it does not certify other Fleet pages or fluent/runtime QA.
+
+Fleet Dashboard content now joins draft English/Hindi/Kannada coverage, including
+loading/retry, counts, attention/document states and subscription cues. Query and
+business boundaries remain; original names/records/money are preserved. Failed
+refresh retains data with a stale warning and private server prose is hidden.
+Empty attention checks no longer claim all documents are verified/current.
+Other Fleet pages remain English within explicit language regions; global language/title/description now follow the selection. See the central
+localization architecture and verification records for exact local evidence and
+Rohan's independent Review handoff. Full Fleet628 tests/97files and29
+production-build browser cases pass; final six Dashboard recovery/copy cases and
+typecheck also pass. These are local controlled checks, not hosted/fluent acceptance.
+
+Fleet's persistent portal header now has the public language control. Navigation,
+breadcrumbs, mobile drawer, Footer and new SOS alert titles use draft English,
+Hindi and Kannada while original business names/incident statements and route
+values remain. Locale changes preserve page drafts and do not restart notification
+polling or identity/subscription requests. The shell shows an explicit partial
+coverage notice; other normal page content stays English with its own language boundary.
+The unmeasured Live badge is now Workspace. Global title/description now follow the selection; remaining normal-page
+conversion stays on the full localization parent. See [architecture](architecture/project-localization.md)
+and [verification](testing/project-localization-2026-12-14.md); independent Rohan QA
+remains Review. Latest local gates:628 Fleet tests/97files and29 production-build
+browser cases pass; types/lint/docs/dependency and Admin source checks pass.
+
+**14 December localization rollout:** the cross-application English/Hindi/Kannada
+card is In Progress. The [source inventory and shared message contract](architecture/project-localization.md)
+cover all app roots and shared UI. The new framework-independent package provides
+typed draft English/Hindi/Kannada common messages, placeholder parity, locale-bound
+translation and plural tests. Admin sign-in now uses the shared provider/selector;
+switching preserves email/OTP drafts and does not send extra codes. The overview
+now has its own typed app namespace, localized status/counts/India-time display
+and no identity/snapshot refetch on language switches. Navigation, staff-access
+states and uncertain sign-out recovery are also translated. Review Desk and
+e-way/rating/operations/record queues now localize controls and known metadata
+while preserving original source records and machine query values. Case queues
+and internal triage now translate labels/notices while preserving drafts and
+exact uncertain-write retries. Super-admin staff access/audit now also translate
+controls and notices without changing the roster, roles or request protocols.
+Exact lookup/linked record contexts now translate labels while retaining source
+records, raw links, paise units and the non-independent-settlement warning.
+Lookup rejects late results after edits/newer searches. Party e-way/rating
+decision forms and private-preview copy now translate while preserving evidence
+checks, original records and exact retry protocols. Document/entity verification
+queues now localize taxonomy, progress, filters and recovery without submitting
+search drafts or changing review links/scopes. Full independent document review
+forms now translate copy/typed recovery while retaining checks, owner reason,
+native ISO expiry, confirmation, evidence and exact retry guards. The full
+subject approval workspace also preserves open embedded drafts and final reason
+through locale changes. Invalid document references and root document language,
+title and description now follow the selected language across route navigation.
+Original records and external services retain their source language. Full conversion,
+recipient locale, fluent review and independent browser/device acceptance remain
+outstanding.
+
+The production-build Admin browser gate passes all 95 checks, including thirty-seven
+localization cases; shared type contracts/16 runtime tests and thirteen app-namespace
+cases also pass. The Admin static-copy guard checks 53 source files against 23
+exact technical/fallback exceptions; twelve inventory/guard tests pass and the
+lightweight check runs before commit. Cross-app coverage remains unfinished. See
+[verification and independent QA](testing/project-localization-2026-12-14.md).
+
+Fleet sign-in, email OTP and auth-layout loading/throttling/sign-out recovery now
+use the same managed three-language provider and public preference. Locale changes
+preserve email/digits, in-flight requests, resend cooldown and success navigation
+without resolving identity or clearing queries. The local cooldown is labelled
+resend availability. Other Fleet page workflows remain English and the
+selector discloses partial coverage. [Rohan Fleet auth QA](https://trello.com/c/AtH5QeSi)
+remains Review. Fleet now has628 passing tests/97 files plus29 focused production-build
+browser checks; full localization stays In Progress.
+
+Fleet workspace-access guards now also translate initialization, unavailable,
+throttled, malformed/denied, business-choice and failed-revocation states. Locale
+controls stay public while private drafts remain hidden/inert; locale never chooses
+a business or retries authentication. Known sign-out failure keeps identity retry
+disabled and uses explicit server revocation retry. Normal portal and
+other normal page content remains unfinished; the full localization card stays In Progress.
+
+Fleet onboarding form and state choices now also translate while preserving raw
+values and in-flight drafts. Confirmed creation locks repeat registration and uses
+identity-only recovery; the original post-create service-area destination is bound
+to the exact actor/business to avoid the Dashboard redirect race. Blank optional
+contact preserves the existing profile name. The form now states that phone/city/
+state/GSTIN are not persisted, correcting its old local-storage claim. Unknown
+network creation outcomes still need replay/idempotency review; this is not a
+full-platform release certificate. Other Fleet portal content and other
+apps/recipient/native/fluent work keep the parent In Progress.
+
+The shared presentation preference now protects selection/hydration races and
+orders writes without touching account, business, drafts or offline queues.
+Driver's existing store also preserves an explicit selection made before
+hydration when saving it fails; its regression was reproduced and fixed.
+
+**14December API gate:** all40 original shared-fixture guarantees have current
+HTTP/SQL replacements. The complete isolated integration project passes196 tests
+(99 passing files,one intentional browser-harness skip/two skipped tests),and
+all755 API unit tests pass. Build,OpenAPI/generated contracts and373-document
+checks pass. Independent QA and external acceptance remain separate; see the
+[migration record](testing/api-race-migration.md).
 
 [13 December follow-up review](operations/project-review-followup-2026-12-13.md)
 adds access-aware idempotent replay, uncertain-key retention and complete unread
-notification counts with pagination. The full integration gate exposed stale
-fixtures; its repair is tracked separately from passing targeted checks. Hosted
+notification counts with pagination. The stale shared integration fixture now
+has all40 guarantees mapped to current cases; see the
+[migration verification](testing/api-race-migration.md). Hosted
 worker activation, independent native/provider acceptance and moderate dependency
 advisories remain open. No runtime environment or database migration is added.
 

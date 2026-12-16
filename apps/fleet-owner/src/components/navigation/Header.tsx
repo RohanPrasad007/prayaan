@@ -1,4 +1,7 @@
 import React from 'react';
+import { useVtNamespace } from '@vt/i18n/react';
+import { indianLocales } from '@vt/i18n';
+import { LanguageSelector } from '@vt/ui/components/language-selector';
 import { useLocation, useParams, Link } from '@/lib/navigation';
 import { ROUTES } from '@/routes/paths';
 import { useAuth } from '@/context/AuthContext';
@@ -13,6 +16,7 @@ export const Header: React.FC<HeaderProps> = ({
   breadcrumbOverride,
   onOpenMobileMenu,
 }) => {
+  const { t, language } = useVtNamespace('vtFleetNavigation');
   const location = useLocation();
   const params = useParams<{ id?: string }>();
   const { session } = useAuth();
@@ -34,6 +38,21 @@ export const Header: React.FC<HeaderProps> = ({
 
     const path = location.pathname;
 
+    const operationalRoute = path.startsWith(ROUTES.FREIGHT_PAYMENTS)
+      ? 'payments'
+      : path.startsWith('/service-areas')
+        ? 'areas'
+        : path.startsWith('/operations/address-changes')
+          ? 'gates'
+          : null;
+    if (operationalRoute)
+      return (
+        <>
+          {t('workspace')} /{' '}
+          <b className="font-bold text-ink">{t(operationalRoute)}</b>
+        </>
+      );
+
     if (
       path.includes('/states') ||
       path.includes('design-system') ||
@@ -41,7 +60,8 @@ export const Header: React.FC<HeaderProps> = ({
     ) {
       return (
         <>
-          Design System / <b className="font-bold text-ink">States</b>
+          {t('designSystem')} /{' '}
+          <b className="font-bold text-ink">{t('states')}</b>
         </>
       );
     }
@@ -58,10 +78,10 @@ export const Header: React.FC<HeaderProps> = ({
               to={ROUTES.TRANSPORT_REQUESTS}
               className="transition-colors hover:text-ink"
             >
-              Requests
+              {t('requests')}
             </Link>{' '}
-            / {shortId || 'Detail'} /{' '}
-            <b className="font-bold text-ink">Select Vehicle</b>
+            / {shortId || t('detail')} /{' '}
+            <b className="font-bold text-ink">{t('selectVehicle')}</b>
           </>
         );
       }
@@ -72,10 +92,10 @@ export const Header: React.FC<HeaderProps> = ({
               to={ROUTES.TRANSPORT_REQUESTS}
               className="transition-colors hover:text-ink"
             >
-              Requests
+              {t('requests')}
             </Link>{' '}
-            / {shortId || 'Detail'} /{' '}
-            <b className="font-bold text-ink">Assign Driver</b>
+            / {shortId || t('detail')} /{' '}
+            <b className="font-bold text-ink">{t('assignDriver')}</b>
           </>
         );
       }
@@ -90,15 +110,16 @@ export const Header: React.FC<HeaderProps> = ({
               to={ROUTES.TRANSPORT_REQUESTS}
               className="transition-colors hover:text-ink"
             >
-              Requests
+              {t('requests')}
             </Link>{' '}
-            / <b className="font-bold text-ink">{shortId || 'Detail'}</b>
+            / <b className="font-bold text-ink">{shortId || t('detail')}</b>
           </>
         );
       }
       return (
         <>
-          Workspace / <b className="font-bold text-ink">Transport Requests</b>
+          {t('workspace')} /{' '}
+          <b className="font-bold text-ink">{t('transportRequests')}</b>
         </>
       );
     }
@@ -106,7 +127,7 @@ export const Header: React.FC<HeaderProps> = ({
     if (path.startsWith(ROUTES.QUOTES)) {
       return (
         <>
-          Workspace / <b className="font-bold text-ink">Freight Prices</b>
+          {t('workspace')} / <b className="font-bold text-ink">{t('quotes')}</b>
         </>
       );
     }
@@ -119,10 +140,10 @@ export const Header: React.FC<HeaderProps> = ({
               to={ROUTES.ASSIGNMENTS}
               className="transition-colors hover:text-ink"
             >
-              Assignments
+              {t('assignments')}
             </Link>{' '}
-            / {shortId || 'Trip'} /{' '}
-            <b className="font-bold text-ink">Reassign</b>
+            / {shortId || t('trip')} /{' '}
+            <b className="font-bold text-ink">{t('reassign')}</b>
           </>
         );
       }
@@ -133,9 +154,9 @@ export const Header: React.FC<HeaderProps> = ({
               to={ROUTES.ASSIGNMENTS}
               className="transition-colors hover:text-ink"
             >
-              Assignments
+              {t('assignments')}
             </Link>{' '}
-            / <b className="font-bold text-ink">Pooling</b>
+            / <b className="font-bold text-ink">{t('pooling')}</b>
           </>
         );
       }
@@ -146,15 +167,16 @@ export const Header: React.FC<HeaderProps> = ({
               to={ROUTES.ASSIGNMENTS}
               className="transition-colors hover:text-ink"
             >
-              Assignments
+              {t('assignments')}
             </Link>{' '}
-            / <b className="font-bold text-ink">{shortId || 'Detail'}</b>
+            / <b className="font-bold text-ink">{shortId || t('detail')}</b>
           </>
         );
       }
       return (
         <>
-          Workspace / <b className="font-bold text-ink">Assignments & Trips</b>
+          {t('workspace')} /{' '}
+          <b className="font-bold text-ink">{t('assignmentsTrips')}</b>
         </>
       );
     }
@@ -167,9 +189,9 @@ export const Header: React.FC<HeaderProps> = ({
               to={ROUTES.VEHICLES}
               className="transition-colors hover:text-ink"
             >
-              Vehicles
+              {t('vehicles')}
             </Link>{' '}
-            / <b className="font-bold text-ink">Add Vehicle</b>
+            / <b className="font-bold text-ink">{t('addVehicle')}</b>
           </>
         );
       }
@@ -180,9 +202,9 @@ export const Header: React.FC<HeaderProps> = ({
               to={ROUTES.VEHICLES}
               className="transition-colors hover:text-ink"
             >
-              Vehicles
+              {t('vehicles')}
             </Link>{' '}
-            / <b className="font-bold text-ink">Availability</b>
+            / <b className="font-bold text-ink">{t('availability')}</b>
           </>
         );
       }
@@ -193,10 +215,10 @@ export const Header: React.FC<HeaderProps> = ({
               to={ROUTES.VEHICLES}
               className="transition-colors hover:text-ink"
             >
-              Vehicles
+              {t('vehicles')}
             </Link>{' '}
-            / {shortId || 'Vehicle'} /{' '}
-            <b className="font-bold text-ink">Upload</b>
+            / {shortId || t('vehicle')} /{' '}
+            <b className="font-bold text-ink">{t('upload')}</b>
           </>
         );
       }
@@ -207,10 +229,10 @@ export const Header: React.FC<HeaderProps> = ({
               to={ROUTES.VEHICLES}
               className="transition-colors hover:text-ink"
             >
-              Vehicles
+              {t('vehicles')}
             </Link>{' '}
-            / {shortId || 'Vehicle'} /{' '}
-            <b className="font-bold text-ink">Edit</b>
+            / {shortId || t('vehicle')} /{' '}
+            <b className="font-bold text-ink">{t('edit')}</b>
           </>
         );
       }
@@ -221,15 +243,16 @@ export const Header: React.FC<HeaderProps> = ({
               to={ROUTES.VEHICLES}
               className="transition-colors hover:text-ink"
             >
-              Vehicles
+              {t('vehicles')}
             </Link>{' '}
-            / <b className="font-bold text-ink">{shortId || 'Detail'}</b>
+            / <b className="font-bold text-ink">{shortId || t('detail')}</b>
           </>
         );
       }
       return (
         <>
-          Workspace / <b className="font-bold text-ink">Vehicles</b>
+          {t('workspace')} /{' '}
+          <b className="font-bold text-ink">{t('vehicles')}</b>
         </>
       );
     }
@@ -242,15 +265,16 @@ export const Header: React.FC<HeaderProps> = ({
               to={ROUTES.DRIVERS}
               className="transition-colors hover:text-ink"
             >
-              Drivers
+              {t('drivers')}
             </Link>{' '}
-            / <b className="font-bold text-ink">{shortId || 'Profile'}</b>
+            / <b className="font-bold text-ink">{shortId || t('profile')}</b>
           </>
         );
       }
       return (
         <>
-          Workspace / <b className="font-bold text-ink">Drivers</b>
+          {t('workspace')} /{' '}
+          <b className="font-bold text-ink">{t('drivers')}</b>
         </>
       );
     }
@@ -258,7 +282,8 @@ export const Header: React.FC<HeaderProps> = ({
     if (path === ROUTES.NOTIFICATIONS) {
       return (
         <>
-          Workspace / <b className="font-bold text-ink">Notifications</b>
+          {t('workspace')} /{' '}
+          <b className="font-bold text-ink">{t('notifications')}</b>
         </>
       );
     }
@@ -284,16 +309,17 @@ export const Header: React.FC<HeaderProps> = ({
               to={ROUTES.SUBSCRIPTION}
               className="transition-colors hover:text-ink"
             >
-              Subscription
+              {t('subscription')}
             </Link>{' '}
-            / <b className="font-bold text-ink">Billing</b>
+            / <b className="font-bold text-ink">{t('billing')}</b>
           </>
         );
       }
       if (path.includes('/locked') || path.includes('/guard')) {
         return (
           <>
-            Guard / <b className="font-bold text-ink">Locked State</b>
+            {t('guard')} /{' '}
+            <b className="font-bold text-ink">{t('lockedState')}</b>
           </>
         );
       }
@@ -304,9 +330,9 @@ export const Header: React.FC<HeaderProps> = ({
               to={ROUTES.SUBSCRIPTION}
               className="transition-colors hover:text-ink"
             >
-              Subscription
+              {t('subscription')}
             </Link>{' '}
-            / <b className="font-bold text-ink">Result</b>
+            / <b className="font-bold text-ink">{t('result')}</b>
           </>
         );
       }
@@ -317,15 +343,16 @@ export const Header: React.FC<HeaderProps> = ({
               to={ROUTES.SUBSCRIPTION}
               className="transition-colors hover:text-ink"
             >
-              Subscription
+              {t('subscription')}
             </Link>{' '}
-            / <b className="font-bold text-ink">Checkout</b>
+            / <b className="font-bold text-ink">{t('checkout')}</b>
           </>
         );
       }
       return (
         <>
-          Subscription / <b className="font-bold text-ink">Plan</b>
+          {t('subscription')} /{' '}
+          <b className="font-bold text-ink">{t('plan')}</b>
         </>
       );
     }
@@ -333,50 +360,56 @@ export const Header: React.FC<HeaderProps> = ({
     if (path === ROUTES.PROFILE) {
       return (
         <>
-          Workspace / <b className="font-bold text-ink">Profile</b>
+          {t('workspace')} /{' '}
+          <b className="font-bold text-ink">{t('profile')}</b>
         </>
       );
     }
 
     return (
       <>
-        Workspace / <b className="font-bold text-ink">Dashboard</b>
+        {t('workspace')} /{' '}
+        <b className="font-bold text-ink">{t('dashboard')}</b>
       </>
     );
   };
 
   return (
-    <header className="sticky top-0 z-20 flex h-[60px] shrink-0 items-center justify-between border-b border-line/80 bg-white/95 px-4 backdrop-blur-xs lg:px-8">
-      <div className="flex items-center gap-3">
+    <header
+      lang={indianLocales[language]}
+      className="sticky top-0 z-20 flex min-h-[60px] shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line/80 bg-white/95 px-4 py-2 backdrop-blur-xs lg:px-8"
+    >
+      <div className="flex min-w-0 items-center gap-3">
         {onOpenMobileMenu && (
           <button
             type="button"
             onClick={onOpenMobileMenu}
-            aria-label="Open navigation menu"
+            aria-label={t('openMenu')}
             className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-white text-ink hover:bg-surface-subtle lg:hidden"
           >
             <Menu className="h-5 w-5" />
           </button>
         )}
-        <div className="flex items-center gap-1.5 font-archivo text-[13px] font-medium text-ink-muted">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 font-archivo text-[13px] font-medium text-ink-muted">
           {getBreadcrumbs()}
         </div>
       </div>
 
-      <div className="flex items-center gap-2.5">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <LanguageSelector />
         <span className="inline-flex items-center gap-1.5 rounded-full border border-[#BBF7D0] bg-[#EAF7EE] px-2.5 py-1 font-archivo text-[11px] font-semibold text-[#15803D]">
           <span className="h-1.5 w-1.5 rounded-full bg-[#16A34A]" />
-          Live
+          {t('workspace')}
         </span>
         {businessName ? (
           <div className="hidden items-center gap-2 rounded-full border border-line bg-surface-subtle px-3 py-1 sm:inline-flex">
             <Building2 className="h-3.5 w-3.5 text-rust" />
             <span className="font-archivo text-[12.5px] font-semibold text-ink">
-              Fleet · {businessName}
+              {t('fleetName', { name: businessName })}
             </span>
           </div>
         ) : (
-          <span role="status">Fleet identity unavailable</span>
+          <span role="status">{t('identityUnavailable')}</span>
         )}
       </div>
     </header>

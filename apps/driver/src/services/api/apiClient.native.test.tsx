@@ -119,29 +119,35 @@ it('forces Driver scope and never manufactures a legacy cookie from a bearer', a
   expect(options.headers.get('Cookie')).toBeNull();
   expect(options.credentials).toBe('omit');
 });
-it('captures only Driver cookies and tokens from successful scoped sign-in', async () => {
-  globalThis.fetch = jest
-    .fn()
-    .mockResolvedValue(
-      jsonResponse(
-        { token: 'new-driver' },
-        'vt-driver.session_token=signed-cookie; Path=/; HttpOnly',
-      ),
-    );
-  const client = new MobileHttpClient();
-  await client.post('/api/auth/driver/sign-in/email-otp', {
-    email: 'fixture@example.test',
-    otp: '000000',
-  });
-  const options = jest.mocked(globalThis.fetch).mock.calls[0][1]!;
-  expect(new Headers(options.headers).get('Authorization')).toBeNull();
-  expect(client.getCookie()).toBe('vt-driver.session_token=signed-cookie');
-  expect(client.getToken()).toBe('new-driver');
-  await client.saveCookie('vt-vendor.session_token=vendor; Path=/');
-  await client.saveCookie('better-auth.session_token=legacy; Path=/');
-  expect(client.getCookie()).toBe('vt-driver.session_token=signed-cookie');
-  expect(writeCookie).toHaveBeenCalledTimes(1);
-});
+it.each([
+  '/api/auth/driver/sign-in/email-otp',
+  '/api/auth/driver/judge-sign-in',
+])(
+  'captures only Driver cookies and tokens from successful scoped sign-in: %s',
+  async (path) => {
+    globalThis.fetch = jest
+      .fn()
+      .mockResolvedValue(
+        jsonResponse(
+          { token: 'new-driver' },
+          'vt-driver.session_token=signed-cookie; Path=/; HttpOnly',
+        ),
+      );
+    const client = new MobileHttpClient();
+    await client.post(path, {
+      email: 'fixture@example.test',
+      otp: '000000',
+    });
+    const options = jest.mocked(globalThis.fetch).mock.calls[0][1]!;
+    expect(new Headers(options.headers).get('Authorization')).toBeNull();
+    expect(client.getCookie()).toBe('vt-driver.session_token=signed-cookie');
+    expect(client.getToken()).toBe('new-driver');
+    await client.saveCookie('vt-vendor.session_token=vendor; Path=/');
+    await client.saveCookie('better-auth.session_token=legacy; Path=/');
+    expect(client.getCookie()).toBe('vt-driver.session_token=signed-cookie');
+    expect(writeCookie).toHaveBeenCalledTimes(1);
+  },
+);
 it('discards a delayed sign-in body after logout without saving its token', async () => {
   let finish!: (value: unknown) => void;
   let started!: () => void;

@@ -1,396 +1,321 @@
 'use client';
-
-import React, { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import {
-  ShoppingCart,
-  Minus,
-  Plus,
-  AlertCircle,
-  CheckCircle2,
-  Lock,
-  ArrowRight,
-  ShieldCheck,
-  Truck,
-} from 'lucide-react';
-import { ProductListing } from '@/types/product';
+import { ShoppingCart, CheckCircle2, AlertCircle } from 'lucide-react';
+import type { ProductListing } from '@/types/product';
 import { SaleUnitDetails } from '@/features/wholesale/sale-unit-details';
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardContent,
-  CardFooter,
-} from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Input } from '@/components/ui/input';
 import { useCartAddition } from '@/features/query/use-cart-addition';
 import { NegotiationModal } from './negotiation-modal';
 import { useWorkspace } from '@/features/workspace/workspace-context';
-import { Edit3 } from 'lucide-react';
-
-interface ProductProcurementCardProps {
-  product: ProductListing;
-}
+import { useAuth } from '@/features/auth/auth-context';
+import { purchaseBlocker } from '../catalogue-view';
+import {
+  useWorkflowError,
+  useWorkflowLocale,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
 
 export function ProductProcurementCard({
   product,
-}: ProductProcurementCardProps) {
+  fresh = true,
+}: {
+  product: ProductListing;
+  fresh?: boolean;
+}) {
+  const { user, status } = useAuth();
   const { activeBusinessId } = useWorkspace();
-  const addToCart = useCartAddition();
-  const isOwnListing =
-    Boolean(activeBusinessId) && product.sellerId === activeBusinessId;
-
-  const isOutOfStock =
-    product.supplyMode !== 'ON_DEMAND' &&
-    (product.availableQuantity <= 0 || product.status === 'out_of_stock');
-  const [quantity, setQuantity] = useState<number>(
-    isOutOfStock ? 0 : product.minimumOrderQuantity,
-  );
-  const [addingToCart, setAddingToCart] = useState(false);
-  const [cartSuccess, setCartSuccess] = useState<string | null>(null);
-  const [cartError, setCartError] = useState<string | null>(null);
-
-  if (isOwnListing) {
-    return (
-      <Card className="shadow-earth sticky top-24 overflow-hidden border border-[#165B33] bg-white">
-        <CardHeader className="border-b-2 border-[#D7E4DC] bg-[#E6F4EC] p-5 pb-3">
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-[10px] font-bold tracking-wider text-[#104426] uppercase">
-              Seller Lot Management
-            </span>
-            <Badge className="bg-[#165B33] text-[10px] font-bold text-white uppercase">
-              Your Listed Lot
-            </Badge>
-          </div>
-
-          <div className="flex items-baseline gap-1.5 pt-1">
-            <span className="font-space num-tabular text-3xl font-bold text-[#112218]">
-              ₹{product.sellerAskingPricePerUnit.toLocaleString()}
-            </span>
-            <span className="font-mono text-sm text-[#475D50]">
-              / {product.unit}
-            </span>
-          </div>
-
-          <div className="flex justify-between pt-1 font-mono text-[11px] text-[#526A5B]">
-            <span>
-              MOQ: {product.minimumOrderQuantity} {product.unit}
-            </span>
-            <span>
-              Current Stock: {product.availableQuantity} {product.unit}
-            </span>
-          </div>
-        </CardHeader>
-
-        <CardContent className="space-y-4 p-5">
-          <div className="space-y-2 rounded border border-[#D7E4DC] bg-[#F0F5F2] p-3 font-mono text-xs">
-            <div className="flex items-center gap-2 font-bold text-[#15803D]">
-              <ShieldCheck className="h-4 w-4" />
-              <span>Smart Vendor ID Verified (Your Ownership)</span>
-            </div>
-            <p className="text-[#475D50]">
-              This lot belongs to the selected business. Use seller management
-              to update it; a business cannot buy from itself.
-            </p>
-            <div className="flex justify-between border-t border-[#D7E4DC] pt-1 text-[11px] text-[#104426]">
-              <span>Daily Rate Updates Left:</span>
-              <strong className="text-[#165B33]">Check seller dashboard</strong>
-            </div>
-          </div>
-        </CardContent>
-
-        <CardFooter className="flex flex-col gap-2.5 p-5 pt-0">
-          <Button
-            asChild
-            className="shadow-stamp h-11 w-full bg-[#165B33] text-sm font-bold text-white hover:bg-[#104426]"
-          >
-            <Link href="/listings">
-              <Edit3 className="mr-2 h-4 w-4" />
-              Edit Daily Rate / Update Stock
-            </Link>
-          </Button>
-
-          <Button
-            asChild
-            variant="outline"
-            className="w-full border border-[#D7E4DC] text-xs font-bold"
-          >
-            <Link href="/dashboard/seller">
-              Go to Supplier Hub Dashboard
-              <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
-            </Link>
-          </Button>
-        </CardFooter>
-      </Card>
-    );
-  }
-
-  const subtotal = quantity * product.sellerAskingPricePerUnit;
-  const advanceRequired = Math.round(subtotal * 0.2); // 20% Advance Requirement
-
-  const isOnDemand =
-    (product as any).supplyMode === 'ON_DEMAND' ||
-    (product as any).supply_mode === 'ON_DEMAND';
-  const isBelowMOQ = !isOutOfStock && quantity < product.minimumOrderQuantity;
-  const isAboveAvailable =
-    !isOutOfStock &&
-    product.supplyMode !== 'ON_DEMAND' &&
-    quantity > product.availableQuantity;
-  // Stocked supply must stay within recorded stock; declared on-demand supply is separate.
-  const isValidQuantity =
-    !isOutOfStock && !isBelowMOQ && !isAboveAvailable && quantity > 0;
-
-  const handleDecrement = () => {
-    if (quantity > product.minimumOrderQuantity) {
-      setQuantity((prev) => Math.max(product.minimumOrderQuantity, prev - 1));
-    }
-  };
-
-  const handleIncrement = () => {
-    setQuantity((prev) => prev + 1);
-  };
-
-  const handleAddToCart = async () => {
-    if (!isValidQuantity) return;
-    if (!activeBusinessId) {
-      setCartError('Select an active Buyer business before adding a listing.');
-      return;
-    }
-
-    try {
-      setAddingToCart(true);
-      setCartError(null);
-      const cart = await addToCart.mutateAsync({
-        productId: product.id,
-        quantity,
-      });
-      setCartSuccess(
-        `Added ${quantity} ${product.unit} to your wholesale cart (${cart.itemCount} distinct lots).`,
-      );
-      setTimeout(() => setCartSuccess(null), 6000);
-    } catch (err: any) {
-      setCartError(err?.message || 'Failed to add consignment to cart.');
-    } finally {
-      setAddingToCart(false);
-    }
-  };
-
   return (
-    <Card className="shadow-earth sticky top-24 overflow-hidden border border-[#165B33] bg-white">
-      <CardHeader className="border-b-2 border-[#D7E4DC] bg-[#F0F5F2] p-5 pb-3">
-        <div className="flex items-center justify-between">
-          <span className="font-mono text-[10px] font-bold tracking-wider text-[#526A5B] uppercase">
-            Vendor Asking Price
-          </span>
-          <Badge
-            variant={isOutOfStock ? 'destructive' : 'outline'}
-            className="text-[10px] font-bold uppercase"
-          >
-            {product.supplyMode === 'ON_DEMAND'
-              ? 'Declared on-demand supply'
-              : isOutOfStock
-                ? 'Exhausted Lot'
-                : 'Available to Order'}
-          </Badge>
-        </div>
+    <ScopedProcurement
+      key={`${status}:${user?.id ?? ''}:${activeBusinessId}:${product.id}`}
+      product={product}
+      fresh={fresh}
+    />
+  );
+}
+function ScopedProcurement({
+  product,
+  fresh,
+}: {
+  product: ProductListing;
+  fresh: boolean;
+}) {
+  const workflowLocale = useWorkflowLocale();
 
-        <div className="flex items-baseline gap-1.5 pt-1">
-          <span className="font-space num-tabular text-3xl font-bold text-[#112218]">
-            ₹{product.sellerAskingPricePerUnit.toLocaleString()}
-          </span>
-          <span className="font-mono text-sm text-[#475D50]">
-            / {product.unit}
-          </span>
-        </div>
+  const workflowError = useWorkflowError();
 
-        <div className="flex justify-between pt-1 font-mono text-[11px] text-[#526A5B]">
-          <span>
-            MOQ: {product.minimumOrderQuantity} {product.unit}
-          </span>
-          <span>
-            {product.supplyMode === 'ON_DEMAND'
-              ? 'Supply is on demand; quantity is not reserved.'
-              : `Recorded stock: ${product.availableQuantity} ${product.unit}`}
-          </span>
-        </div>
-      </CardHeader>
+  const vt = useWorkflowMessages();
 
-      <CardContent className="space-y-4 p-5">
-        {/* Out of Stock Notice */}
-        {isOutOfStock ? (
-          <Alert variant="destructive" className="bg-[#FEF2F2]">
-            <AlertCircle className="h-4 w-4" />
-            <div>
-              <AlertTitle className="font-mono text-xs font-bold uppercase">
-                Lot Exhausted
-              </AlertTitle>
-              <AlertDescription className="text-xs">
-                This lot currently has 0 {product.unit} available. You can
-                browse other live listings in the catalogue.
-              </AlertDescription>
+  const { activeBusinessId, hasCapability } = useWorkspace(),
+    add = useCartAddition();
+  const [quantity, setQuantity] = useState(
+      String(product.minimumOrderQuantity),
+    ),
+    [busy, setBusy] = useState(false),
+    [success, setSuccess] = useState(''),
+    [error, setError] = useState(''),
+    [uncertain, setUncertain] = useState(false);
+  const lock = useRef(false),
+    alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const own =
+      Boolean(activeBusinessId) && activeBusinessId === product.sellerId,
+    blocker = purchaseBlocker(
+      product,
+      activeBusinessId,
+      hasCapability('BUYER'),
+      fresh,
+    ),
+    number = Number(quantity);
+  const quantityError =
+    !/^\d+(?:\.\d{1,4})?$/.test(quantity) ||
+    !Number.isFinite(number) ||
+    number <= 0
+      ? vt('mfa252ff08e70')
+      : number < product.minimumOrderQuantity
+        ? vt('m6c5be3d1b4d3', {
+            v0: product.minimumOrderQuantity,
+            v1: product.unit,
+          })
+        : product.supplyMode !== 'ON_DEMAND' &&
+            number > product.availableQuantity
+          ? vt('mdbb21b481914', {
+              v0: product.availableQuantity,
+              v1: product.unit,
+            })
+          : '';
+  const subtotal = number * product.sellerAskingPricePerUnit;
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (lock.current || blocker || quantityError || uncertain) return;
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    setSuccess('');
+    const requested = number;
+    try {
+      const cart = await add.mutateAsync({
+        productId: product.id,
+        quantity: requested,
+      });
+      if (!alive.current) return;
+      if (
+        !Number.isInteger(cart.itemCount) ||
+        !cart.items?.some(
+          (item) =>
+            item.listingId === product.id &&
+            item.sellerId === product.sellerId &&
+            item.unit.toLowerCase() === product.unit.toLowerCase() &&
+            item.quantity === requested,
+        )
+      )
+        throw Error(
+          'Cart update could not be confirmed for this listing. Check your cart before adding again.',
+        );
+      setSuccess(
+        `Your cart contains ${requested} ${product.unit} of this listing (${cart.itemCount} distinct listings).`,
+      );
+    } catch (reason) {
+      if (!alive.current) return;
+      const status = (reason as { status?: number })?.status;
+      if (!status || status >= 500) setUncertain(true);
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : 'Could not confirm the cart update.',
+      );
+    } finally {
+      lock.current = false;
+      if (alive.current) setBusy(false);
+    }
+  };
+  return (
+    <section
+      aria-label={own ? vt('m8a0799132a4d') : vt('m56a9ea3286fa')}
+      className="space-y-4 rounded-xl border border-green-800/30 bg-white p-4 shadow-sm sm:p-5 lg:sticky lg:top-24"
+    >
+      <div>
+        <p className="text-sm text-muted-foreground">{vt('mdcd1c19b0fb8')}</p>
+        <p className="mt-1">
+          <strong className="text-3xl font-semibold">
+            ₹
+            {product.sellerAskingPricePerUnit.toLocaleString(workflowLocale, {
+              maximumFractionDigits: 2,
+            })}
+          </strong>
+          <span className="ml-2 text-sm text-muted-foreground">
+            {vt('mb427c3dec904')} {product.unit}
+          </span>
+        </p>
+        <p className="mt-3 text-sm">
+          {vt('mb8eb770534f2')}{' '}
+          <strong>
+            {product.minimumOrderQuantity} {product.unit}
+          </strong>
+        </p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {product.supplyMode === 'ON_DEMAND'
+            ? vt('m40786674757c')
+            : vt('m8951c9c9eae3', {
+                v0: product.availableQuantity,
+                v1: product.unit,
+              })}
+        </p>
+      </div>
+      {own ? (
+        <>
+          <p className="rounded-lg bg-green-50 p-4 text-sm">
+            {vt('m9778c78a847b')}
+          </p>
+          <Button asChild className="min-h-11 w-full">
+            <Link href="/listings">{vt('m5ff00cd201d3')}</Link>
+          </Button>
+        </>
+      ) : (
+        <>
+          <form noValidate onSubmit={submit} className="space-y-3">
+            <label
+              htmlFor={`order-quantity-${product.id}`}
+              className="block text-sm font-semibold"
+            >
+              {vt('mc34b1ecfed91')}
+              {product.unit})
+            </label>
+            <Input
+              id={`order-quantity-${product.id}`}
+              type="number"
+              min={product.minimumOrderQuantity}
+              step="0.0001"
+              inputMode="decimal"
+              value={quantity}
+              onChange={(event) => {
+                setQuantity(event.target.value);
+                setSuccess('');
+              }}
+              disabled={busy || uncertain || Boolean(success)}
+              aria-invalid={Boolean(quantityError)}
+              aria-describedby={
+                quantityError ? `quantity-error-${product.id}` : undefined
+              }
+              className="min-h-12 text-base"
+            />
+            {quantityError && (
+              <p
+                id={`quantity-error-${product.id}`}
+                className="text-sm text-destructive"
+              >
+                {quantityError}
+              </p>
+            )}
+            <p className="text-sm text-muted-foreground">
+              {vt('mdc8659db6d41')} {product.unit} {vt('m4c7fa34b7593')}
+            </p>
+            <div className="rounded-lg bg-[#F0F5F2] p-3">
+              <p className="flex justify-between gap-3 text-sm">
+                <span>{vt('m23f8c271ba69')}</span>
+                <strong>
+                  {!quantityError && Number.isFinite(subtotal)
+                    ? `₹${subtotal.toLocaleString(workflowLocale, { maximumFractionDigits: 2 })}`
+                    : vt('m2040d0b34fb2')}
+                </strong>
+              </p>
+              <p className="mt-2 text-sm text-muted-foreground">
+                {vt('m60f05390b986')}
+              </p>
             </div>
-          </Alert>
-        ) : (
-          <>
-            {/* Quantity Selector */}
-            <div className="space-y-1.5">
-              <label className="block font-mono text-xs font-bold text-[#475D50] uppercase">
-                Order Quantity ({product.unit})
-              </label>
-
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  className="h-10 w-10 shrink-0 border border-[#D7E4DC]"
-                  onClick={handleDecrement}
-                  disabled={quantity <= product.minimumOrderQuantity}
-                  aria-label="Decrease quantity"
-                >
-                  <Minus className="h-4 w-4" />
-                </Button>
-
-                <div className="relative flex-1">
-                  <input
-                    type="number"
-                    min={product.minimumOrderQuantity}
-                    value={quantity}
-                    onChange={(e) =>
-                      setQuantity(Math.max(0, Number(e.target.value)))
-                    }
-                    className="h-10 w-full rounded border border-[#D7E4DC] bg-white text-center font-mono text-base font-bold text-[#112218] focus:border-[#165B33] focus:outline-none"
-                  />
-                  <span className="absolute top-2.5 right-3 font-mono text-xs text-[#526A5B]">
-                    {product.unit}
-                  </span>
-                </div>
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  className="h-10 w-10 shrink-0 border border-[#D7E4DC]"
-                  onClick={handleIncrement}
-                  aria-label="Increase quantity"
-                >
-                  <Plus className="h-4 w-4" />
-                </Button>
-              </div>
-
+            {blocker && (
+              <p
+                role="status"
+                className="rounded-lg border bg-muted/40 p-3 text-sm"
+              >
+                {blocker}
+              </p>
+            )}
+            <Button
+              type="submit"
+              className="min-h-12 w-full"
+              disabled={
+                busy ||
+                Boolean(blocker) ||
+                Boolean(quantityError) ||
+                uncertain ||
+                Boolean(success)
+              }
+            >
+              <ShoppingCart className="mr-2 h-4 w-4" />
+              {busy
+                ? vt('m28f74167a58f')
+                : success
+                  ? vt('m1b03d087daa8')
+                  : vt('m7e7f92ebee31')}
+            </Button>
+            <p className="text-xs text-muted-foreground">
+              {vt('ma1de781d6b98')}
+            </p>
+          </form>
+          <details className="text-sm">
+            <summary className="cursor-pointer text-muted-foreground">
+              {vt('m8c401a553299')}
+            </summary>
+            <div className="mt-3">
               <SaleUnitDetails
                 unit={product.unit}
                 unitsPerPack={product.unitsPerPack}
-                quantity={quantity}
+                quantity={quantityError ? undefined : number}
               />
-              {/* Quantity validation messages */}
-              {isBelowMOQ && (
-                <p className="flex items-center gap-1 font-mono text-[11px] text-[#DC2626]">
-                  <AlertCircle className="h-3 w-3 shrink-0" />
-                  Quantity is below minimum order size (
-                  {product.minimumOrderQuantity} {product.unit})
-                </p>
-              )}
-              {isAboveAvailable && (
-                <p className="flex items-center gap-1.5 rounded border border-[#16A34A]/30 bg-[#E6F4EC] p-1.5 font-mono text-[11px] text-[#165B33]">
-                  <Truck className="h-3.5 w-3.5 shrink-0 text-[#165B33]" />
-                  <span>
-                    Requested quantity exceeds recorded stock. Reduce it or
-                    request new terms; no vendor-network stock is inferred.
-                  </span>
-                </p>
-              )}
             </div>
-
-            {/* Price Calculations */}
-            <div className="space-y-2 rounded border border-[#D7E4DC] bg-[#F0F5F2] p-3 font-mono text-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-[#526A5B]">Consignment Subtotal:</span>
-                <span className="num-tabular font-bold text-[#112218]">
-                  ₹{subtotal.toLocaleString()}
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between border-t border-[#D7E4DC] pt-1.5 font-bold text-[#104426]">
-                <span className="flex items-center gap-1">
-                  <Lock className="h-3 w-3 text-[#165B33]" />
-                  Simulated 20% Advance:
-                </span>
-                <span className="num-tabular text-sm">
-                  ₹{advanceRequired.toLocaleString()}
-                </span>
-              </div>
-
-              <p className="text-[10px] text-[#526A5B] italic">
-                *Remaining 80% payable on verified APMC dispatch arrival.
-              </p>
-            </div>
-          </>
-        )}
-
-        {/* Feedback alerts */}
-        {cartSuccess && (
-          <Alert
-            variant="success"
-            className="border border-[#15803D] bg-[#F4F9F4]"
-          >
-            <CheckCircle2 className="h-4 w-4 text-[#15803D]" />
-            <div className="flex-1">
-              <AlertTitle className="font-mono text-xs font-bold text-[#15803D] uppercase">
-                Added to Cart
-              </AlertTitle>
-              <AlertDescription className="text-xs text-[#112218]">
-                {cartSuccess}
-              </AlertDescription>
-            </div>
-          </Alert>
-        )}
-
-        {cartError && (
-          <Alert variant="destructive">
-            <AlertCircle className="h-4 w-4" />
-            <div className="flex-1">
-              <AlertTitle className="font-mono text-xs font-bold uppercase">
-                Cart Error
-              </AlertTitle>
-              <AlertDescription className="text-xs">
-                {cartError}
-              </AlertDescription>
-            </div>
-          </Alert>
-        )}
-      </CardContent>
-
-      <CardFooter className="flex flex-col gap-2.5 p-5 pt-0">
-        <Button
-          className="shadow-stamp h-11 w-full text-sm font-bold"
-          disabled={!isValidQuantity || addingToCart || isOutOfStock}
-          onClick={handleAddToCart}
+          </details>
+          <NegotiationModal
+            product={product}
+            initialQuantity={
+              quantityError ? product.minimumOrderQuantity : number
+            }
+            trigger={
+              <Button
+                variant="outline"
+                className="min-h-11 w-full"
+                disabled={busy || Boolean(blocker) || uncertain}
+              >
+                {vt('md3464f1f1863')}
+              </Button>
+            }
+          />
+        </>
+      )}
+      {success && (
+        <div
+          role="status"
+          className="space-y-3 rounded-lg border border-green-200 bg-green-50 p-4 text-sm"
         >
-          <ShoppingCart className="mr-2 h-4 w-4" />
-          {addingToCart
-            ? 'Adding to Cart...'
-            : `Add ${quantity} ${product.unit} to Cart`}
-        </Button>
-
-        {/* Secondary Negotiation Entry Point */}
-        <NegotiationModal product={product} initialQuantity={quantity} />
-
-        {cartSuccess && (
-          <Button
-            asChild
-            variant="outline"
-            className="w-full border border-[#D7E4DC] text-xs font-bold"
-          >
-            <Link href="/cart">
-              Go to Cart &amp; Checkout
-              <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
-            </Link>
+          <p className="flex gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            {success}
+          </p>
+          <Button asChild variant="outline" className="min-h-11 w-full">
+            <Link href="/cart">{vt('m7912fb8a62da')}</Link>
           </Button>
-        )}
-      </CardFooter>
-    </Card>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="flex gap-2 text-sm text-destructive">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          {workflowError(error)}
+        </p>
+      )}
+      {uncertain && (
+        <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">
+          <p>{vt('ma9175ebb2b57')}</p>
+          <Button asChild variant="outline" className="min-h-11 w-full">
+            <Link href="/cart">{vt('m1e36814348b1')}</Link>
+          </Button>
+        </div>
+      )}
+    </section>
   );
 }

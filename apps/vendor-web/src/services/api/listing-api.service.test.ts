@@ -231,3 +231,91 @@ it('rejects unsupported connected detail edits before claiming success', async (
     listingApiService.updateListing(lotId, { title: 'New title' }, businessId),
   ).rejects.toThrow('stock and price changes only');
 });
+
+it('loads the exact management record and refuses a different Seller', async () => {
+  server.use(
+    http.get('*/api/v1/lots/:id', () => HttpResponse.json({ data: lot })),
+  );
+  expect(
+    await listingApiService.getListingForManagement(lotId, businessId),
+  ).toMatchObject({ id: lotId, sellerId: businessId });
+  await expect(
+    listingApiService.getListingForManagement(lotId, 'another-business'),
+  ).rejects.toThrow('Current listing could not be confirmed');
+});
+it('keeps the publication blocker when creation succeeds as draft', async () => {
+  server.use(
+    http.post('*/api/v1/lots', () =>
+      HttpResponse.json({ data: { id: lotId } }),
+    ),
+    http.post('*/api/v1/lots/:id/publish', () =>
+      HttpResponse.json(
+        {
+          error: {
+            code: 'GATE_REQUIRED',
+            message: 'Confirm the pickup gate before publication',
+          },
+        },
+        { status: 409 },
+      ),
+    ),
+    http.get('*/api/v1/lots/:id', () => HttpResponse.json({ data: lot })),
+  );
+  const created = await listingApiService.createListing(
+    {
+      title: 'Wheat',
+      commodity: 'Wheat',
+      unit: 'KG',
+      availableQuantity: 100,
+      minimumOrderQuantity: 10,
+      sellerAskingPricePerUnit: 125,
+      originLocation: 'Gate',
+      originCity: 'Mumbai',
+      packagingType: 'bag',
+      packingProfiles,
+    },
+    businessId,
+  );
+  expect(created.status).toBe('draft');
+  expect(created.publicationNotice).toContain('Confirm the pickup gate');
+});
+
+it('retains explicit publication and leaves absent packing metadata unknown', async () => {
+  server.use(
+    http.get('*/api/v1/lots/mine', () =>
+      HttpResponse.json({ data: [{ ...lot, status: 'PUBLISHED' }] }),
+    ),
+  );
+  const [projected] = await listingApiService.getMyListings(businessId);
+  expect(projected.publicationStatus).toBe('PUBLISHED');
+  expect(projected.packingProfiles).toBeUndefined();
+});
+it('preserves a specific publish blocker instead of rewriting every conflict as subscription failure', async () => {
+  server.use(
+    http.post('*/api/v1/lots/:id/publish', () =>
+      HttpResponse.json(
+        {
+          error: {
+            code: 'PACKING_CHANGED',
+            message: 'Linked packing changed. Review it.',
+          },
+        },
+        { status: 409 },
+      ),
+    ),
+  );
+  await expect(listingApiService.publishListing(lotId)).rejects.toThrow(
+    'Linked packing changed. Review it.',
+  );
+});
+it('requires an authoritative published readback before reporting publication success', async () => {
+  server.use(
+    http.post('*/api/v1/lots/:id/publish', () =>
+      HttpResponse.json({ data: { ...lot, status: 'PUBLISHED' } }),
+    ),
+    http.get('*/api/v1/lots/:id', () => HttpResponse.json({ data: lot })),
+  );
+  await expect(listingApiService.publishListing(lotId)).rejects.toThrow(
+    'Publication outcome could not be confirmed',
+  );
+});

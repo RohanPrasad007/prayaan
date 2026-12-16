@@ -1,4 +1,7 @@
+'use client';
 import { declaredPack, packEquivalent } from '@/lib/sale-units';
+import { useWorkflowMessages } from '@/i18n/workflow-messages';
+
 export function SaleUnitDetails({
   unit,
   unitsPerPack,
@@ -10,6 +13,8 @@ export function SaleUnitDetails({
   quantity?: string | number;
   historical?: boolean;
 }) {
+  const vt = useWorkflowMessages();
+
   let pack: string | null = null,
     equivalent = '';
   try {
@@ -22,23 +27,18 @@ export function SaleUnitDetails({
   return (
     <div className="text-sm text-muted-foreground">
       <p>
-        {historical ? 'Purchased' : 'Sale'} unit: {unit || 'Unavailable'}.{' '}
+        {historical ? vt('m5fa14d9aa523') : vt('m3f2500b82dab')}{' '}
+        {vt('m39afa24468d4')} {unit || vt('mca1844969742')}.{' '}
         {pack
-          ? `One declared pack = ${pack} ${unit}.`
-          : 'Pack size / conversion unknown.'}
+          ? vt('me6be90ca0d18', { v0: pack, v1: unit })
+          : vt('m9d9f6bff946c')}
       </p>
       {equivalent && (
         <p>
-          {quantity} {unit} = {equivalent} pack equivalents; whole-pack ordering
-          is not assumed.
+          {quantity} {unit} = {equivalent} {vt('mb0de332f5dc9')}
         </p>
       )}
-      {historical && (
-        <p>
-          Pack metadata is the purchase-time snapshot, not the listing’s current
-          declaration.
-        </p>
-      )}
+      {historical && <p>{vt('me055e32e2d98')}</p>}
     </div>
   );
 }

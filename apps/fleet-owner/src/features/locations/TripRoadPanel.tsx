@@ -6,6 +6,11 @@ import { apiOwnerRepository } from '@/api/repositories/apiOwner.repository';
 import { useAuth } from '@/context/AuthContext';
 import { RoadGeometry } from './RoadGeometry';
 import { roadSegments } from './road-provenance';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
+
 export function TripRoadPanel({ tripId }: { tripId: string }) {
   const { session } = useAuth(),
     businessId = apiOwnerRepository.getActiveBusinessId() ?? '',
@@ -29,6 +34,10 @@ function TripRoadDetail({
   userId: string;
   businessId: string;
 }) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const query = useQuery({
     queryKey: ['fleet', 'trip-road', userId, businessId, tripId],
     enabled: Boolean(userId && businessId && tripId),
@@ -58,17 +67,19 @@ function TripRoadDetail({
   });
   return (
     <section className="space-y-3">
-      <h2 className="font-semibold">Booked route</h2>
+      <h2 className="font-semibold">{vt('med4fc6a4de59')}</h2>
       <button
         className="underline"
         type="button"
         onClick={() => void query.refetch()}
       >
-        Refresh route
+        {vt('mff2542aa492e')}
       </button>
-      {query.isPending && <p>Loading route…</p>}
+      {query.isPending && <p>{vt('m30dcee57882e')}</p>}
       {query.error && (
-        <p role="alert">Could not refresh road data. {query.error.message}</p>
+        <p role="alert">
+          {vt('m5c713bd4151e')} {workflowError(query.error.message)}
+        </p>
       )}
       {query.data && (
         <>
@@ -83,7 +94,7 @@ function TripRoadDetail({
         className="underline"
         href={`/operations/address-changes?tripId=${encodeURIComponent(tripId)}`}
       >
-        Audit or correct an eligible predeparture route
+        {vt('m3c2f827fff94')}
       </Link>
     </section>
   );

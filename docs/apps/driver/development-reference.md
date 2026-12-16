@@ -101,7 +101,7 @@ on the [upload acceptance card](https://trello.com/c/vr54Kaj5).
 
 - Android push needs the VT Firebase Android app configuration for
   `com.prayaan.drivers` and the matching FCM V1 service-account credential
-  in the existing [Expo project](https://expo.dev/accounts/lakshay5280/projects/vt-driver).
+  in the existing [Expo project](https://expo.dev/accounts/lakshay52800/projects/vt-driver).
   An authorized Expo project member can configure the key using
   [Expo’s FCM V1 guide](https://docs.expo.dev/push-notifications/fcm-credentials/).
   Keep the private service-account JSON out of Git. Rebuild the development

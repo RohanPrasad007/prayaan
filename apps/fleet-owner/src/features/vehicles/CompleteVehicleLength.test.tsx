@@ -142,3 +142,22 @@ it('does not report success for a response belonging to a different vehicle', as
   );
   expect(onSaved).not.toHaveBeenCalled();
 });
+
+it('requires renewed measured confirmation when the entered length changes', () => {
+  const props = { vehicleId: 'vehicle', businessId: 'fleet', onSaved: vi.fn() };
+  const { rerender } = render(
+    <CompleteVehicleLength {...props} length="5.5" />,
+  );
+  fill();
+  expect(screen.getByRole('checkbox')).toBeChecked();
+  rerender(<CompleteVehicleLength {...props} length="6.2" />);
+  expect(screen.getByRole('checkbox')).not.toBeChecked();
+  expect(
+    screen.getByRole('button', {
+      name: 'Complete missing length and recheck assignment',
+    }),
+  ).toBeDisabled();
+  expect(screen.getByRole('textbox')).toHaveValue(
+    'Measured cargo bay length and reviewed the currently assigned packs.',
+  );
+});

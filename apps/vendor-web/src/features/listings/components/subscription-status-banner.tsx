@@ -12,6 +12,7 @@ import { VendorSubscription } from '@/types/subscription';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { useWorkflowMessages } from '@/i18n/workflow-messages';
 
 interface SubscriptionStatusBannerProps {
   subscription: VendorSubscription;
@@ -20,6 +21,8 @@ interface SubscriptionStatusBannerProps {
 export function SubscriptionStatusBanner({
   subscription,
 }: SubscriptionStatusBannerProps) {
+  const vt = useWorkflowMessages();
+
   const isActive =
     subscription.entitlementActive && subscription.status === 'active';
   const isFirstTime = subscription.status === 'none';
@@ -34,18 +37,17 @@ export function SubscriptionStatusBanner({
           <div className="space-y-0.5">
             <div className="flex items-center gap-2">
               <span className="font-space text-sm font-bold text-[#112218]">
-                Listing Publication Entitlement Active
+                {vt('m21db6ae64152')}
               </span>
               <Badge
                 variant="outline"
                 className="border-[#15803D] bg-white font-mono text-[10px] text-[#15803D]"
               >
-                Entitlement Active
+                {vt('mb2548b64a504')}
               </Badge>
             </div>
             <p className="font-sans text-xs text-[#475D50]">
-              Your vendor account is authorized to publish and manage wholesale
-              commodity listings.
+              {vt('m6e027b4785a9')}
             </p>
           </div>
         </div>
@@ -59,7 +61,7 @@ export function SubscriptionStatusBanner({
           >
             <Link href="/subscription">
               <CreditCard className="mr-1 h-3.5 w-3.5" />
-              Manage Plan
+              {vt('m6e1301fea21f')}
             </Link>
           </Button>
         </div>
@@ -77,18 +79,17 @@ export function SubscriptionStatusBanner({
           <div className="space-y-0.5">
             <div className="flex items-center gap-2">
               <span className="font-space text-sm font-bold text-[#112218]">
-                Start Selling — Choose a Vendor Subscription
+                {vt('m3d4eb6b0e8a2')}
               </span>
               <Badge
                 variant="outline"
                 className="border-[#165B33] bg-white font-mono text-[10px] font-bold text-[#165B33]"
               >
-                No Active Plan
+                {vt('m09cbee697700')}
               </Badge>
             </div>
             <p className="font-sans text-xs text-[#475D50]">
-              Choose a wholesale subscription plan to publish commodity lots,
-              manage live mandi inventory, and lock trade deals.
+              {vt('mc593c210a338')}
             </p>
           </div>
         </div>
@@ -100,7 +101,8 @@ export function SubscriptionStatusBanner({
             className="h-8 bg-[#165B33] font-mono text-xs font-bold text-white hover:bg-[#104426]"
           >
             <Link href="/subscription">
-              Subscribe Now <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+              {vt('m0cc60490a82f')}{' '}
+              <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
             </Link>
           </Button>
         </div>
@@ -115,16 +117,14 @@ export function SubscriptionStatusBanner({
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <AlertTitle className="font-mono text-xs font-bold text-[#B45309] uppercase">
-              Listing Publication Restricted — Subscription Inactive
+              {vt('mdd68bd6d854d')}
             </AlertTitle>
             <Badge variant="destructive" className="font-mono text-[10px]">
-              Entitlement Inactive
+              {vt('mb97a2982e162')}
             </Badge>
           </div>
           <AlertDescription className="text-xs text-[#475D50]">
-            New listing creation is blocked until subscription renewal. Existing
-            active listings remain available for buyer discovery and purchase
-            per PRD rules.
+            {vt('mc7f4e1eb5daa')}
           </AlertDescription>
         </div>
 
@@ -136,7 +136,7 @@ export function SubscriptionStatusBanner({
             className="h-8 border-[#D97706] bg-white font-mono text-xs font-bold"
           >
             <Link href="/subscription">
-              View Plans <ArrowRight className="ml-1 h-3.5 w-3.5" />
+              {vt('ma865d424b461')} <ArrowRight className="ml-1 h-3.5 w-3.5" />
             </Link>
           </Button>
         </div>

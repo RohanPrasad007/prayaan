@@ -12,7 +12,14 @@ import { vtFetch } from '@/lib/api-client';
 import { declaredPack } from '@/lib/sale-units';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Field, FieldError, FieldLabel } from '@vt/ui/components/field';
+import { Field, FieldError, FieldLabel } from '@/i18n/field';
+import { useListingEditorState } from '@/features/listings/components/listing-editor-state';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
+
 const schema = z.object({
   pack: z
     .string()
@@ -33,15 +40,13 @@ export function SalePackEditor({
   product: ProductListing;
   onSaved: () => void;
 }) {
+  const vt = useWorkflowMessages();
+
   const { user, status } = useAuth(),
     { activeBusinessId } = useWorkspace();
   const viewer = status === 'authenticated' ? (user?.id ?? '') : '';
   if (!viewer || activeBusinessId !== product.sellerId)
-    return (
-      <p>
-        Select the listing’s Seller business to edit its sale-pack declaration.
-      </p>
-    );
+    return <p>{vt('m6fd89220ac4e')}</p>;
   return (
     <ScopedEditor
       key={`${viewer}:${activeBusinessId}:${product.id}`}
@@ -63,6 +68,11 @@ function ScopedEditor({
   businessId: string;
   onSaved: () => void;
 }) {
+  const workflowError = useWorkflowError();
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const running = useRef(false),
     lifetime = useRef({ active: true });
   useEffect(() => {
@@ -147,15 +157,11 @@ function ScopedEditor({
   };
   return (
     <section
-      aria-label="Sale pack declaration"
+      aria-label={vt('m4f7c5b0f5d67')}
       className="mt-4 flex flex-col gap-3 rounded border p-3"
     >
-      <h3 className="font-semibold">Sale units per declared pack</h3>
-      <p>
-        This nullable sales declaration is independent of measured packing
-        profiles. Clearing it records unknown, never one pack or a guessed
-        weight.
-      </p>
+      <h3 className="font-semibold">{vt('m454b1832d3ff')}</h3>
+      <p>{vt('m7b6fa060a16c')}</p>
       <Button
         type="button"
         variant="outline"
@@ -168,12 +174,12 @@ function ScopedEditor({
           }
         }}
       >
-        Reload pack declaration and discard unsaved edits
+        {vt('meb451b32b303')}
       </Button>
       {query.isPending ? (
-        <p role="status">Loading current declaration…</p>
+        <p role="status">{vt('m5e9956eae600')}</p>
       ) : query.isError ? (
-        <p role="alert">{query.error.message}</p>
+        <p role="alert">{workflowError(query.error.message)}</p>
       ) : query.data ? (
         <PackForm
           key={generation}
@@ -182,8 +188,8 @@ function ScopedEditor({
           save={save}
         />
       ) : null}
-      {error && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
+      {error && <p role="alert">{workflowError(error)}</p>}
+      {notice && <p role="status">{workflowText(notice)}</p>}
     </section>
   );
 }
@@ -196,6 +202,8 @@ function PackForm({
   busy: boolean;
   save: (value: string, version: number) => Promise<void>;
 }) {
+  const vt = useWorkflowMessages();
+
   const [initial] = useState(() => ({
     version: product.version!,
     unit: product.unit,
@@ -204,11 +212,12 @@ function PackForm({
     resolver: zodResolver(schema),
     defaultValues: { pack: product.unitsPerPack ?? '' },
   });
+  useListingEditorState('Commercial pack', form.formState.isDirty, busy);
   const stale =
     product.version !== initial.version || product.unit !== initial.unit;
   return (
     <form
-      aria-label="Edit sale pack declaration"
+      aria-label={vt('m1662d390d22b')}
       className="flex flex-col gap-3"
       onSubmit={(e: FormEvent<HTMLFormElement>) => {
         if (stale) {
@@ -218,15 +227,11 @@ function PackForm({
         void form.handleSubmit((v) => save(v.pack, initial.version))(e);
       }}
     >
-      {stale && (
-        <p role="alert">
-          Listing changed while editing. Reload explicitly before saving; the
-          original version has not been silently replaced.
-        </p>
-      )}
+      {stale && <p role="alert">{vt('mfb9f12bb1ba1')}</p>}
       <Field>
         <FieldLabel htmlFor={`sale-pack-${product.id}`}>
-          Sale units per pack ({initial.unit})
+          {vt('m9501618d7112')}
+          {initial.unit})
         </FieldLabel>
         <Input
           id={`sale-pack-${product.id}`}
@@ -237,7 +242,7 @@ function PackForm({
         <FieldError errors={[form.formState.errors.pack]} />
       </Field>
       <Button type="submit" disabled={busy || stale}>
-        Save sale-pack declaration
+        {vt('me5df7b8fb38d')}
       </Button>
     </form>
   );

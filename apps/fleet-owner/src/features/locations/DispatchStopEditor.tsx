@@ -11,6 +11,8 @@ import type {
   RouteStopPayload,
   RouteLegPayload,
 } from '@/api/repositories/apiAssignment.repository';
+import { useWorkflowMessages } from '@/i18n/workflow-messages';
+
 export interface DispatchStopPlan {
   stops: RouteStopPayload[];
   legs: RouteLegPayload[];
@@ -24,6 +26,8 @@ export function DispatchStopEditor({
   cargo: GateCargo[];
   onChange: (plan: DispatchStopPlan | null) => void;
 }) {
+  const vt = useWorkflowMessages();
+
   let problem = '';
   let initial: ReturnType<typeof correctedGateStops> = [];
   try {
@@ -64,15 +68,11 @@ export function DispatchStopEditor({
   }
   return (
     <section
-      aria-label="Booked route stop editor"
+      aria-label={vt('mc3434eb6ee67')}
       className="space-y-3 rounded-lg border p-4"
     >
-      <h2 className="font-semibold">Confirm the actual booked stop order</h2>
-      <p>
-        Gates are immutable booking snapshots. Same-city and same-PIN gates
-        remain distinct. Correct an address through Gate reviews before
-        handover; changing a saved base does not change a booking.
-      </p>
+      <h2 className="font-semibold">{vt('m1dca113ea386')}</h2>
+      <p>{vt('m55aaca5eb896')}</p>
       {problem && <p role="alert">{problem}</p>}
       <ol className="space-y-3">
         {stops.map((s, index) => (
@@ -81,9 +81,9 @@ export function DispatchStopEditor({
               {index + 1}. {s.kind} — {addressLabel(s.address)}
             </p>
             <p className="text-xs">
-              Gate {String(s.address.sourceLocationId)} · version{' '}
-              {String(s.address.sourceLocationVersion)} · user confirmed · cargo{' '}
-              {s.cargoIds.join(', ')}
+              {vt('mfa77a5252d38')} {String(s.address.sourceLocationId)}{' '}
+              {vt('m01ed56b70902')} {String(s.address.sourceLocationVersion)}{' '}
+              {vt('m6bc1f63ae266')} {s.cargoIds.join(', ')}
             </p>
             <div className="flex gap-2">
               <Button
@@ -91,18 +91,18 @@ export function DispatchStopEditor({
                 variant="outline"
                 disabled={index === 0}
                 onClick={() => move(index, -1)}
-                aria-label={`Move stop ${index + 1} earlier`}
+                aria-label={vt('mab668721949c', { v0: index + 1 })}
               >
-                Earlier
+                {vt('me10ae9907401')}
               </Button>
               <Button
                 type="button"
                 variant="outline"
                 disabled={index === stops.length - 1}
                 onClick={() => move(index, 1)}
-                aria-label={`Move stop ${index + 1} later`}
+                aria-label={vt('m37de6e2c2acf', { v0: index + 1 })}
               >
-                Later
+                {vt('m73b6e48a1b55')}
               </Button>
             </div>
           </li>
@@ -112,18 +112,14 @@ export function DispatchStopEditor({
         <ul>
           {legs.map((l, i) => (
             <li key={i}>
-              Leg {i + 1}: cargo {l.consignmentIds.join(', ')}. Server checks
-              weight, volume and package capacity on this leg.
+              {vt('m7c94ee113e1b')} {i + 1}
+              {vt('m82e7a313e5f9')} {l.consignmentIds.join(', ')}
+              {vt('me434e9f09e02')}
             </li>
           ))}
         </ul>
       )}
-      <p>
-        Directed road distance and geometry will be calculated by the server for
-        these gates. No client distance, toll, rate card or provisional cargo is
-        submitted. Provider car routes still require an operator review of truck
-        access and physical loading fit.
-      </p>
+      <p>{vt('m0ca1610ecb4f')}</p>
       <label className="flex gap-2">
         <input
           type="checkbox"
@@ -131,7 +127,7 @@ export function DispatchStopEditor({
           disabled={Boolean(problem)}
           onChange={(e) => setConfirmed(e.target.checked)}
         />
-        I reviewed every pickup, delivery and loaded leg in this order.
+        {vt('m6ff8ba7dac7f')}
       </label>
     </section>
   );

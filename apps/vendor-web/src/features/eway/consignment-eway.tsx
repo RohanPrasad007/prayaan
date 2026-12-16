@@ -18,6 +18,11 @@ import {
   type BillFields,
   type UploadIntent,
 } from './service';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
 
 type Props = EwayContext & { status: string };
 export function ConsignmentEway(props: Props) {
@@ -40,6 +45,11 @@ export function ConsignmentEway(props: Props) {
 function ScopedEway(
   props: Props & { viewer: string; businessId: string; owner: boolean },
 ) {
+  const workflowError = useWorkflowError();
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const queryClient = useQueryClient();
   function invalidatePackets() {
     void queryClient.invalidateQueries({
@@ -153,77 +163,65 @@ function ScopedEway(
     busy || transferBusy || uncertain || query.isFetching || query.isError;
   return (
     <section
-      aria-label="Party-issued e-way record"
+      aria-label={vt('m38368a605a7c')}
       className="mt-4 flex flex-col gap-3 rounded border p-4"
     >
-      <h3 className="font-semibold">Party-issued e-way record</h3>
+      <h3 className="font-semibold">{vt('m38368a605a7c')}</h3>
       <p>
-        {BRAND_CONFIG.name} records a bill issued by an authorized party on the
-        government portal. {BRAND_CONFIG.name} does not issue a bill or verify
-        government authenticity. Applicability is the seller’s responsibility.
+        {BRAND_CONFIG.name} {vt('m28fc71a4cd8b')} {BRAND_CONFIG.name}{' '}
+        {vt('m100b176e6bea')}
       </p>
       <Button
         variant="outline"
         disabled={busy || transferBusy || query.isFetching}
         onClick={() => void refresh()}
       >
-        Refresh e-way record
+        {vt('m18533297ab9c')}
       </Button>
       {query.isPending ? (
-        <p role="status">Loading private e-way record…</p>
+        <p role="status">{vt('m31f8e7c76661')}</p>
       ) : query.isError ? (
-        <p role="alert">{query.error.message}</p>
+        <p role="alert">{workflowError(query.error.message)}</p>
       ) : data ? (
         <>
           <p>
-            Seller decision:{' '}
+            {vt('mb32fa4f8e291')}{' '}
             <strong>{data.decision.applicability.replaceAll('_', ' ')}</strong>{' '}
-            · Decision version: {data.decision.version ?? 'None'}
+            {vt('m7a532dcda6c2')} {data.decision.version ?? vt('mdc937b598926')}
           </p>
-          {data.decision.reason && <p>Seller reason: {data.decision.reason}</p>}
+          {data.decision.reason && (
+            <p>
+              {vt('m75e84df15e4a')} {data.decision.reason}
+            </p>
+          )}
           <p>
-            Named generator:{' '}
+            {vt('maa0c99545a99')}{' '}
             {data.generators.find(
               (g) =>
                 g.businessId === data.decision.generator_business_id &&
                 g.role === data.decision.generator_role,
             )?.name ??
               data.decision.generator_business_id ??
-              'None'}{' '}
-            · Role: {data.decision.generator_role ?? 'None'}
+              vt('mdc937b598926')}{' '}
+            {vt('m009dd0d0440e')}{' '}
+            {data.decision.generator_role ?? vt('mdc937b598926')}
           </p>
           {data.decision.generator_identifier && (
             <p>
-              Party-declared GSTIN / transporter identifier:{' '}
-              {data.decision.generator_identifier} (not independently validated)
+              {vt('m432866907739')} {data.decision.generator_identifier}{' '}
+              {vt('ma5446c6e6545')}
             </p>
           )}
+          <p>{data.gateEnabled ? vt('md515b4a9fcb5') : vt('m5d5a8d0a0569')}</p>
           <p>
-            {data.gateEnabled
-              ? 'Server e-way gating is enabled; all pickup/departure checks still apply.'
-              : 'Server e-way gating is currently disabled. This record does not prove pickup or departure readiness.'}
-          </p>
-          <p>
-            Assigned vehicle:{' '}
+            {vt('mfca10ba3c4a0')}{' '}
             {data.assignedVehicles.length
               ? data.assignedVehicles.join(', ')
-              : 'Not recorded; vehicle match cannot be established.'}
+              : vt('m2f089528b326')}
           </p>
-          {!seller && (
-            <p>
-              Only this Seller business owner can record applicability. Buyers
-              can read; only the named generator business can supply evidence.
-            </p>
-          )}
-          {closed && (
-            <p>
-              Closed shipment: decision and new upload controls are read-only.
-              Existing evidence and reported cancellation remain history.
-            </p>
-          )}
-          {data.pickupStarted && (
-            <p>Pickup handover started: applicability changes are locked.</p>
-          )}
+          {!seller && <p>{vt('m4a9a5b62bae1')}</p>}
+          {closed && <p>{vt('md799be1a19d5')}</p>}
+          {data.pickupStarted && <p>{vt('m108fee176fbe')}</p>}
           {seller && !closed && !data.pickupStarted && (
             <DecisionForm
               key={`decision:${generation}`}
@@ -248,34 +246,34 @@ function ScopedEway(
               }}
             />
           )}
-          <h4 className="font-semibold">Private evidence history</h4>
-          {!data.bills.length && (
-            <p>
-              No portal evidence recorded. Required evidence is not satisfied by
-              a bill number alone.
-            </p>
-          )}
+          <h4 className="font-semibold">{vt('mf7d4831dc6e0')}</h4>
+          {!data.bills.length && <p>{vt('m0d12a3f91952')}</p>}
           {data.bills.map((bill) => (
             <article
               key={bill.id}
               className="flex flex-col gap-2 rounded border p-3"
             >
               <p>
-                Bill {bill.bill_number} · Invoice {bill.invoice_reference} ·
-                Decision {bill.decision_version}
+                {vt('me51783b4d768')} {bill.bill_number} {vt('m08d2ef03946e')}{' '}
+                {bill.invoice_reference} {vt('m7c49190a391b')}{' '}
+                {bill.decision_version}
               </p>
-              <p role="status">{billCondition(data, bill)}</p>
+              <p role="status">{workflowText(billCondition(data, bill))}</p>
               <p>
-                Vehicle: {bill.vehicle_number} · Issued: {bill.issued_at} ·
-                Valid until: {bill.valid_until}
+                {vt('mb2dc3b5dae96')} {bill.vehicle_number}{' '}
+                {vt('mb70d9217d5f0')} {bill.issued_at} {vt('m6b6b8501b9fc')}{' '}
+                {bill.valid_until}
               </p>
               <p>
-                Recorded {bill.created_at}.{' '}
+                {vt('mc7175fa7a0db')} {bill.created_at}.{' '}
                 {bill.reviewed_at
-                  ? `Human review ${bill.reviewed_at}: ${bill.review_note ?? 'No note'}`
-                  : 'No independent manual review recorded.'}
+                  ? vt('me8366b9a852f', {
+                      v0: bill.reviewed_at,
+                      v1: bill.review_note ?? vt('m90e6391f5cb9'),
+                    })
+                  : vt('m54961cc877be')}
               </p>
-              <p>Party supplied; never government verified.</p>
+              <p>{vt('m8145d37e5a6d')}</p>
               {bill.status !== 'UPLOAD_PENDING' && (
                 <EvidenceDownload
                   key={`${bill.id}:${bill.status}`}
@@ -297,7 +295,7 @@ function ScopedEway(
                       )
                     }
                   >
-                    Check completion of pending bill {bill.bill_number}
+                    {vt('m4cc405972e2f')} {bill.bill_number}
                   </Button>
                 )}
               {(seller || generator) &&
@@ -316,7 +314,9 @@ function ScopedEway(
             </article>
           ))}
           <details>
-            <summary>E-way audit events (latest {data.events.length})</summary>
+            <summary>
+              {vt('m4c7b6354ec23')} {data.events.length})
+            </summary>
             {data.events.map((e) => (
               <p key={e.id}>
                 {e.created_at} · {e.kind.replaceAll('_', ' ')}
@@ -328,15 +328,9 @@ function ScopedEway(
           </details>
         </>
       ) : null}
-      {error && <p role="alert">{error}</p>}
-      {uncertain && (
-        <p>
-          Outcome is unconfirmed. Refresh and inspect the record before another
-          write. A replacement intent cancels prior current evidence; never
-          retry it blindly.
-        </p>
-      )}
-      {notice && <p role="status">{notice}</p>}
+      {error && <p role="alert">{workflowError(error)}</p>}
+      {uncertain && <p>{vt('m7f85ac77aa32')}</p>}
+      {notice && <p role="status">{workflowText(notice)}</p>}
     </section>
   );
 }
@@ -379,6 +373,10 @@ function DecisionForm({
   disabled: boolean;
   write: Write;
 }) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const id = useId();
   const [version] = useState(data.decision.version ?? 0);
   const form = useForm<z.infer<typeof decisionFields>>({
@@ -402,7 +400,7 @@ function DecisionForm({
   const stale = version !== (data.decision.version ?? 0);
   return (
     <form
-      aria-label="Seller e-way applicability"
+      aria-label={vt('mbc2fda37e4ec')}
       className="flex flex-col gap-2"
       onSubmit={form.handleSubmit(async (v) => {
         const g = data.generators.find(
@@ -432,36 +430,34 @@ function DecisionForm({
         );
       })}
     >
-      <h4 className="font-semibold">Seller applicability decision</h4>
-      <label htmlFor={`${id}-applies`}>Applicability</label>
+      <h4 className="font-semibold">{vt('m74d1b85b9db2')}</h4>
+      <label htmlFor={`${id}-applies`}>{vt('m7f10b84023b3')}</label>
       <select
         id={`${id}-applies`}
         {...form.register('applicability')}
         disabled={disabled || stale}
       >
-        <option value="REQUIRED">Required</option>
-        <option value="NOT_REQUIRED">Not required — explicit reason</option>
+        <option value="REQUIRED">{vt('m4850b174b713')}</option>
+        <option value="NOT_REQUIRED">{vt('m50edd9140d00')}</option>
       </select>
-      <label htmlFor={`${id}-reason`}>
-        Shipment-specific applicability reason
-      </label>
+      <label htmlFor={`${id}-reason`}>{vt('mc8bbd2a5007d')}</label>
       <textarea
         id={`${id}-reason`}
         {...form.register('reason')}
         disabled={disabled || stale}
       />
       {form.formState.errors.reason && (
-        <p role="alert">{form.formState.errors.reason.message}</p>
+        <p role="alert">{workflowError(form.formState.errors.reason)}</p>
       )}
       {applicability === 'REQUIRED' && (
         <>
-          <label htmlFor={`${id}-generator`}>Authorized portal generator</label>
+          <label htmlFor={`${id}-generator`}>{vt('m336f956572ab')}</label>
           <select
             id={`${id}-generator`}
             {...form.register('generator')}
             disabled={disabled || stale}
           >
-            <option value="">Select participating business</option>
+            <option value="">{vt('ma39b55d6c2a3')}</option>
             {data.generators.map((g) => (
               <option
                 key={`${g.role}:${g.businessId}`}
@@ -474,9 +470,7 @@ function DecisionForm({
           {form.formState.errors.generator && (
             <p role="alert">{form.formState.errors.generator.message}</p>
           )}
-          <label htmlFor={`${id}-identifier`}>
-            Generator GSTIN / transporter identifier
-          </label>
+          <label htmlFor={`${id}-identifier`}>{vt('m1c09a73d737d')}</label>
           <Input
             id={`${id}-identifier`}
             {...form.register('generatorIdentifier')}
@@ -490,19 +484,14 @@ function DecisionForm({
         </>
       )}
       <p>
-        Changing this decision cancels existing current {BRAND_CONFIG.name}{' '}
-        evidence. It does not cancel or change a bill on the government portal.
+        {vt('mf94cf735ec0b')} {BRAND_CONFIG.name} {vt('mccf3e4eccc72')}
       </p>
-      {stale && (
-        <p role="alert">
-          Decision changed elsewhere. Refresh explicitly before replacing it.
-        </p>
-      )}
+      {stale && <p role="alert">{vt('mde2d15ecb959')}</p>}
       <Button
         type="submit"
         disabled={disabled || stale || form.formState.isSubmitting}
       >
-        Record seller e-way decision
+        {vt('me8d8e9a869a6')}
       </Button>
     </form>
   );
@@ -524,6 +513,8 @@ function UploadForm({
   onTransferBusy: (value: boolean) => void;
   onIntentCreated: () => void;
 }) {
+  const vt = useWorkflowMessages();
+
   const id = useId();
   const [file, setFile] = useState<File | null>(null),
     [fileError, setFileError] = useState(''),
@@ -600,15 +591,14 @@ function UploadForm({
   }
   return (
     <form
-      aria-label="Supply portal-issued e-way evidence"
+      aria-label={vt('m28a2dbc9ce50')}
       className="flex flex-col gap-2 rounded border p-3"
       onSubmit={(event) => void form.handleSubmit(perform)(event)}
     >
-      <h4 className="font-semibold">Supply portal-issued evidence</h4>
+      <h4 className="font-semibold">{vt('mf188c2525f1f')}</h4>
       <p>
-        Only the named generator business can upload. Obtain the real bill from
-        the authorized portal user first. Replacing evidence cancels the current
-        {BRAND_CONFIG.name} record and requires independent manual review again.
+        {vt('mdd6857752310')}
+        {BRAND_CONFIG.name} {vt('mf134bbce931c')}
       </p>
       {(
         [
@@ -646,9 +636,7 @@ function UploadForm({
           )}
         </div>
       ))}
-      <label htmlFor={`${id}-file`}>
-        Private portal evidence file (PDF, JPEG or PNG, up to 10 MiB)
-      </label>
+      <label htmlFor={`${id}-file`}>{vt('m6340af9a3fd4')}</label>
       <Input
         id={`${id}-file`}
         type="file"
@@ -675,22 +663,12 @@ function UploadForm({
           disabled={disabled || localBusy || stale || Boolean(intent)}
           onChange={(e) => setConfirmed(e.target.checked)}
         />
-        I am supplying an actual portal-issued bill; this replaces any current
-        {BRAND_CONFIG.name} evidence and is not government verification.
+        {vt('m2165fc32287a')}
+        {BRAND_CONFIG.name} {vt('ma892e39c7212')}
       </label>
       {fileError && <p role="alert">{fileError}</p>}
-      {stale && (
-        <p role="alert">
-          Decision changed. Refresh the entire record and reopen the upload
-          form.
-        </p>
-      )}
-      {pending && !intent && (
-        <p>
-          A pending upload already exists. Use its completion action below, or
-          report its cancellation before starting a replacement.
-        </p>
-      )}
+      {stale && <p role="alert">{vt('m7a6f242381a2')}</p>}
+      {pending && !intent && <p>{vt('mcb80e0658c15')}</p>}
       <Button
         type="submit"
         disabled={
@@ -704,15 +682,15 @@ function UploadForm({
         }
       >
         {localBusy
-          ? 'Uploading private evidence…'
+          ? vt('m8b9f1bb5c173')
           : intent
-            ? 'Retry same private file upload'
-            : 'Upload portal evidence and record completion'}
+            ? vt('m90939482dcb2')
+            : vt('m4c4abb1815ce')}
       </Button>
       {intent && (
         <p>
-          Current in-memory upload: {intent.billId}. Fields are pinned. A
-          refresh/reload does not imply this evidence was completed.
+          {vt('m0ca403258906')} {intent.billId}
+          {vt('m8b991639bfe1')}
         </p>
       )}
     </form>
@@ -725,6 +703,10 @@ function CancellationForm({
   disabled: boolean;
   cancel: (reason: string) => Promise<void>;
 }) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const id = useId();
   const form = useForm<{ reason: string }>({
     resolver: zodResolver(
@@ -743,27 +725,25 @@ function CancellationForm({
   });
   return (
     <form
-      aria-label="Report portal cancellation"
+      aria-label={vt('m11c659eaf851')}
       onSubmit={form.handleSubmit((v) => cancel(v.reason))}
       className="flex flex-col gap-2"
     >
-      <label htmlFor={id}>
-        Reported portal cancellation / invalidation reason
-      </label>
+      <label htmlFor={id}>{vt('m7708766a5439')}</label>
       <Input id={id} {...form.register('reason')} disabled={disabled} />
       {form.formState.errors.reason && (
-        <p role="alert">{form.formState.errors.reason.message}</p>
+        <p role="alert">{workflowError(form.formState.errors.reason)}</p>
       )}
       <p>
-        This records a report in {BRAND_CONFIG.name}. An authorized portal user
-        must handle official cancellation separately.
+        {vt('m43b95a341a70')} {BRAND_CONFIG.name}
+        {vt('md0727f34c67b')}
       </p>
       <Button
         variant="outline"
         disabled={disabled || form.formState.isSubmitting}
         type="submit"
       >
-        Record reported portal cancellation
+        {vt('m4ffb4f8e5d1e')}
       </Button>
     </form>
   );
@@ -775,6 +755,11 @@ function EvidenceDownload({
   context: EwayContext;
   billId: string;
 }) {
+  const workflowError = useWorkflowError();
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const [file, setFile] = useState<{ url: string; type: string } | null>(null),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
@@ -809,7 +794,7 @@ function EvidenceDownload({
   return (
     <div>
       <Button variant="outline" disabled={busy} onClick={() => void prepare()}>
-        Prepare private e-way evidence
+        {vt('mdfd77af7b9b4')}
       </Button>
       {file && (
         <a
@@ -817,10 +802,10 @@ function EvidenceDownload({
           href={file.url}
           download={`vt-party-eway-${billId}.${file.type === 'application/pdf' ? 'pdf' : file.type === 'image/png' ? 'png' : 'jpg'}`}
         >
-          Download party-supplied evidence
+          {vt('m70b3e5522a43')}
         </a>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{workflowError(error)}</p>}
     </div>
   );
 }

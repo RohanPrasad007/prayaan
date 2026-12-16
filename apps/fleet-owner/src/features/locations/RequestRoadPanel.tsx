@@ -7,6 +7,11 @@ import { httpClient } from '@/api/client/httpClient';
 import { RoadGeometry } from './RoadGeometry';
 import { roadSegments } from './road-provenance';
 import { endpointStops } from './road-map-model';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
+
 interface RequestRoadProps {
   userId: string;
   businessId: string;
@@ -30,6 +35,10 @@ function RequestRoadDetail({
   origin,
   destination,
 }: RequestRoadProps) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const [requested, setRequested] = useState(false);
   const query = useQuery({
     queryKey: [
@@ -52,11 +61,9 @@ function RequestRoadDetail({
   return (
     <section
       className="space-y-3 rounded border p-4"
-      aria-label="Booked gates and road reference"
+      aria-label={vt('m4b52a3d315d9')}
     >
-      <h3 className="font-semibold">
-        Booked gates and directed road reference
-      </h3>
+      <h3 className="font-semibold">{vt('me959023600a6')}</h3>
       {[
         ['Pickup', origin],
         ['Delivery', destination],
@@ -72,19 +79,18 @@ function RequestRoadDetail({
             </p>
             <p className="text-xs">
               {gate.sourceLocationId
-                ? `Gate ${gate.sourceLocationId} · version ${gate.sourceLocationVersion}`
-                : 'Legacy gate identity incomplete'}{' '}
+                ? vt('md5ea6d731aa2', {
+                    v0: String(gate.sourceLocationId),
+                    v1: String(gate.sourceLocationVersion ?? '—'),
+                  })
+                : vt('m29a153a27622')}{' '}
               · {String(gate.confirmationStatus ?? 'UNCONFIRMED')} ·{' '}
               {String(gate.coordinateSource ?? 'UNKNOWN')}
             </p>
           </div>
         );
       })}
-      <p>
-        This is a current provider reference, separate from the accepted freight
-        snapshot and saved trip route. A coverage radius is not road distance.
-        No estimate changes the buyer-approved amount.
-      </p>
+      <p>{vt('m8e6490cc2456')}</p>
       <Button
         type="button"
         variant="outline"
@@ -94,19 +100,17 @@ function RequestRoadDetail({
           else setRequested(true);
         }}
       >
-        {query.isFetching
-          ? 'Calculating road reference…'
-          : 'Calculate / refresh directed road reference'}
+        {query.isFetching ? vt('madfb64775604') : vt('m8b739b7cfd76')}
       </Button>
       {query.error && (
         <p role="alert">
-          {query.error.message} No replacement distance is invented.
+          {workflowError(query.error.message)} {vt('mb8bd0529b6a4')}
         </p>
       )}
       {route?.status === 'UNAVAILABLE' && (
         <p role="status">
-          Road reference unavailable: {String(route.reason)}. Review the booked
-          gates or retry later.
+          {vt('m80fe1f4657fe')} {String(route.reason)}
+          {vt('ma75a8a0b7e30')}
         </p>
       )}
       {route?.status === 'AVAILABLE' && (

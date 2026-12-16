@@ -332,3 +332,96 @@ it('keeps two seller consignments and their private PINs independent on the same
     }),
   ).toBeEnabled();
 });
+
+it('shows verified handover without offering another pickup PIN', async () => {
+  mocks.vtFetch.mockImplementation(async (path: string) => ({
+    data: path.endsWith('/pickup-code-readiness')
+      ? pickupReadinessFixture(cargo, {
+          codeState: 'VERIFIED',
+          canIssueCode: false,
+          blocker: { responsibleRole: 'DRIVER', action: 'Continue loading' },
+        })
+      : [],
+  }));
+  await setup();
+  await screen.findByText(/Pickup PIN verified by the current Driver/);
+  expect(screen.getByRole('list', { name: 'Pickup steps' })).toHaveTextContent(
+    'PIN verified',
+  );
+  expect(
+    screen.queryByRole('button', {
+      name: /Generate Driver pickup PIN|Reissue Driver pickup PIN/,
+    }),
+  ).not.toBeInTheDocument();
+  expect(
+    mocks.vtFetch.mock.calls.some(([, options]) => options?.method === 'POST'),
+  ).toBe(false);
+});
+
+it('keeps a ready declaration compact while retaining a readable cooldown description', async () => {
+  issued = issuedPickupFixture();
+  mocks.getOrderById.mockResolvedValue({
+    ...order,
+    consignments: [{ ...order.consignments[0], packingVersion: 1 }],
+  });
+  await setup();
+  await screen.findByRole('timer');
+  const packing = screen
+    .getByText('1. Review packing · version 1')
+    .closest('details');
+  expect(packing).not.toHaveAttribute('open');
+  expect(screen.getByRole('timer')).toHaveAttribute('aria-live', 'off');
+  expect(
+    screen.getByRole('button', { name: 'Reissue Driver pickup PIN' }),
+  ).toHaveAccessibleDescription(/new pickup PIN can be requested in/);
+  fireEvent.click(screen.getByText('1. Review packing · version 1'));
+  expect(
+    screen.getByText('Saved declaration unavailable.', { exact: false }),
+  ).toBeInTheDocument();
+  expect(
+    mocks.vtFetch.mock.calls.some(([, options]) => options?.method === 'POST'),
+  ).toBe(false);
+});
+
+it('keeps the issued pickup PIN when automatic order readback advances the same consignment version', async () => {
+  mocks.getOrderById.mockResolvedValueOnce(order).mockResolvedValue({
+    ...order,
+    consignments: [{ ...order.consignments[0], version: 3 }],
+  });
+  const { client } = await setup();
+  const generate = await screen.findByRole('button', {
+    name: 'Generate Driver pickup PIN',
+  });
+  await waitFor(() => expect(generate).toBeEnabled());
+  fireEvent.click(generate);
+  await waitFor(() =>
+    expect(
+      client
+        .getQueryCache()
+        .getAll()
+        .some(
+          (query) =>
+            (query.state.data as typeof order | undefined)?.consignments?.[0]
+              ?.version === 3,
+        ),
+    ).toBe(true),
+  );
+  expect(await screen.findByText('654321')).toBeVisible();
+  expect(
+    screen.queryByText(/A pickup PIN is active, but its secret is not stored/),
+  ).not.toBeInTheDocument();
+  expect(
+    mocks.vtFetch.mock.calls.filter(
+      ([path, options]) =>
+        path.endsWith('/pickup-code') && options?.method === 'POST',
+    ),
+  ).toHaveLength(1);
+  expect(
+    JSON.stringify(
+      client
+        .getQueryCache()
+        .getAll()
+        .map((query) => query.state.data),
+    ),
+  ).not.toContain('654321');
+});

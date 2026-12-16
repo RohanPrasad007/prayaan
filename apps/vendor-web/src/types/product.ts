@@ -27,6 +27,14 @@ export interface B2BTaxonomyItem {
 }
 
 export interface ProductListing {
+  pickupLocation?: {
+    address?: string;
+    city?: string;
+    gateVersion?: number;
+    confirmed: boolean;
+  };
+  publicationNotice?: string;
+  publicationStatus?: string;
   unitsPerPack?: string | null;
   supplyMode?: 'STOCKED' | 'ON_DEMAND';
   version?: number;

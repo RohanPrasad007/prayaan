@@ -2390,6 +2390,21 @@ it.each([
             buyerActor,
           ),
         );
+        const timing = (await orderReceipt()).delivery_code_state;
+        expect(timing).toMatchObject({
+          consignmentId: c,
+          tripId: trip,
+          challengeId: receiver.challengeId,
+          codeState: 'ACTIVE',
+        });
+        expect(Date.parse(timing.reissueAt) - Date.parse(timing.issuedAt)).toBe(
+          60000,
+        );
+        expect(Date.parse(timing.expiresAt) - Date.parse(timing.issuedAt)).toBe(
+          300000,
+        );
+        expect(timing).not.toHaveProperty('code');
+        expect(timing).not.toHaveProperty('code_hash');
         await adminPool.query(
           "update app.media_assets set status='PENDING' where id=(select media_asset_id from app.evidence_records where id=$1)",
           [proof],
@@ -2417,6 +2432,13 @@ it.each([
           await adminPool.query(
             `update app.delivery_handoff_codes set ${patch} where trip_id=$1 and consignment_id=$2 and consumed_at is null`,
             [trip, c],
+          );
+          expect((await orderReceipt()).delivery_code_state.codeState).toBe(
+            patch.startsWith('expires_at')
+              ? 'EXPIRED'
+              : patch.startsWith('revoked_at')
+                ? 'REVOKED'
+                : 'EXHAUSTED',
           );
           const denied = await send(
             `/driver/trips/${trip}/consignments/${c}/verify-delivery-otp`,
@@ -2454,6 +2476,9 @@ it.each([
           200,
         );
         expect((await readiness()).receiptVerifiedAt).toBeTruthy();
+        expect((await orderReceipt()).delivery_code_state.codeState).toBe(
+          'VERIFIED',
+        );
         expect(
           (await orderReceipt()).delivery_receipt_verified_at,
         ).toBeTruthy();

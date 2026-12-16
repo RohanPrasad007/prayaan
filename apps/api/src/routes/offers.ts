@@ -1079,9 +1079,11 @@ router.post(
           ],
         );
         // The buyer gains row-lock visibility through the order item just inserted.
-        // Recheck after acquiring each lot lock because another order can reserve stock.
+        // Reserve writers still serialize. NO KEY UPDATE remains compatible with
+        // independent order-item FK KEY SHARE locks, avoiding upgrade deadlocks.
+        // Recheck after locking because another order can reserve stock.
         const locked = await client.query(
-          'select status,seller_business_id,unit_code,units_per_pack,available_qty,minimum_order_qty,supply_mode from app.product_lots where id=$1 for update',
+          'select status,seller_business_id,unit_code,units_per_pack,available_qty,minimum_order_qty,supply_mode from app.product_lots where id=$1 for no key update',
           [item.lotId],
         );
         const current = locked.rows[0];

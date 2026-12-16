@@ -32,6 +32,7 @@ export const LoadingBar: React.FC<LoadingBarProps> = ({
       )}
       <div
         role="progressbar"
+        aria-label={label}
         aria-valuenow={isIndeterminate ? undefined : progress}
         aria-valuemin={0}
         aria-valuemax={100}

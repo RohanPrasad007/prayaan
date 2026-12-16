@@ -38,6 +38,9 @@ export interface TransportRequest {
   orderId?: UUID;
   orderRef?: string;
   status: TransportRequestStatus;
+  sourceStatus?: string | null;
+  ownershipKnown?: boolean;
+  cargoReady?: boolean;
 
   // Route & Stops
   origin: RouteStop;

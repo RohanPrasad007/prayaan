@@ -19,15 +19,14 @@ import {
   NativeSelectOption,
 } from '@vt/ui/components/native-select';
 import { PageHeading, Panel } from '@/components/platform-shell';
-import { shortDate } from '@/lib/platform';
-import {
-  decisionLabels,
-  kindLabel,
-  loadQueue,
-  type DocumentRow,
-} from '@/lib/document-reviews';
+import { PlatformError } from '@/lib/platform';
+import { indianLocales } from '@vt/i18n';
+import { useVerificationPresentation } from '@/i18n/use-verification-presentation';
+import { loadQueue, type DocumentRow } from '@/lib/document-reviews';
 
 export default function DocumentReviewsPage() {
+  const { t, language, date, number, documentLabel } =
+    useVerificationPresentation();
   const [url, setUrl] = useQueueFilters({
     kind: '',
     status: 'NEEDS_REVIEW',
@@ -73,7 +72,11 @@ export default function DocumentReviewsPage() {
           setFailure({
             scope,
             message:
-              error instanceof Error ? error.message : 'Queue unavailable',
+              error instanceof PlatformError &&
+              error.code &&
+              /^[A-Z][A-Z0-9_]{1,79}$/.test(error.code)
+                ? error.code
+                : 'QUEUE_UNAVAILABLE',
           });
       });
     return () => controller.abort();
@@ -82,53 +85,69 @@ export default function DocumentReviewsPage() {
   const current = result?.scope === scope && !error ? result : null;
   const loading = !current && !error;
   return (
-    <>
+    <div lang={indianLocales[language]}>
       <PageHeading
-        eyebrow="Independent evidence review"
-        title="Document Review"
-        description="Newest submitted first. Inspect Driver KYC and vehicle documents; use the subject workspace for the complete review. Human review does not establish government or issuer authenticity."
+        eyebrow={t('documentEyebrow')}
+        title={t('documentTitle')}
+        description={t('documentHelp')}
       />
-      <label className="mb-4 block text-sm font-semibold">
-        Review status
-        <NativeSelect
-          aria-label="Review status"
-          value={filter.status}
-          onChange={(e) => setUrl('status', e.target.value)}
-        >
-          {['NEEDS_REVIEW', 'REJECTED', 'EXPIRED', 'REVIEWED', 'ALL'].map(
-            (x) => (
-              <option key={x} value={x}>
-                {x.replaceAll('_', ' ')}
-              </option>
-            ),
-          )}
-        </NativeSelect>
-      </label>
+      <p className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950">
+        {t('queueWorkflow')}
+      </p>
       <Panel>
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <Field className="max-w-xs">
-            <FieldLabel htmlFor="document-kind">Submission type</FieldLabel>
+          <Field className="min-w-0 sm:max-w-xs">
+            <FieldLabel htmlFor="document-status">{t('status')}</FieldLabel>
+            <NativeSelect
+              id="document-status"
+              className="min-h-11"
+              value={filter.status}
+              onChange={(e) => setUrl('status', e.target.value)}
+            >
+              {(
+                [
+                  'NEEDS_REVIEW',
+                  'REJECTED',
+                  'EXPIRED',
+                  'REVIEWED',
+                  'ALL',
+                ] as const
+              ).map((x) => (
+                <NativeSelectOption key={x} value={x}>
+                  {t(`filters.${x}`)}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </Field>
+          <Field className="min-w-0 sm:max-w-xs">
+            <FieldLabel htmlFor="document-kind">
+              {t('submissionType')}
+            </FieldLabel>
             <NativeSelect
               id="document-kind"
+              className="min-h-11"
               value={filter.kind}
               onChange={(event) => setUrl('kind', event.target.value)}
             >
-              <NativeSelectOption value="">All submissions</NativeSelectOption>
+              <NativeSelectOption value="">
+                {t('allSubmissions')}
+              </NativeSelectOption>
               <NativeSelectOption value="DRIVER_ASSET">
-                Driver KYC
+                {t('driverKyc')}
               </NativeSelectOption>
               <NativeSelectOption value="VEHICLE_DOCUMENT">
-                Vehicle compliance
+                {t('vehicleCompliance')}
               </NativeSelectOption>
             </NativeSelect>
           </Field>
           <Button
             variant="outline"
+            className="min-h-11"
             onClick={() =>
               filter.offset ? setUrl('offset', '0') : setRefresh((v) => v + 1)
             }
           >
-            Refresh queue
+            {t('refresh')}
           </Button>
         </div>
       </Panel>
@@ -136,41 +155,48 @@ export default function DocumentReviewsPage() {
         {error && (
           <Alert variant="destructive">
             <AlertDescription>
-              {error} No prior-page evidence is shown. Refresh to retry.
+              {t('unavailable')} <span className="font-mono">{error}</span>
             </AlertDescription>
           </Alert>
         )}
-        {loading && <p role="status">Loading document submissions…</p>}
+        {loading && <p role="status">{t('documentLoading')}</p>}
         {current && (
           <>
             <p role="status" className="text-muted-foreground text-sm">
-              {current.rows.length} submissions on this page · Newest submitted
-              first. Status filters separate unreviewed, rejected and expired
-              evidence.
+              {t('documentCount', {
+                count: current.rows.length,
+                total: number(current.rows.length),
+              })}
             </p>
             {current.rows.length === 0 ? (
               <Panel>
                 <Empty>
                   <EmptyHeader>
-                    <EmptyTitle>No submitted documents</EmptyTitle>
+                    <EmptyTitle>{t('documentEmpty')}</EmptyTitle>
                     <EmptyDescription>
-                      No submissions match this filter. Refresh after a Driver
-                      or Fleet member completes an upload.
+                      {t('documentEmptyHelp')}
                     </EmptyDescription>
                   </EmptyHeader>
                 </Empty>
               </Panel>
             ) : (
               current.rows.map((row) => (
-                <Panel key={`${row.kind}:${row.id}`}>
-                  <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div className="flex min-w-0 flex-col gap-2">
+                <Panel
+                  key={`${row.kind}:${row.id}`}
+                  className="min-w-0 border-slate-200"
+                >
+                  <div className="flex flex-col items-start justify-between gap-4 sm:flex-row">
+                    <div className="flex w-full min-w-0 flex-1 flex-col gap-2 sm:w-auto">
                       <p className="text-muted-foreground text-sm">
-                        {kindLabel(row.kind)}
+                        {t(
+                          row.kind === 'DRIVER_ASSET'
+                            ? 'driverKyc'
+                            : 'vehicleCompliance',
+                        )}
                       </p>
-                      <h2 className="font-semibold">
+                      <h2 className="text-lg font-semibold break-words">
                         <Link
-                          className="underline underline-offset-4"
+                          className="text-forest inline-flex min-h-11 items-center underline underline-offset-4"
                           href={subjectReviewLink(
                             row.kind === 'DRIVER_ASSET' ? 'DRIVER' : 'VEHICLE',
                             row.subject_id,
@@ -178,36 +204,65 @@ export default function DocumentReviewsPage() {
                             row.id,
                           )}
                         >
-                          {row.document_type.replaceAll('_', ' ')} ·{' '}
+                          {documentLabel(row.document_type)} ·{' '}
                           {row.subject_label ||
                             row.subject_ref ||
                             row.id.slice(0, 8)}
                         </Link>
                       </h2>
-                      <Link
-                        className="text-sm underline"
-                        href={subjectReviewLink(
-                          row.kind === 'DRIVER_ASSET' ? 'DRIVER' : 'VEHICLE',
-                          row.subject_id,
-                          returnTo,
-                        )}
-                      >
-                        Open complete subject review
-                      </Link>
-                      <p className="text-sm">
-                        Submitted {shortDate(row.uploaded_at)}
-                        {row.review_expires_on
-                          ? ` · Review expiry ${row.review_expires_on}`
-                          : ''}
-                      </p>
-                      <p className="text-muted-foreground text-xs break-all">
-                        {row.subject_ref || row.subject_id} ·{' '}
-                        {row.business_name ||
-                          row.owner_business_id ||
-                          'Not linked'}
-                      </p>
+                      <dl className="mt-2 grid gap-4 text-sm sm:grid-cols-2">
+                        <div>
+                          <dt className="text-slate-600">
+                            {t('documentSubject')}
+                          </dt>
+                          <dd className="mt-1 font-medium break-words">
+                            {row.subject_label ||
+                              row.subject_ref ||
+                              t('notRecorded')}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-slate-600">
+                            {t('documentBusiness')}
+                          </dt>
+                          <dd className="mt-1 font-medium break-words">
+                            {row.business_name ||
+                              (row.owner_business_id
+                                ? t('notRecorded')
+                                : t('notLinked'))}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-slate-600">
+                            {t('documentSubmitted')}
+                          </dt>
+                          <dd className="mt-1">{date(row.uploaded_at)}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-slate-600">
+                            {t('reviewExpiryIndia')}
+                          </dt>
+                          <dd className="mt-1">
+                            {row.review_expires_on || t('notRecorded')}
+                          </dd>
+                        </div>
+                      </dl>
+                      <details className="mt-2 text-sm">
+                        <summary className="min-h-11 cursor-pointer py-3 text-slate-600">
+                          {t('documentReferences')}
+                        </summary>
+                        <p className="break-all">
+                          {row.subject_ref || row.subject_id} · {row.id}
+                          {row.owner_business_id
+                            ? ` · ${row.owner_business_id}`
+                            : ''}
+                        </p>
+                      </details>
                     </div>
                     <div className="flex flex-col items-start gap-2">
+                      <p className="text-sm font-semibold text-slate-600">
+                        {t('latestDocumentDecision')}
+                      </p>
                       <Badge
                         variant={
                           row.latest_decision === 'SUSPECTED_FORGERY'
@@ -216,15 +271,30 @@ export default function DocumentReviewsPage() {
                         }
                       >
                         {row.latest_decision
-                          ? decisionLabels[row.latest_decision]
-                          : 'Awaiting review'}
+                          ? t(`decisions.${row.latest_decision}`)
+                          : t('awaiting')}
                       </Badge>
                       {row.reviewed_at && (
                         <span className="text-muted-foreground text-xs">
-                          {shortDate(row.reviewed_at)}
+                          {date(row.reviewed_at)}
                         </span>
                       )}
                     </div>
+                  </div>
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                    <p className="max-w-xl text-sm text-slate-600">
+                      {t('checkCurrentInWorkspace')}
+                    </p>
+                    <Link
+                      className="text-forest inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4"
+                      href={subjectReviewLink(
+                        row.kind === 'DRIVER_ASSET' ? 'DRIVER' : 'VEHICLE',
+                        row.subject_id,
+                        returnTo,
+                      )}
+                    >
+                      {t('completeReview')}
+                    </Link>
                   </div>
                 </Panel>
               ))
@@ -232,11 +302,12 @@ export default function DocumentReviewsPage() {
           </>
         )}
         <nav
-          aria-label="Document queue pages"
+          aria-label={t('pages')}
           className="flex flex-wrap items-center justify-between gap-3"
         >
           <Button
             variant="outline"
+            className="min-h-11"
             disabled={loading || filter.offset === 0}
             onClick={() =>
               setFilter((value) => ({
@@ -245,22 +316,23 @@ export default function DocumentReviewsPage() {
               }))
             }
           >
-            Previous page
+            {t('previous')}
           </Button>
           <span className="text-sm">
-            Page {Math.floor(filter.offset / 25) + 1}
+            {t('page', { page: number(Math.floor(filter.offset / 25) + 1) })}
           </span>
           <Button
             variant="outline"
+            className="min-h-11"
             disabled={!current || current.next === null}
             onClick={() =>
               setFilter((value) => ({ ...value, offset: current!.next! }))
             }
           >
-            Next page
+            {t('next')}
           </Button>
         </nav>
       </div>
-    </>
+    </div>
   );
 }

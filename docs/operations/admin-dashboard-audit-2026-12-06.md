@@ -67,9 +67,7 @@ The API and database remain the authorization boundary.
 `vt-admin-web` was created in the Akshay Vercel team
 `akuma-lakshays-projects`, linked to `LaKsHaY5280/vt` on `main`, and configured
 with root `apps/admin-web`, Next.js, Node 26, root `npm ci`, and
-`npm run build:admin`. Its verified domains include
-`vt-admin-web.vercel.app` and
-`vt-admin-web-akuma-lakshays-projects.vercel.app`. Server-only
+`npm run build:admin`. Those historical domains were superseded by [Prayaan Admin](https://prayaan-admin.vercel.app/login). Server-only
 `VT_API_BASE_URL` points to the stable API staging-branch alias. The API Preview
 `WEB_ORIGINS` keeps the Vendor origin and adds the admin production and staging
 preview origins. Vercel's own login gate is off for this project so all four

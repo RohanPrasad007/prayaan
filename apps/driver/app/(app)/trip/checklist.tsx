@@ -9,7 +9,7 @@ import {
 
 import { Text, TextInput } from '@/src/i18n/NativeText';
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import { useInitialLoad } from '@/src/hooks/useInitialLoad';
 import { View, ScrollView, TouchableOpacity, Alert } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -145,25 +145,6 @@ export default function PreLoadChecklistScreen() {
       );
       if (chkRes.success && chkRes.data) {
         setChecklist(chkRes.data);
-        if (
-          chkRes.data.status === 'completed' &&
-          (targetTrip.status === 'at_pickup' ||
-            targetTrip.status === 'assigned')
-        ) {
-          try {
-            const result = await tripRepository.updateTripStatus(
-              targetTrip.tripId,
-              'loading',
-              {
-                consignmentId: targetTrip.shipmentId,
-                note: 'Pre-load inspection verified and locked',
-              },
-            );
-            if (result.success) setTrip(result.data.trip);
-          } catch {
-            // Non-blocking auto transition
-          }
-        }
       } else {
         setError('Failed to load pre-load checklist.');
       }
@@ -223,6 +204,7 @@ export default function PreLoadChecklistScreen() {
     }));
   };
 
+  const loadingLock = useRef(false);
   const handleSaveDraft = async () => {
     if (!checklist || isSaving) return;
     setIsSaving(true);
@@ -230,27 +212,6 @@ export default function PreLoadChecklistScreen() {
       const res = await tripRepository.saveTripChecklist(checklist);
       if (res.success) {
         setChecklist(res.data);
-        if (
-          res.data.status === 'completed' &&
-          trip &&
-          (trip.status === 'at_pickup' || trip.status === 'assigned')
-        ) {
-          try {
-            const transRes = await tripRepository.updateTripStatus(
-              trip.tripId,
-              'loading',
-              {
-                consignmentId: trip.shipmentId,
-                note: 'Pre-load inspection verified and locked',
-              },
-            );
-            if (transRes.success) {
-              setTrip(transRes.data.trip);
-            }
-          } catch {
-            // Non-blocking auto status sync
-          }
-        }
         Alert.alert(
           driverCopy('Draft Saved'),
           driverCopy('Checklist progress saved locally.'),
@@ -285,7 +246,7 @@ export default function PreLoadChecklistScreen() {
           'The following required checks must be verified before loading can begin:\n\n{value0}\n\nPlease inspect and confirm all required items.',
           { value0: missingTitles },
         ),
-        [{ text: 'Review Checklist', style: 'cancel' }],
+        [{ text: driverCopy('Review Checklist'), style: 'cancel' }],
       );
       return;
     }
@@ -298,12 +259,15 @@ export default function PreLoadChecklistScreen() {
       Alert.alert(
         driverCopy('Optional Checks Incomplete'),
         driverCopy(
-          'You have {value0} advisory check(s) unchecked. Do you want to proceed to cargo loading?',
+          'You have {value0} advisory check(s) unchecked. Save this inspection anyway?',
           { value0: missingOptional.length },
         ),
         [
-          { text: 'Review', style: 'cancel' },
-          { text: 'Confirm & Proceed', onPress: () => executeSubmission() },
+          { text: driverCopy('Review'), style: 'cancel' },
+          {
+            text: driverCopy('Confirm & Proceed'),
+            onPress: () => executeSubmission(),
+          },
         ],
       );
       return;
@@ -313,7 +277,8 @@ export default function PreLoadChecklistScreen() {
   };
 
   const executeSubmission = async () => {
-    if (!trip || !checklist) return;
+    if (!trip || !checklist || loadingLock.current) return;
+    loadingLock.current = true;
     setIsSubmitting(true);
 
     try {
@@ -334,52 +299,11 @@ export default function PreLoadChecklistScreen() {
       }
       setChecklist(saveRes.data);
 
-      // Check this pickup even while the shared trip is already in transit.
-      {
-        const transRes = await tripRepository.updateTripStatus(
-          trip.tripId,
-          'loading',
-          {
-            consignmentId: trip.shipmentId,
-            note: `Pre-load inspection completed (${completedChecklist.completedItemCount}/${completedChecklist.totalItemCount} items verified)`,
-            details: {
-              checklistId: completedChecklist.checklistId,
-              completedAt: now,
-            },
-          },
-        );
-
-        if (!transRes.success) {
-          Alert.alert(
-            driverCopy('Transition Error'),
-            driverError(transRes.error),
-          );
-          setIsSubmitting(false);
-          return;
-        }
-        setTrip(transRes.data.trip);
-      }
-
       Alert.alert(
-        driverCopy('Inspection Complete'),
+        driverCopy('Inspection saved'),
         driverCopy(
-          'Inspection recorded. Continue to measured quantities for this pickup; the trip route is unchanged.',
+          'Inspection saved. Seller PIN and loading authorization remain separate.',
         ),
-        [
-          {
-            text: 'Proceed to Cargo Quantities →',
-            onPress: () => {
-              router.replace({
-                pathname: '/(app)/trip/quantity',
-                params: {
-                  tripId: trip.tripId,
-                  consignmentId: trip.shipmentId,
-                  ...(trip.hasPooledRoute ? { poolMode: '1' } : {}),
-                },
-              });
-            },
-          },
-        ],
       );
     } catch (err: any) {
       Alert.alert(
@@ -387,6 +311,7 @@ export default function PreLoadChecklistScreen() {
         driverError(err?.message || 'Failed to complete checklist.'),
       );
     } finally {
+      loadingLock.current = false;
       setIsSubmitting(false);
     }
   };
@@ -474,7 +399,12 @@ export default function PreLoadChecklistScreen() {
     >
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingBottom: 50 }}
+        contentContainerStyle={{
+          paddingBottom: 50,
+          width: '100%',
+          maxWidth: 720,
+          alignSelf: 'center',
+        }}
         showsVerticalScrollIndicator={false}
       >
         {/* 1. Trip & Vehicle Context Header */}
@@ -540,7 +470,7 @@ export default function PreLoadChecklistScreen() {
           <Text className="text-[11px] font-work text-on-surface-variant">
             {completedRequired === totalRequired
               ? driverCopy(
-                  '✓ All mandatory safety items verified. Ready to begin bay loading.',
+                  '✓ All mandatory safety items verified. Loading needs separate authorization.',
                 )
               : driverCopy(
                   '⚠️ {value0} mandatory checks remaining before loading authorization.',
@@ -734,33 +664,52 @@ export default function PreLoadChecklistScreen() {
                 )}
               </Text>
               <Button
-                title={driverCopy('PROCEED TO CARGO QUANTITY ENTRY →')}
+                title={driverCopy('Check loading authorization →')}
                 variant="primary"
                 size="lg"
+                disabled={isSubmitting || !isApproved || !isOwner}
+                loading={isSubmitting}
                 onPress={async () => {
-                  const authorized = await tripRepository.updateTripStatus(
-                    trip.tripId,
-                    'loading',
-                    {
-                      consignmentId: trip.shipmentId,
-                      note: 'Pre-load inspection recorded; checking loading authorization',
-                    },
-                  );
-                  if (!authorized.success) {
-                    Alert.alert(
-                      driverCopy('Loading not authorized'),
-                      driverError(authorized.error),
+                  if (loadingLock.current) return;
+                  loadingLock.current = true;
+                  setIsSubmitting(true);
+                  try {
+                    const authorized = await tripRepository.updateTripStatus(
+                      trip.tripId,
+                      'loading',
+                      {
+                        consignmentId: trip.shipmentId,
+                        note: 'Saved inspection; explicit loading authorization check',
+                      },
                     );
-                    return;
+                    if (!authorized.success) {
+                      Alert.alert(
+                        driverCopy('Inspection saved; loading pending'),
+                        driverError(authorized.error),
+                      );
+                      return;
+                    }
+                    router.push({
+                      pathname: '/(app)/trip/quantity',
+                      params: {
+                        tripId: trip.tripId,
+                        consignmentId: trip.shipmentId,
+                        ...(trip.hasPooledRoute ? { poolMode: '1' } : {}),
+                      },
+                    });
+                  } catch (reason) {
+                    Alert.alert(
+                      driverCopy('Inspection saved; loading pending'),
+                      driverError(
+                        reason instanceof Error
+                          ? reason.message
+                          : 'Please refresh.',
+                      ),
+                    );
+                  } finally {
+                    loadingLock.current = false;
+                    setIsSubmitting(false);
                   }
-                  router.push({
-                    pathname: '/(app)/trip/quantity',
-                    params: {
-                      tripId: trip.tripId,
-                      consignmentId: trip.shipmentId,
-                      ...(trip.hasPooledRoute ? { poolMode: '1' } : {}),
-                    },
-                  });
                 }}
               />
             </View>
@@ -781,7 +730,7 @@ export default function PreLoadChecklistScreen() {
               </View>
 
               <Button
-                title={driverCopy('SUBMIT CHECKLIST & BEGIN LOADING →')}
+                title={driverCopy('Save inspection →')}
                 variant="primary"
                 size="lg"
                 loading={isSubmitting}

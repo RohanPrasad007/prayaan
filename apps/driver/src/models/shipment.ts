@@ -50,6 +50,8 @@ export interface Shipment {
   origin: StopAddress;
   destination: StopAddress;
   cargoItems: CargoItem[];
+  /** Legacy API adapter items represent cargo totals, not ordered product lines. */
+  cargoItemSource?: 'CARGO_TOTALS';
   cargoReady?: boolean;
   awaitingBuyerConfirmation?: boolean;
   cargoMeasurementSource?: string;

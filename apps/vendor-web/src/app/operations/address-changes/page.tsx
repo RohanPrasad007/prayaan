@@ -16,10 +16,16 @@ import {
   OperationalPin,
   type ConfirmedPin,
 } from '@/features/locations/operational-pin';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
 
 export default function AddressChangesPage() {
+  const vt = useWorkflowMessages();
+
   return (
-    <Suspense fallback={<p>Loading address reviews…</p>}>
+    <Suspense fallback={<p>{vt('me60ef6a846e6')}</p>}>
       <Workspace />
     </Suspense>
   );
@@ -49,6 +55,10 @@ function ReviewWorkspace({
   consignmentId: string;
   canDecide: boolean;
 }) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const client = useQueryClient();
   const [reason, setReason] = useState(''),
     [city, setCity] = useState(''),
@@ -141,20 +151,14 @@ function ReviewWorkspace({
     decision.error ?? proposal.error ?? proposals.error ?? context.error;
   return (
     <main className="mx-auto max-w-4xl space-y-5 p-6">
-      <h1 className="text-2xl font-bold">Booked gate changes</h1>
-      <p>
-        Reviews belong to the selected business. Saved-location edits never move
-        an existing booking. Cancel any predeparture Driver assignment first;
-        changes after handover or loading are blocked.
-      </p>
+      <h1 className="text-2xl font-bold">{vt('mc106ffcad8dd')}</h1>
+      <p>{vt('m6a52afb4e2c3')}</p>
       <Button variant="outline" onClick={() => void refresh()}>
-        Refresh reviews
+        {vt('md7467d67176d')}
       </Button>
       {error && (
         <p role="alert">
-          {error instanceof Error
-            ? error.message
-            : 'Could not update address reviews. Refresh and try again.'}
+          {error instanceof Error ? workflowError(error) : vt('m8289f9404687')}
         </p>
       )}
       {context.data &&
@@ -169,9 +173,9 @@ function ReviewWorkspace({
               proposal.mutate();
             }}
           >
-            <h2 className="font-semibold">Propose a different booked gate</h2>
+            <h2 className="font-semibold">{vt('me35b5df1d86e')}</h2>
             <label className="block">
-              Gate to correct
+              {vt('m0a6c59429213')}
               <select
                 className="block rounded border p-2"
                 value={locationSide}
@@ -181,15 +185,15 @@ function ReviewWorkspace({
                 }}
               >
                 {context.data.buyer_business_id === businessId && (
-                  <option value="DESTINATION">Delivery gate (buyer)</option>
+                  <option value="DESTINATION">{vt('mc019bc468865')}</option>
                 )}
                 {context.data.seller_business_id === businessId && (
-                  <option value="ORIGIN">Pickup gate (seller)</option>
+                  <option value="ORIGIN">{vt('m7084b2e82f8b')}</option>
                 )}
               </select>
             </label>
             <p>
-              Current:{' '}
+              {vt('mc09f632874c2')}{' '}
               {addressLabel(
                 locationSide === 'ORIGIN'
                   ? context.data.origin
@@ -197,7 +201,7 @@ function ReviewWorkspace({
               )}
             </p>
             <label className="block">
-              City
+              {vt('mfc33f73246f4')}
               <input
                 className="block rounded border p-2"
                 value={city}
@@ -208,7 +212,7 @@ function ReviewWorkspace({
               />
             </label>
             <label className="block">
-              Gate address
+              {vt('m3a2cd0c0f5a2')}
               <input
                 className="block w-full rounded border p-2"
                 value={address}
@@ -236,7 +240,7 @@ function ReviewWorkspace({
               />
             }
             <label className="block">
-              Reason (20–1,000 characters)
+              {vt('med09bd7baadb')}
               <textarea
                 className="block w-full rounded border p-2"
                 required
@@ -246,22 +250,16 @@ function ReviewWorkspace({
                 onChange={(e) => setReason(e.target.value)}
               />
             </label>
-            <p>
-              This starts approval. Applying it withdraws affected freight
-              quotes, clears the route and ETA, revokes unused pickup codes and
-              requires e-way review again. Existing bank records remain history.
-            </p>
+            <p>{vt('mc67e3de0a156')}</p>
             <Button
               disabled={proposal.isPending || !pin || reason.trim().length < 20}
             >
-              Submit for business approvals
+              {vt('m264ad2fa6a7f')}
             </Button>
           </form>
         )}
-      {proposals.isPending && <p>Loading selected business reviews…</p>}
-      {proposals.data?.length === 0 && (
-        <p>No delivery gate change requests for this business.</p>
-      )}
+      {proposals.isPending && <p>{vt('m3ee707a2455b')}</p>}
+      {proposals.data?.length === 0 && <p>{vt('m8b628d49da94')}</p>}
       {proposals.data?.map((request) => (
         <AddressChangeReview
           key={`${request.id}:${request.version}`}

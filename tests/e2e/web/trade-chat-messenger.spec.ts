@@ -339,9 +339,7 @@ test('controlled Buyer and Seller exchange messages and retain exact mixed-unit 
     await sellerPage.getByRole('button', { name: 'Send message' }).click();
     await page.getByRole('button', { name: 'Refresh conversation' }).click();
     await expect(page.getByText('Seller confirms dispatch gate')).toBeVisible();
-    await page
-      .getByRole('button', { name: 'Counter Offer', exact: true })
-      .click();
+    await page.getByRole('button', { name: 'Counter', exact: true }).click();
     const form = page.getByRole('form', { name: 'Counteroffer terms' });
     await form.getByLabel('Quantity · Oil (LITRE)').fill('4');
     await form.getByRole('button', { name: 'Send Counter Terms' }).click();
@@ -353,7 +351,7 @@ test('controlled Buyer and Seller exchange messages and retain exact mixed-unit 
       .getByRole('button', { name: 'Refresh conversation' })
       .click();
     await sellerPage
-      .getByRole('button', { name: 'Accept & Lock Deal', exact: true })
+      .getByRole('button', { name: 'Accept offer', exact: true })
       .click();
     shared.row.version++;
     shared.row.termsVersionId = `version-${shared.row.version}`;
@@ -372,7 +370,7 @@ test('controlled Buyer and Seller exchange messages and retain exact mixed-unit 
     ).toBeDisabled();
     await sellerPage.keyboard.press('Escape');
     await sellerPage
-      .getByRole('button', { name: 'Accept & Lock Deal', exact: true })
+      .getByRole('button', { name: 'Accept offer', exact: true })
       .click();
     await sellerPage
       .getByRole('dialog')
@@ -432,9 +430,7 @@ test('a maximum-size twenty-product confirmation stays scrollable and its final 
     ),
   );
   await fixture(page, shared);
-  await page
-    .getByRole('button', { name: 'Accept & Lock Deal', exact: true })
-    .click();
+  await page.getByRole('button', { name: 'Accept offer', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('Additional product 20');
   const box = await dialog.boundingBox();

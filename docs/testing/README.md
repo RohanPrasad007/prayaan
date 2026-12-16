@@ -1,5 +1,68 @@
 # Testing and quality gates
 
+[Admin Staff Access verification](ux/admin-staff-access/verification.md) covers
+revoke/activate, exact lost-response replay, failed readback without duplicate
+grants, wrong/missing accounts, fixed Super admin, role retirement and axe layouts.
+
+[Admin Audit verification](ux/admin-audit/verification.md) covers original events,
+directory failure, timestamp rollover, pagination, empty/error recovery, denied
+Admin access and keyboard/responsive/axe fixtures.
+
+[Admin Operations verification](ux/admin-operations/verification.md) covers stale
+observation retirement, safe metadata, jobs/outbox distinctions, bounded recovery,
+denied staff and responsive/axe fixtures.
+
+[Admin exact lookup verification](ux/admin-exact-lookup/verification.md) covers
+not-found retry, wrong-type replies, uppercase UUID, retired requests, safe
+workspace return and responsive/axe fixtures.
+
+[Admin Records verification](ux/admin-records/verification.md) covers supported
+search types, business-name results, bounded context, missing links,
+exact paise, source/locale preservation and responsive fixtures.
+
+[Admin case workspace verification](ux/admin-case-workspace/verification.md)
+covers source-versus-internal status, scoped business search, three case kinds,
+internal-only notes, readback failure and responsive/axe evidence.
+
+[Admin rating moderation verification](ux/admin-rating-moderation/verification.md)
+covers hide/restore versions, conflict and replay safeguards, original review
+preservation and long-text responsive/axe fixtures.
+
+[Admin party e-way verification](ux/admin-eway-review/verification.md) covers
+applicability/version/expiry/independence blockers, private evidence, readable
+history, exact retries and responsive before/after fixtures.
+
+[Admin document queue/detail verification](ux/admin-document-queue/verification.md)
+covers exact Driver/vehicle document journeys, safe invalid-reference returns,
+recorded-review versus final-approval context and responsive/axe evidence.
+
+[Admin workspace verification](ux/admin-entity-workspace/verification.md) covers
+document/checklist focus, draft retention, preview validity, final blockers,
+existing approval/retry guards and responsive before/after evidence.
+
+[Admin Driver/vehicle queue verification](ux/admin-entity-queue/verification.md)
+records progress validation, exact document navigation, filter/locale recovery,
+responsive/axe checks and separate independent acceptance.
+
+[Admin Review Desk verification](ux/admin-review-desk/verification.md) records
+65 passing browser scenarios, restricted return-context checks, responsive/axe
+evidence and independent hosted/fluent acceptance still required.
+
+[Admin Overview verification](ux/admin-overview/verification.md) records
+snapshot validation, stale/unknown versus healthy states, queue drilldowns,
+scope/retry/locale checks and before/after responsive evidence.
+
+[Admin sign-in and denied-access verification](ux/admin-login-access/verification.md)
+records focused browser tests, language/type/lint checks, before/after evidence
+and separate live challenge, SMTP and hosted staff acceptance.
+
+[Driver GPS and connectivity verification](ux/driver-gps-connectivity/verification.md)
+records 577 passing tests, typecheck/lint/export, controlled before/after previews
+and independent Android, offline/reconnect and fluent acceptance still required.
+
+[Vendor and Driver integration review](vendor-driver-pr-merge-2026-12-14.md)
+collects the existing redesign PRs and their combined verification and limits.
+
 The [follow-up review](../operations/project-review-followup-2026-12-13.md)
 records access-change replay, full-inbox counts/pagination, redirect isolation,
 fresh 198-file migration replay and the remaining legacy integration failure.

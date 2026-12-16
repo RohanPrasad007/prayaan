@@ -1,4 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { feedbackCopy } from '@vt/i18n';
+import { useVtNamespace } from '@vt/i18n/react';
+import { indianLocales } from '@vt/i18n';
 import { NavLink, useLocation } from '@/lib/navigation';
 import { ROUTES } from '@/routes/paths';
 import { useAppStore } from '@/stores';
@@ -33,6 +36,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   mobileOpen = false,
   onMobileClose,
 }) => {
+  const { t, language } = useVtNamespace('vtFleetNavigation');
+  const emergencyTitle = useRef(t('emergency'));
+  useEffect(() => {
+    emergencyTitle.current = t('emergency');
+  }, [t]);
   const location = useLocation();
   const { session } = useAuth();
   const userId = session?.user?.userId ?? session?.userId ?? '';
@@ -69,7 +77,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               !seenAlerts.current?.has(notice.id),
           );
           if (newAlert)
-            toast.error('Driver emergency alert', {
+            toast.error(emergencyTitle.current, {
               description: newAlert.message,
               duration: 20000,
             });
@@ -113,54 +121,63 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const NAV_ITEMS = [
     {
-      name: 'Dashboard',
+      name: t('dashboard'),
       path: ROUTES.DASHBOARD,
       icon: LayoutDashboard,
       count: 0,
     },
     {
-      name: 'Transport Requests',
+      name: t('transportRequests'),
       path: ROUTES.TRANSPORT_REQUESTS,
       icon: ClipboardList,
       count: unreadRequests,
     },
     {
-      name: 'Freight Prices',
+      name: t('quotes'),
       path: ROUTES.QUOTES,
       icon: Receipt,
       count: 0,
     },
     {
-      name: 'Assignments',
+      name: t('assignments'),
       path: ROUTES.ASSIGNMENTS,
       icon: Route,
       count: 0,
     },
     {
-      name: 'Carrier bank payments',
+      name: t('payments'),
       path: ROUTES.FREIGHT_PAYMENTS,
       icon: CreditCard,
       count: 0,
     },
-    { name: 'Vehicles', path: ROUTES.VEHICLES, icon: Truck, count: 0 },
-    { name: 'Operating areas', path: '/service-areas', icon: Route, count: 0 },
+    { name: t('vehicles'), path: ROUTES.VEHICLES, icon: Truck, count: 0 },
+    { name: t('areas'), path: '/service-areas', icon: Route, count: 0 },
     {
-      name: 'Gate reviews',
+      name: t('gates'),
       path: '/operations/address-changes',
       icon: Route,
       count: 0,
     },
-    { name: 'Drivers', path: ROUTES.DRIVERS, icon: Users, count: 0 },
+    { name: t('drivers'), path: ROUTES.DRIVERS, icon: Users, count: 0 },
     {
-      name: 'Notifications',
+      name: t('notifications'),
       path: ROUTES.NOTIFICATIONS,
       icon: Bell,
       count: unreadNotifications,
     },
+    {
+      name: feedbackCopy(language).title,
+      path: '/feedback',
+      icon: ClipboardList,
+      count: 0,
+    },
   ];
 
   const sidebarContent = (
-    <aside className="flex h-full w-[256px] shrink-0 flex-col overflow-y-auto bg-[#165B33] p-4 text-white">
+    <aside
+      lang={indianLocales[language]}
+      className="flex h-full w-[min(256px,calc(100vw-32px))] shrink-0 flex-col overflow-y-auto bg-[#165B33] p-4 text-white"
+    >
       {/* Brand Header */}
       <div className="mb-6 flex items-center justify-between px-1 pt-1">
         <div className="flex items-center gap-2.5">
@@ -170,7 +187,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {BRAND_CONFIG.name}
             </div>
             <div className="font-mono text-[10px] font-medium tracking-[0.06em] text-[#BBF7D0]">
-              Fleet Owner Portal
+              {t('portal')}
             </div>
           </div>
         </div>
@@ -178,7 +195,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             type="button"
             onClick={onMobileClose}
-            aria-label="Close navigation menu"
+            aria-label={t('closeMenu')}
             className="rounded-lg p-1.5 text-white/80 hover:bg-white/10 hover:text-white lg:hidden"
           >
             <X className="h-5 w-5" />
@@ -187,23 +204,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* Primary Navigation List */}
-      <nav className="flex flex-1 flex-col">
+      <nav aria-label={t('navigation')} className="flex flex-1 flex-col">
         <div className="space-y-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
-            if (shouldShowLocked && item.path !== ROUTES.NOTIFICATIONS) {
+            if (
+              shouldShowLocked &&
+              item.path !== ROUTES.NOTIFICATIONS &&
+              item.path !== '/feedback'
+            ) {
               return (
                 <div
                   key={item.path}
-                  title="Active subscription required"
-                  className="flex h-10 items-center gap-3 rounded-lg px-3 font-archivo text-[13.5px] font-medium text-white/50"
+                  title={t('subscriptionRequired')}
+                  className="flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 font-archivo text-[13.5px] font-medium text-white/50"
                   aria-disabled="true"
                 >
                   <Icon className="h-4 w-4 shrink-0 text-white/40" />
-                  <span className="truncate">{item.name}</span>
+                  <span className="min-w-0 break-words">{item.name}</span>
                   <Lock
                     className="ml-auto h-3.5 w-3.5 shrink-0 text-white/40"
-                    aria-label="Locked"
+                    aria-label={t('locked')}
                   />
                 </div>
               );
@@ -217,16 +238,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
             return (
               <NavLink
                 key={item.path}
-                to={item.path}
+                to={
+                  item.path === '/feedback'
+                    ? `/feedback?from=${encodeURIComponent(location.pathname)}`
+                    : item.path
+                }
                 onClick={onMobileClose}
-                className={`flex h-10 items-center gap-3 rounded-lg px-3 font-archivo text-[13.5px] transition-colors ${
+                className={`flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 font-archivo text-[13.5px] transition-colors ${
                   isItemActive
                     ? 'bg-[#16A34A] font-semibold text-white shadow-sm'
                     : 'font-medium text-white/80 hover:bg-white/10 hover:text-white'
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
-                <span className="truncate">{item.name}</span>
+                <span className="min-w-0 break-words">{item.name}</span>
                 {item.count !== null && item.count > 0 && (
                   <span
                     className={`ml-auto rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${
@@ -249,11 +274,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="my-4 rounded-xl border border-white/10 bg-[#104426]/80 p-3.5">
           <div className="mb-1 flex items-center gap-2 text-xs font-bold text-[#BBF7D0]">
             <Sprout className="h-4 w-4 text-[#4ADE80]" />
-            <span>Grow Together</span>
+            <span>{t('grow')}</span>
           </div>
           <p className="m-0 font-archivo text-[11.5px] leading-relaxed text-white/75">
-            Keep driver KYC and vehicle compliance current for instant corridor
-            dispatch.
+            {t('compliance')}
           </p>
         </div>
 
@@ -267,21 +291,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
               hasActiveSub ? ROUTES.SUBSCRIPTION_BILLING : ROUTES.SUBSCRIPTION
             }
             onClick={onMobileClose}
-            className={`flex h-10 items-center gap-3 rounded-lg px-3 font-archivo text-[13.5px] transition-colors ${
+            className={`flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 font-archivo text-[13.5px] transition-colors ${
               isSubscriptionRoute
                 ? 'bg-[#16A34A] font-semibold text-white'
                 : 'font-medium text-white/80 hover:bg-white/10 hover:text-white'
             }`}
           >
             <CreditCard className="h-4 w-4 shrink-0" />
-            <span>Subscription</span>
+            <span>{t('subscription')}</span>
           </NavLink>
 
           <NavLink
             to={ROUTES.PROFILE}
             onClick={onMobileClose}
             className={({ isActive }) =>
-              `flex h-10 items-center gap-3 rounded-lg px-3 font-archivo text-[13.5px] transition-colors ${
+              `flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 font-archivo text-[13.5px] transition-colors ${
                 isActive && !isSubscriptionRoute
                   ? 'bg-[#16A34A] font-semibold text-white'
                   : 'font-medium text-white/80 hover:bg-white/10 hover:text-white'
@@ -289,7 +313,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             }
           >
             <User className="h-4 w-4 shrink-0" />
-            <span>Profile / Sign out</span>
+            <span>{t('profileSignOut')}</span>
           </NavLink>
         </div>
       </nav>
@@ -309,7 +333,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           className="fixed inset-0 z-50 flex lg:hidden"
           role="dialog"
           aria-modal="true"
-          aria-label="Mobile navigation"
+          aria-label={t('mobileNavigation')}
         >
           <div
             className="fixed inset-0 bg-[#112218]/50 backdrop-blur-xs"

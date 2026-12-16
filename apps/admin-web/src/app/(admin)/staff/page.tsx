@@ -2,7 +2,9 @@
 import { Input } from '@vt/ui/components/input';
 import { Button } from '@vt/ui/components/button';
 import { BRAND_NAME } from '@/config/brand';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
+import Link from 'next/link';
+import { Textarea } from '@vt/ui/components/textarea';
 import {
   PageHeading,
   Panel,
@@ -10,7 +12,9 @@ import {
 } from '@/components/platform-shell';
 import { isDefinitiveReviewError } from '@/lib/document-reviews';
 import { safePlatformWrite } from '@/lib/safe-write';
-import { platformFetch } from '@/lib/platform';
+import { platformFetch, PlatformError } from '@/lib/platform';
+import { indianLocales } from '@vt/i18n';
+import { useVtNamespace } from '@vt/i18n/react';
 
 type StaffRow = {
   user_id: string | null;
@@ -26,54 +30,114 @@ const approvedRoles: Record<string, 'SUPER_ADMIN' | 'ADMIN'> = {
   'shivendrasinghkushwah00n@gmail.com': 'ADMIN',
 };
 
+function diagnosticCode(caught: unknown) {
+  return caught instanceof PlatformError &&
+    caught.code &&
+    /^[A-Z][A-Z0-9_]{1,79}$/.test(caught.code)
+    ? caught.code
+    : '';
+}
 export default function StaffPage() {
+  const { t, language } = useVtNamespace('vtAdminAccess');
+  const roleLabel = (value: string) =>
+    value === 'ADMIN' || value === 'SUPER_ADMIN'
+      ? t(`roles.${value}`)
+      : t('unknownRole', { code: value });
   const actor = usePlatformStaff().userId;
   const [confirmed, setConfirmed] = useState(false);
   const [email, setEmail] = useState('');
   const [account, setAccount] = useState<Account | null>(null);
   const [staff, setStaff] = useState<StaffRow[]>([]);
+  const [directoryStatus, setDirectoryStatus] = useState<
+    'loading' | 'ready' | 'failed'
+  >('loading');
+  const directoryRead = useRef(0);
+  const retireDirectory = useCallback(() => {
+    directoryRead.current++;
+  }, []);
   const [role, setRole] = useState<'SUPER_ADMIN' | 'ADMIN'>('ADMIN');
   const [active, setActive] = useState(true);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [uncertain, setUncertain] = useState(false);
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
+  const [message, setMessage] = useState<'saved' | 'revoked' | null>(null);
+  const [error, setError] = useState<{
+    kind:
+      | 'directory'
+      | 'roster'
+      | 'missing'
+      | 'lookup'
+      | 'confirm'
+      | 'refresh'
+      | 'save';
+    code?: string;
+  } | null>(null);
   async function loadStaff() {
+    const read = ++directoryRead.current;
+    setDirectoryStatus('loading');
     setStaff([]);
-    const result = await platformFetch<{ data: StaffRow[] }>('/staff');
-    setStaff(result.data);
+    try {
+      const result = await platformFetch<{ data: StaffRow[] }>('/staff');
+      if (
+        !Array.isArray(result.data) ||
+        result.data.length > 4 ||
+        result.data.some(
+          (p) =>
+            typeof p.email !== 'string' ||
+            typeof p.staff_role !== 'string' ||
+            typeof p.is_active !== 'boolean' ||
+            (p.user_id !== null && typeof p.user_id !== 'string'),
+        )
+      )
+        throw new Error();
+      if (read === directoryRead.current) {
+        setStaff(result.data);
+        setDirectoryStatus('ready');
+      }
+    } catch (caught) {
+      if (read === directoryRead.current) setDirectoryStatus('failed');
+      throw caught;
+    }
   }
   useEffect(() => {
     void Promise.resolve()
       .then(loadStaff)
       .catch((caught) =>
-        setError(
-          caught instanceof Error
-            ? caught.message
-            : 'Staff directory unavailable',
-        ),
+        setError({ kind: 'directory', code: diagnosticCode(caught) }),
       );
-  }, []);
+    return retireDirectory;
+  }, [retireDirectory]);
   async function find(event: React.FormEvent) {
     event.preventDefault();
-    if (uncertain) return;
+    if (uncertain || busy) return;
     setBusy(true);
-    setError('');
+    setError(null);
     setAccount(null);
     setConfirmed(false);
+    setMessage(null);
+    setReason('');
     try {
       const fixedRole = approvedRoles[email.trim().toLowerCase()];
-      if (!fixedRole)
-        throw new Error('Only the four approved team emails are eligible.');
+      if (!fixedRole) {
+        setError({ kind: 'roster' });
+        return;
+      }
       const result = await platformFetch<{ data: Account | null }>(
         `/staff?email=${encodeURIComponent(email.trim())}`,
       );
-      if (!result.data)
-        throw new Error(
-          `No verified ${BRAND_NAME} account has that exact email. The person must sign in to ${BRAND_NAME} first.`,
-        );
+      if (!result.data) {
+        setError({ kind: 'missing' });
+        return;
+      }
       const found = result.data;
+      if (
+        typeof found.user_id !== 'string' ||
+        !found.user_id.trim() ||
+        found.email?.toLowerCase() !== email.trim().toLowerCase()
+      ) {
+        setError({ kind: 'lookup' });
+        return;
+      }
       setAccount(found);
       setRole(fixedRole);
       setActive(
@@ -81,23 +145,22 @@ export default function StaffPage() {
           ?.is_active ?? true,
       );
     } catch (caught) {
-      setError(
-        caught instanceof Error ? caught.message : 'Account lookup failed',
-      );
+      setError({ kind: 'lookup', code: diagnosticCode(caught) });
     } finally {
       setBusy(false);
     }
   }
   async function save(event: React.FormEvent) {
     event.preventDefault();
-    if (!account) return;
+    if (!account || busy || (!uncertain && !currentRow)) return;
     if (!confirmed) {
-      setError('Confirm the exact account and access change first.');
+      setError({ kind: 'confirm' });
       return;
     }
+    if (reason.trim().length < 5 || reason.length > 500) return;
     setBusy(true);
-    setError('');
-    setMessage('');
+    setError(null);
+    setMessage(null);
     try {
       await safePlatformWrite(actor, '/staff', {
         userId: account.user_id,
@@ -107,48 +170,56 @@ export default function StaffPage() {
       });
       setUncertain(false);
       setConfirmed(false);
-      setMessage(active ? 'Staff access saved' : 'Staff access revoked');
+      setMessage(active ? 'saved' : 'revoked');
       setReason('');
       try {
         await loadStaff();
       } catch {
-        setError(
-          'Access change is confirmed, but the directory refresh failed. Refresh the directory; do not repeat the access change.',
-        );
+        setError({ kind: 'refresh' });
       }
     } catch (caught) {
       setUncertain(!isDefinitiveReviewError(caught));
-      setError(
-        caught instanceof Error
-          ? caught.message
-          : 'Unable to save staff access',
-      );
+      setError({ kind: 'save', code: diagnosticCode(caught) });
     } finally {
       setBusy(false);
     }
   }
+  const currentRow =
+    directoryStatus === 'ready' && account
+      ? staff.find(
+          (p) =>
+            p.user_id === account.user_id &&
+            p.email.toLowerCase() === account.email.toLowerCase() &&
+            p.staff_role === role,
+        )
+      : undefined;
   return (
-    <>
+    <div lang={indianLocales[language]}>
       <PageHeading
-        eyebrow="Super admin only"
-        title="Staff access"
-        description={`The four-person roster and roles are fixed. You can activate or deactivate an admin after their ${BRAND_NAME} email is verified.`}
+        eyebrow={t('superOnly')}
+        title={t('staff')}
+        description={t('description', { brand: BRAND_NAME })}
       />
+      <p className="mb-6 max-w-4xl rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
+        {t('staffView.restrictions')}
+      </p>
       {uncertain && (
-        <p role="alert">
-          The access change has an unknown outcome. Retry the unchanged
-          confirmed action before editing.
+        <p
+          role="alert"
+          className="mb-5 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-900"
+        >
+          {t('uncertain')}
         </p>
       )}
-      <div className="grid gap-5 lg:grid-cols-2">
-        <Panel>
-          <h2 className="text-lg font-bold">Find an account</h2>
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <Panel className="min-w-0">
+          <h2 className="text-lg font-semibold">{t('staffView.identity')}</h2>
           <form
             onSubmit={find}
             className="mt-5 flex flex-col gap-3 sm:flex-row"
           >
-            <label className="flex-1 text-sm font-semibold">
-              Exact account email
+            <label className="min-w-0 flex-1 text-sm font-semibold">
+              {t('email')}
               <Input
                 disabled={busy || uncertain}
                 type="email"
@@ -158,36 +229,61 @@ export default function StaffPage() {
                   setEmail(event.target.value);
                   setAccount(null);
                   setConfirmed(false);
+                  setMessage(null);
                 }}
-                className="mt-2 w-full rounded-lg border p-3"
+                className="mt-2 min-h-11 w-full"
               />
             </label>
-            <Button
-              disabled={busy}
-              className="self-end rounded-lg border px-5 py-3 text-sm font-bold disabled:opacity-50"
-            >
-              Find
+            <Button disabled={busy || uncertain} className="min-h-11 self-end">
+              {t('find')}
             </Button>
           </form>
           {account && (
             <form onSubmit={save} className="mt-7 space-y-5 border-t pt-6">
-              <label className="block rounded border p-3 text-sm">
-                <Input
-                  type="checkbox"
-                  checked={confirmed}
-                  onChange={(e) => setConfirmed(e.target.checked)}
-                />{' '}
-                I confirm {active ? 'activating' : 'revoking'} {account.email}{' '}
-                as {role}. This changes Admin access only.
-              </label>
-              <p className="text-sm">
-                Verified account: <b>{account.email}</b>
-              </p>
-              <p className="text-sm font-semibold">
-                Fixed role: {role === 'SUPER_ADMIN' ? 'Super admin' : 'Admin'}
-              </p>
-              <label className="flex items-center gap-3 text-sm font-semibold">
-                <Input
+              <div className="space-y-2 rounded-xl bg-slate-50 p-4 text-sm break-words">
+                <p>
+                  {t('verified')} <b>{account.email}</b>
+                </p>
+                <p className="font-semibold">
+                  {t('fixedRole')} {roleLabel(role)}
+                </p>
+                <details>
+                  <summary className="min-h-11 cursor-pointer py-3 font-medium text-emerald-800">
+                    {t('staffView.technical')}
+                  </summary>
+                  <p className="font-mono text-xs break-all select-text">
+                    {account.user_id}
+                  </p>
+                </details>
+              </div>
+              <h2 className="text-lg font-semibold">{t('staffView.change')}</h2>
+              <dl className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-slate-200 p-4">
+                  <dt className="text-sm text-slate-600">
+                    {t('staffView.before')}
+                  </dt>
+                  <dd className="mt-2 font-semibold">
+                    {currentRow
+                      ? t(currentRow.is_active ? 'active' : 'inactive')
+                      : t('staffView.unknown')}
+                  </dd>
+                </div>
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                  <dt className="text-sm text-emerald-800">
+                    {t('staffView.after')}
+                  </dt>
+                  <dd className="mt-2 font-semibold text-emerald-900">
+                    {roleLabel(role)} · {t(active ? 'active' : 'inactive')}
+                  </dd>
+                </div>
+              </dl>
+              {role === 'SUPER_ADMIN' && (
+                <p className="text-sm font-medium text-slate-700">
+                  {t('staffView.protected')}
+                </p>
+              )}
+              <label className="flex min-h-11 items-center gap-3 text-sm font-semibold">
+                <input
                   type="checkbox"
                   checked={active}
                   disabled={busy || uncertain || role === 'SUPER_ADMIN'}
@@ -195,73 +291,141 @@ export default function StaffPage() {
                     setActive(event.target.checked);
                     setConfirmed(false);
                   }}
-                  className="size-4"
-                />{' '}
-                Access active
+                  className="size-4 shrink-0 accent-emerald-700"
+                />
+                {t('accessActive')}
               </label>
-              <label className="block text-sm font-semibold">
-                Reason
-                <Input
+              <h2 className="text-lg font-semibold">
+                {t('staffView.confirm')}
+              </h2>
+              <div>
+                <label
+                  htmlFor="staff-access-reason"
+                  className="block text-sm font-semibold"
+                >
+                  {t('reason')}
+                </label>
+                <Textarea
+                  id="staff-access-reason"
                   disabled={busy || uncertain}
                   required
                   minLength={5}
                   maxLength={500}
                   value={reason}
-                  onChange={(event) => setReason(event.target.value)}
-                  className="mt-2 w-full rounded-lg border p-3"
+                  onChange={(event) => {
+                    setReason(event.target.value);
+                    setConfirmed(false);
+                  }}
+                  aria-describedby="access-reason-help"
+                  className="mt-2 min-h-28 w-full"
                 />
+              </div>
+              <p id="access-reason-help" className="text-sm text-slate-600">
+                {t('staffView.reasonHelp')}
+              </p>
+              {reason.length > 0 && reason.trim().length < 5 && (
+                <p className="text-sm text-red-800">
+                  {t('staffView.invalidReason')}
+                </p>
+              )}
+              <label className="flex min-h-11 items-start gap-3 rounded-xl border border-slate-300 p-4 text-sm leading-6">
+                <input
+                  type="checkbox"
+                  checked={confirmed}
+                  disabled={
+                    busy || uncertain || !currentRow || reason.trim().length < 5
+                  }
+                  onChange={(event) => setConfirmed(event.target.checked)}
+                  className="mt-1 size-4 shrink-0 accent-emerald-700"
+                />
+                {t(active ? 'confirmActive' : 'confirmRevoked', {
+                  email: account.email,
+                  role: roleLabel(role),
+                })}
               </label>
               <Button
-                disabled={busy}
-                className="bg-forest rounded-lg px-5 py-3 font-bold text-white disabled:opacity-50"
+                disabled={
+                  busy ||
+                  (!uncertain &&
+                    (!currentRow || !confirmed || reason.trim().length < 5))
+                }
+                className="min-h-11 w-full bg-emerald-800 text-white hover:bg-emerald-900 sm:w-auto"
               >
-                {busy
-                  ? 'Saving…'
-                  : uncertain
-                    ? 'Retry exact access change'
-                    : 'Save staff access'}
+                {t(busy ? 'saving' : uncertain ? 'retry' : 'save')}
               </Button>
             </form>
           )}
           {error && (
             <p
               role="alert"
-              className="mt-5 rounded-lg bg-red-50 p-3 text-red-700"
+              className="mt-5 rounded-lg border border-red-200 bg-red-50 p-4 text-red-800"
             >
-              {error}
+              {error.kind === 'missing'
+                ? t('errors.missing', { brand: BRAND_NAME })
+                : t(`errors.${error.kind}`)}{' '}
+              {error.code && <code>{error.code}</code>}
             </p>
           )}
           {message && (
             <p
               role="status"
-              className="text-forest mt-5 rounded-lg bg-emerald-50 p-3"
+              className="mt-5 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-emerald-900"
             >
-              {message}
+              {t(message)}
             </p>
           )}
         </Panel>
-        <Panel>
-          <h2 className="text-lg font-bold">Current staff</h2>
-          <ul className="mt-4 divide-y text-sm">
+        <Panel className="min-w-0">
+          <h2 className="text-lg font-semibold">{t('current')}</h2>
+          {directoryStatus === 'loading' && (
+            <p role="status" className="mt-4 text-sm text-slate-600">
+              {t('staffView.directoryLoading')}
+            </p>
+          )}
+          {directoryStatus !== 'loading' && !staff.length && (
+            <p className="mt-4 text-sm text-slate-600">
+              {t('rosterUnavailable')}
+            </p>
+          )}
+          <ul className="mt-4 space-y-3 text-sm">
             {staff.map((person) => (
-              <li key={person.email} className="py-4">
-                <p className="font-semibold">{person.email}</p>
-                <p className="mt-1 text-slate-500">
-                  {person.staff_role.replaceAll('_', ' ')} ·{' '}
+              <li
+                key={person.email}
+                className="rounded-xl border border-slate-200 p-4 break-words"
+              >
+                <p className="font-semibold text-slate-900">{person.email}</p>
+                <p className="mt-2 text-slate-600">
+                  {roleLabel(person.staff_role)} ·{' '}
                   {!person.user_id
-                    ? `Awaiting verified ${BRAND_NAME} sign-in`
-                    : person.is_active
-                      ? 'Active'
-                      : 'Revoked'}
+                    ? t('awaiting', { brand: BRAND_NAME })
+                    : t(person.is_active ? 'active' : 'inactive')}
                 </p>
               </li>
             ))}
           </ul>
-          {!staff.length && (
-            <p className="mt-4 text-sm text-slate-500">Roster unavailable.</p>
-          )}
+          <Button
+            variant="outline"
+            disabled={busy || uncertain || directoryStatus === 'loading'}
+            className="mt-5 min-h-11 w-full whitespace-normal"
+            onClick={() => {
+              setConfirmed(false);
+              void loadStaff()
+                .then(() => setError(null))
+                .catch((caught) =>
+                  setError({ kind: 'directory', code: diagnosticCode(caught) }),
+                );
+            }}
+          >
+            {t('staffView.refresh')}
+          </Button>
+          <Link
+            className="mt-3 flex min-h-11 items-center font-medium text-emerald-800 underline"
+            href="/audit"
+          >
+            {t('staffView.auditLink')}
+          </Link>
         </Panel>
       </div>
-    </>
+    </div>
   );
 }

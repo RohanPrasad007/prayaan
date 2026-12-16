@@ -16,11 +16,7 @@ export type AssignmentStatus =
   | 'CANCELLED';
 
 export type AssignmentCategory =
-  | 'ALL'
-  | 'AWAITING ACK'
-  | 'ACTIVE'
-  | 'EXCEPTIONS'
-  | 'COMPLETED';
+  'ALL' | 'AWAITING ACK' | 'ACTIVE' | 'EXCEPTIONS' | 'COMPLETED';
 
 export interface ReassignmentRecord {
   id: string;
@@ -38,6 +34,9 @@ export interface DriverAssignment {
   id: UUID;
   publicRef: string; // e.g. "ASN-0131"
   tripId: UUID;
+  tripStatus?: string;
+  routeOriginCity?: string;
+  routeDestinationCity?: string;
   transportRequestId: UUID;
   transportRequestRef: string; // e.g. "TR-2026-0131"
   ownerBusinessId: UUID;
@@ -80,4 +79,3 @@ export interface DriverAssignment {
   createdAt: ISODateString;
   updatedAt?: ISODateString;
 }
-

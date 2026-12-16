@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
       headers: {
         'access-control-allow-origin': vendorURL,
         'access-control-allow-credentials': 'true',
-        'access-control-allow-headers': 'content-type,x-vt-app',
+        'access-control-allow-headers': 'content-type,x-vt-app,x-vt-language',
         'access-control-allow-methods': 'GET,OPTIONS',
       },
     }),
@@ -38,7 +38,9 @@ for (const path of [
     await page.goto(`${vendorURL}${path}`);
     await expect(page).toHaveURL(/\/login\?redirect=/);
     expect(new URL(page.url()).searchParams.get('redirect')).toBe(path);
-    await expect(page.getByText(/Vendor Sign In/)).toBeVisible();
+    await expect(
+      page.getByRole('textbox', { name: 'Email address', exact: true }),
+    ).toBeVisible();
   });
 }
 
@@ -55,7 +57,9 @@ test('vendor sign-in has no automatically detected WCAG A or AA violations', asy
   page,
 }) => {
   await page.goto(`${vendorURL}/login`);
-  await expect(page.getByText(/Vendor Sign In/)).toBeVisible();
+  await expect(
+    page.getByRole('textbox', { name: 'Email address', exact: true }),
+  ).toBeVisible();
   const results = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
     .analyze();

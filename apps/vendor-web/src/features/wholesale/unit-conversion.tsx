@@ -11,6 +11,11 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from '@vt/ui/components/native-select';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
+
 const definitions = z.array(
   z.object({
     code: z.string(),
@@ -58,6 +63,10 @@ function ScopedConversion({
   userId: string;
   businessId: string;
 }) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const id = useId(),
     [open, setOpen] = useState(false),
     [amount, setAmount] = useState(String(quantity)),
@@ -112,39 +121,32 @@ function ScopedConversion({
         variant="outline"
         onClick={() => setOpen((v) => !v)}
       >
-        Compare quantities in another unit
+        {vt('m2ba3d833e735')}
       </Button>
       {open && (
         <>
-          <p>
-            Comparison only: purchase quantity, sale unit and price stay
-            unchanged. Conversion uses published API unit factors within the
-            same physical dimension.
-          </p>
+          <p>{vt('m960abae4f80d')}</p>
           {query.isPending ? (
-            <p role="status">Loading unit definitions…</p>
+            <p role="status">{vt('mc166597e6ff1')}</p>
           ) : query.isError ? (
             <div role="alert">
-              {query.error.message}
+              {workflowError(query.error.message)}
               <Button
                 type="button"
                 onClick={() => {
                   void query.refetch();
                 }}
               >
-                Retry unit definitions
+                {vt('m9c6c220adef2')}
               </Button>
             </div>
           ) : !physical ? (
-            <p>
-              No automatic conversion exists between packaging counts
-              (bag/box/carton/piece) or unknown dimensions. Use only the
-              seller’s explicit units-per-pack declaration.
-            </p>
+            <p>{vt('mf237c5e07bf2')}</p>
           ) : (
             <>
               <label htmlFor={`${id}-quantity`}>
-                Quantity to compare ({unit})
+                {vt('me4175dffae45')}
+                {unit})
               </label>
               <Input
                 id={`${id}-quantity`}
@@ -155,14 +157,14 @@ function ScopedConversion({
                   if (e.key === 'Enter') e.preventDefault();
                 }}
               />
-              <label htmlFor={`${id}-target`}>Comparison unit</label>
+              <label htmlFor={`${id}-target`}>{vt('me0b1fa45a69d')}</label>
               <NativeSelect
                 id={`${id}-target`}
                 value={target}
                 onChange={(e) => setTarget(e.target.value)}
               >
                 <NativeSelectOption value="">
-                  Select a same-dimension unit
+                  {vt('m5af5b7d65e75')}
                 </NativeSelectOption>
                 {query.data
                   ?.filter((u) => u.dimension === source?.dimension)

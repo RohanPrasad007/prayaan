@@ -10,13 +10,18 @@ import type { ReportVendorOrderDispute } from '@vt/api-contract';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Field, FieldError, FieldLabel } from '@vt/ui/components/field';
+import { Field, FieldError, FieldLabel } from '@/i18n/field';
 import { useAuth } from '@/features/auth/auth-context';
 import { useWorkspace } from '@/features/workspace/workspace-context';
 import { vendorQueryKeys } from '@/features/query/keys';
 import { isValidUuid } from '@/lib/api-client';
 import { orderService } from '@/services';
 import { orderDisputeApiService } from '@/services/api/order-dispute-api.service';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
 
 const categories: {
   value: ReportVendorOrderDispute['category'];
@@ -66,6 +71,12 @@ const issueFormSchema = z.object({
 type IssueFormValues = z.infer<typeof issueFormSchema>;
 
 export function ConnectedIssuesPage() {
+  const workflowError = useWorkflowError();
+
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const { user, status } = useAuth();
   const { activeBusinessId } = useWorkspace();
   const queryClient = useQueryClient();
@@ -161,19 +172,16 @@ export function ConnectedIssuesPage() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="font-space text-3xl font-bold text-[#112218]">
-            Order issues
+            {vt('mc6128b48656c')}
           </h1>
-          <p className="text-sm text-[#475D50]">
-            Report a problem with one consignment and follow the buyer/seller
-            discussion.
-          </p>
+          <p className="text-sm text-[#475D50]">{vt('m1f3ad8cab2e3')}</p>
         </div>
         <Button
           type="button"
           onClick={() => setShowReport((current) => !current)}
           disabled={!businessId}
         >
-          {showReport ? 'Close report form' : 'Report an issue'}
+          {showReport ? vt('m4d2b9c2d58a8') : vt('m635ae219ad13')}
         </Button>
       </div>
 
@@ -183,22 +191,22 @@ export function ConnectedIssuesPage() {
           className="space-y-4 rounded-lg border border-[#D7E4DC] bg-white p-5"
         >
           <h2 className="font-space text-lg font-bold">
-            New consignment issue
+            {vt('m234b1cedd7f7')}
           </h2>
-          {orders.isPending && <p>Loading your orders…</p>}
+          {orders.isPending && <p>{vt('mc0df4899b421')}</p>}
           {orders.isError && (
             <p role="alert">
-              Could not load orders.{' '}
+              {vt('m5151371987c8')}{' '}
               <Button type="button" onClick={() => void orders.refetch()}>
-                Retry
+                {vt('m942087cc2d41')}
               </Button>
             </p>
           )}
           {orders.isSuccess && orders.data.length === 0 && (
-            <p>No orders are available for this business.</p>
+            <p>{vt('m70da29e333a7')}</p>
           )}
           <Field data-invalid={Boolean(form.formState.errors.orderId)}>
-            <FieldLabel htmlFor="issue-order">Order</FieldLabel>
+            <FieldLabel htmlFor="issue-order">{vt('m6be090825c99')}</FieldLabel>
             <select
               id="issue-order"
               className="mt-1 h-11 w-full rounded-lg border border-border bg-card px-3.5 py-2 text-sm text-foreground focus:ring-2 focus:ring-ring focus:outline-none"
@@ -208,7 +216,7 @@ export function ConnectedIssuesPage() {
               })}
               required
             >
-              <option value="">Select an order</option>
+              <option value="">{vt('m49fd771cb18c')}</option>
               {(orders.data ?? []).map((order) => (
                 <option key={order.orderId} value={order.orderId}>
                   {order.orderReference}
@@ -219,24 +227,24 @@ export function ConnectedIssuesPage() {
               <FieldError>{form.formState.errors.orderId.message}</FieldError>
             )}
           </Field>
-          {selectedOrder.isFetching && <p>Loading consignments…</p>}
+          {selectedOrder.isFetching && <p>{vt('m7fac375bf440')}</p>}
           {selectedOrder.isError && (
             <p role="alert">
-              Could not load order consignments.{' '}
+              {vt('mca63756d59dc')}{' '}
               <Button
                 type="button"
                 onClick={() => void selectedOrder.refetch()}
               >
-                Retry
+                {vt('m942087cc2d41')}
               </Button>
             </p>
           )}
           {selectedOrder.isSuccess && choices.length === 0 && (
-            <p>No consignments are available for this business.</p>
+            <p>{vt('mdf4ba7b845c3')}</p>
           )}
           <Field data-invalid={Boolean(form.formState.errors.consignmentId)}>
             <FieldLabel htmlFor="issue-consignment">
-              Order consignment
+              {vt('m99bb5a1561c8')}
             </FieldLabel>
             <select
               id="issue-consignment"
@@ -245,7 +253,7 @@ export function ConnectedIssuesPage() {
               {...form.register('consignmentId')}
               required
             >
-              <option value="">Select a consignment</option>
+              <option value="">{vt('m8376f6f502d1')}</option>
               {choices.map((choice) => (
                 <option key={choice.consignmentId} value={choice.consignmentId}>
                   {selectedOrder.data?.orderReference} · {choice.consignmentId}
@@ -259,7 +267,9 @@ export function ConnectedIssuesPage() {
             )}
           </Field>
           <Field data-invalid={Boolean(form.formState.errors.category)}>
-            <FieldLabel htmlFor="issue-category">Category</FieldLabel>
+            <FieldLabel htmlFor="issue-category">
+              {vt('m292c06f0045a')}
+            </FieldLabel>
             <select
               id="issue-category"
               className="mt-1 h-11 w-full rounded-lg border border-border bg-card px-3.5 py-2 text-sm text-foreground focus:ring-2 focus:ring-ring focus:outline-none"
@@ -268,7 +278,7 @@ export function ConnectedIssuesPage() {
             >
               {categories.map((item) => (
                 <option key={item.value} value={item.value}>
-                  {item.label}
+                  {workflowText(item.label)}
                 </option>
               ))}
             </select>
@@ -277,7 +287,7 @@ export function ConnectedIssuesPage() {
             )}
           </Field>
           <Field data-invalid={Boolean(form.formState.errors.title)}>
-            <FieldLabel htmlFor="issue-title">Title</FieldLabel>
+            <FieldLabel htmlFor="issue-title">{vt('m7e8cd2056da7')}</FieldLabel>
             <Input
               id="issue-title"
               className="mt-1"
@@ -292,7 +302,9 @@ export function ConnectedIssuesPage() {
             )}
           </Field>
           <Field data-invalid={Boolean(form.formState.errors.description)}>
-            <FieldLabel htmlFor="issue-description">What happened?</FieldLabel>
+            <FieldLabel htmlFor="issue-description">
+              {vt('mc4dc542b511f')}
+            </FieldLabel>
             <Textarea
               id="issue-description"
               className="mt-1"
@@ -309,7 +321,9 @@ export function ConnectedIssuesPage() {
             )}
           </Field>
           <Field data-invalid={Boolean(form.formState.errors.desiredOutcome)}>
-            <FieldLabel htmlFor="issue-outcome">Requested outcome</FieldLabel>
+            <FieldLabel htmlFor="issue-outcome">
+              {vt('m96f5c0646d04')}
+            </FieldLabel>
             <select
               id="issue-outcome"
               className="mt-1 h-11 w-full rounded-lg border border-border bg-card px-3.5 py-2 text-sm text-foreground focus:ring-2 focus:ring-ring focus:outline-none"
@@ -318,7 +332,7 @@ export function ConnectedIssuesPage() {
             >
               {outcomes.map((item) => (
                 <option key={item.value} value={item.value}>
-                  {item.label}
+                  {workflowText(item.label)}
                 </option>
               ))}
             </select>
@@ -328,15 +342,12 @@ export function ConnectedIssuesPage() {
               </FieldError>
             )}
           </Field>
-          <p className="text-xs text-[#475D50]">
-            A request records your preference. It does not issue a refund or
-            change payment status.
-          </p>
+          <p className="text-xs text-[#475D50]">{vt('m552e9979ba09')}</p>
           {report.isError && (
             <p role="alert" className="text-sm text-red-700">
               {report.error instanceof Error
-                ? report.error.message
-                : 'Could not report issue.'}
+                ? workflowError(report.error)
+                : vt('m3aed0d543a92')}
             </p>
           )}
           <Button
@@ -345,27 +356,25 @@ export function ConnectedIssuesPage() {
               !selected || report.isPending || form.formState.isSubmitting
             }
           >
-            {report.isPending ? 'Submitting…' : 'Submit report'}
+            {report.isPending ? vt('m49195f559e4a') : vt('mb41fd589ad91')}
           </Button>
         </form>
       )}
 
-      {!businessId && (
-        <p role="alert">Select an active business to view its order issues.</p>
-      )}
+      {!businessId && <p role="alert">{vt('mb1fc2019cd3f')}</p>}
       {disputes.isPending && disputes.isFetching && (
-        <p>Loading order issues…</p>
+        <p>{vt('m31329aeeba63')}</p>
       )}
       {disputes.isError && (
         <p role="alert">
-          Could not load order issues.{' '}
+          {vt('m07e4e55951e2')}{' '}
           <Button type="button" onClick={() => void disputes.refetch()}>
-            Retry
+            {vt('m942087cc2d41')}
           </Button>
         </p>
       )}
       {disputes.isSuccess && disputes.data.length === 0 && (
-        <p>No order issues have been reported for this business.</p>
+        <p>{vt('me7b65db130f5')}</p>
       )}
       {disputes.isSuccess && disputes.data.length > 0 && (
         <ul className="space-y-3">

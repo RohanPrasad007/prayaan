@@ -2,6 +2,7 @@ import nodemailer from 'nodemailer';
 import { brandedEmailSender } from './email-brand.js';
 import { renderOtpEmail } from './email-templates.js';
 import { config } from './config.js';
+import { requestPresentationLanguage } from './presentation-language.js';
 
 export type SmtpSettings = {
   host: string;
@@ -19,7 +20,12 @@ export async function sendEmailOtp(
   settings: SmtpSettings,
   purpose: 'sign-in' | 'action confirmation' = 'sign-in',
 ): Promise<SmtpDeliveryReceipt> {
-  const message = await renderOtpEmail(otp, purpose, config.EMAIL_PRODUCT_NAME);
+  const message = await renderOtpEmail(
+    otp,
+    purpose,
+    config.EMAIL_PRODUCT_NAME,
+    requestPresentationLanguage.getStore(),
+  );
   const transport = nodemailer.createTransport({
     host: settings.host,
     port: settings.port,

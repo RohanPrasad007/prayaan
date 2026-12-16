@@ -4,6 +4,10 @@ import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { checkoutMoney } from '@/features/checkout/price-format';
 import { bankService } from './service';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
 
 export function BankPriceConsent({
   viewer,
@@ -20,6 +24,10 @@ export function BankPriceConsent({
   onReady: (ready: boolean) => void;
   onSaved: () => Promise<void>;
 }) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const query = useQuery({
     queryKey: ['vendor', 'bank-price', viewer, businessId, orderId],
     queryFn: () => bankService.price(orderId),
@@ -118,50 +126,38 @@ export function BankPriceConsent({
   }
   return (
     <section
-      aria-label="Direct-bank freight approval"
+      aria-label={vt('m5117d9206aec')}
       className="flex flex-col gap-2 rounded border p-3"
     >
-      <h3 className="font-semibold">
-        Approve freight before bank instructions
-      </h3>
-      <p>
-        Accept the current goods and freight price before creating bank
-        instructions. This records price consent only; no money is moved, no
-        demo advance is created and Fleet release still requires confirmed goods
-        credit. Platform pilot pricing is not a surveyed carrier quote.
-      </p>
+      <h3 className="font-semibold">{vt('mb3f9eca053c9')}</h3>
+      <p>{vt('med0d089551e7')}</p>
       <Button
         variant="outline"
         disabled={busy || query.isFetching}
         onClick={() => void refresh()}
       >
-        Refresh bank-order pricing
+        {vt('mfdf759cc7ce8')}
       </Button>
       {query.isPending ? (
-        <p role="status">Loading current bank-order price…</p>
+        <p role="status">{vt('m4e8b10d6ec88')}</p>
       ) : query.isError ? (
-        <p role="alert">{query.error.message}</p>
+        <p role="alert">{workflowError(query.error.message)}</p>
       ) : (
         p && (
           <p>
-            Goods {checkoutMoney(p.goodsSubtotalMinor)} + Freight{' '}
-            {checkoutMoney(p.freightTotalMinor)} = Total{' '}
-            {checkoutMoney(p.totalMinor)} · Order version {p.orderVersion}
+            {vt('m36574fcce392')} {checkoutMoney(p.goodsSubtotalMinor)}{' '}
+            {vt('m373508a8f0fb')} {checkoutMoney(p.freightTotalMinor)}{' '}
+            {vt('ma334687ee1f3')} {checkoutMoney(p.totalMinor)}{' '}
+            {vt('m8ca1de10cce1')} {p.orderVersion}
           </p>
         )
       )}
       {ready ? (
-        <p role="status">
-          Current freight accepted. Request current instructions and review
-          their exact beneficiaries before transferring.
-        </p>
+        <p role="status">{vt('m6c886a617205')}</p>
       ) : (
         <>
           {!complete && !query.isPending && !query.isError && (
-            <p role="alert">
-              Current prices are incomplete. Refresh the order and calculate
-              freight before bank instructions.
-            </p>
+            <p role="alert">{vt('m807e2437888a')}</p>
           )}
           <label className="flex gap-2">
             <input
@@ -176,8 +172,7 @@ export function BankPriceConsent({
               }
               onChange={(e) => setApproved(e.target.checked ? fingerprint : '')}
             />
-            I approve this exact order version, total and freight prices for
-            direct-bank records.
+            {vt('m19463212b0ea')}
           </label>
           <Button
             disabled={
@@ -190,17 +185,12 @@ export function BankPriceConsent({
             }
             onClick={() => void accept()}
           >
-            Accept freight for direct-bank records
+            {vt('m4e9ae3cadce4')}
           </Button>
         </>
       )}
-      {error && <p role="alert">{error}</p>}
-      {uncertain && (
-        <p>
-          Outcome unconfirmed. Refresh and inspect current prices before another
-          acceptance. Do not create a second transfer.
-        </p>
-      )}
+      {error && <p role="alert">{workflowError(error)}</p>}
+      {uncertain && <p>{vt('mf3bc840bc54d')}</p>}
     </section>
   );
 }

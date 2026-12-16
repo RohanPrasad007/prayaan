@@ -1,3 +1,4 @@
+import { useAuthStore } from '@/src/stores/useAuthStore';
 import {
   driverLabel,
   driverLocale,
@@ -15,7 +16,7 @@ import {
   RefreshControl,
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
-import { Truck, Clock, ChevronRight, Archive } from 'lucide-react-native';
+import { Clock, ChevronRight } from 'lucide-react-native';
 import {
   ScreenWrapper,
   Header,
@@ -71,6 +72,10 @@ function getTripStatusBadge(status: TripStatus) {
 }
 
 export default function TripHistoryListScreen() {
+  const driverId = useAuthStore((state) => state.driver?.driverId);
+  return <TripHistoryListScreenContent key={driverId || 'signed-out'} />;
+}
+function TripHistoryListScreenContent() {
   useAppLanguage();
 
   const router = useRouter();
@@ -144,7 +149,12 @@ export default function TripHistoryListScreen() {
     >
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingBottom: 40 }}
+        contentContainerStyle={{
+          paddingBottom: 40,
+          width: '100%',
+          maxWidth: 720,
+          alignSelf: 'center',
+        }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -154,27 +164,20 @@ export default function TripHistoryListScreen() {
           />
         }
       >
-        {/* 1. Truth in Reporting Notice */}
-        <View className="bg-surface-subtle p-3 rounded-lg border border-outline mb-3">
-          <View className="flex-row items-center">
-            <Archive size={14} color="#4B6355" />
-            <Text className="text-[10px] font-mono-bold text-on-surface-variant uppercase ml-1.5">
-              {driverCopy('LOCAL ARCHIVAL REPOSITORY')}
-            </Text>
-          </View>
-          <Text className="text-[11px] font-work text-on-surface-variant mt-1 leading-relaxed">
-            {driverCopy(
-              'Historical trips are derived from local device records and completed freight manifests. No remote sync is required to inspect archived trip milestones.',
-            )}
-          </Text>
-        </View>
+        <Text className="text-sm font-work text-on-surface-variant mb-3">
+          {driverCopy(
+            'Trip records. Refresh for the latest status; pending local milestones are labelled separately.',
+          )}
+        </Text>
 
         {/* 2. Filter Pills */}
-        <View className="flex-row gap-2 mb-3">
+        <View className="flex-row flex-wrap gap-2 mb-3">
           <TouchableOpacity
             activeOpacity={0.8}
             onPress={() => setFilter('ALL')}
-            className={`px-3 py-1.5 rounded-full border ${
+            accessibilityRole="button"
+            accessibilityState={{ selected: filter === 'ALL' }}
+            className={`min-h-[48px] justify-center px-3 py-2 rounded-full border ${
               filter === 'ALL'
                 ? 'bg-primary border-primary'
                 : 'bg-surface border-outline'
@@ -192,7 +195,9 @@ export default function TripHistoryListScreen() {
           <TouchableOpacity
             activeOpacity={0.8}
             onPress={() => setFilter('COMPLETED')}
-            className={`px-3 py-1.5 rounded-full border ${
+            accessibilityRole="button"
+            accessibilityState={{ selected: filter === 'COMPLETED' }}
+            className={`min-h-[48px] justify-center px-3 py-2 rounded-full border ${
               filter === 'COMPLETED'
                 ? 'bg-primary border-primary'
                 : 'bg-surface border-outline'
@@ -212,7 +217,9 @@ export default function TripHistoryListScreen() {
           <TouchableOpacity
             activeOpacity={0.8}
             onPress={() => setFilter('ACTIVE')}
-            className={`px-3 py-1.5 rounded-full border ${
+            accessibilityRole="button"
+            accessibilityState={{ selected: filter === 'ACTIVE' }}
+            className={`min-h-[48px] justify-center px-3 py-2 rounded-full border ${
               filter === 'ACTIVE'
                 ? 'bg-primary border-primary'
                 : 'bg-surface border-outline'
@@ -231,9 +238,7 @@ export default function TripHistoryListScreen() {
         {/* 3. List Content */}
         {isLoading ? (
           <View className="py-12 items-center justify-center">
-            <LoadingIndicator
-              label={driverCopy('Loading historical trips from storage...')}
-            />
+            <LoadingIndicator label={driverCopy('Loading trip records…')} />
           </View>
         ) : error ? (
           <ErrorState message={driverError(error)} onRetry={loadHistory} />
@@ -266,17 +271,23 @@ export default function TripHistoryListScreen() {
 
               return (
                 <TouchableOpacity
-                  key={item.tripId}
+                  key={driverCopy('Trip ID ends {value0}', {
+                    value0: item.tripId.slice(-8),
+                  })}
                   activeOpacity={0.8}
                   onPress={() =>
-                    router.push(`/(app)/history/${item.tripId}` as any)
+                    router.push(
+                      `/(app)/history/${driverCopy('Trip ID ends {value0}', { value0: item.tripId.slice(-8) })}` as any,
+                    )
                   }
                   className="p-3.5 bg-surface rounded-lg border border-outline shadow-sm"
                 >
                   <View className="flex-row items-center justify-between pb-2.5 border-b border-outline">
                     <View className="flex-1 pr-2">
                       <Text className="text-[10px] font-mono text-on-surface-variant uppercase">
-                        {item.tripId}
+                        {driverCopy('Trip ID ends {value0}', {
+                          value0: item.tripId.slice(-8),
+                        })}
                       </Text>
                       <Text className="text-sm font-space-bold text-on-surface mt-0.5">
                         {item.origin.city} → {item.destination.city}
@@ -290,12 +301,12 @@ export default function TripHistoryListScreen() {
                   </View>
 
                   <View className="flex-row items-center justify-between pt-2.5">
-                    <View className="flex-row items-center">
-                      <Truck size={13} color="#4B6355" />
-                      <Text className="text-xs font-mono-bold text-on-surface ml-1.5 ">
-                        {item.vehicleId}
-                      </Text>
-                    </View>
+                    <Text className="flex-1 text-xs font-work text-on-surface mr-2">
+                      {item.consignments
+                        ?.map((c) => c.publicRef)
+                        .filter(Boolean)
+                        .join(' · ') || driverCopy('Not recorded')}
+                    </Text>
                     <Text className="text-[11px] font-mono text-on-surface-variant">
                       {driverCopy('{value0} Milestones', {
                         value0: item.milestones?.length || 0,
@@ -320,7 +331,7 @@ export default function TripHistoryListScreen() {
                     </View>
                     <View className="flex-row items-center">
                       <Text className="text-[10px] font-mono-bold text-primary mr-1">
-                        {driverCopy('VIEW DOSSIER')}
+                        {driverCopy('View details')}
                       </Text>
                       <ChevronRight size={12} color="#165B33" />
                     </View>

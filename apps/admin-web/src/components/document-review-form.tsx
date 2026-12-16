@@ -21,17 +21,23 @@ import {
   NativeSelectOption,
 } from '@vt/ui/components/native-select';
 import { PageHeading, Panel } from '@/components/platform-shell';
-import { platformFetch, PlatformError, shortDate } from '@/lib/platform';
+import { platformFetch, PlatformError } from '@/lib/platform';
 import { DocumentEvidence } from '@/components/document-evidence';
 import {
-  decisionLabels,
+  DocumentReviewError,
+  type DocumentReviewErrorCode,
+} from '@/lib/review-errors';
+import { indianLocales } from '@vt/i18n';
+import { useVtNamespace } from '@vt/i18n/react';
+import { useVerificationPresentation } from '@/i18n/use-verification-presentation';
+import { isDocumentFormStatus } from '@/i18n/document-form';
+import {
   documentSnapshot,
   evidenceUrl,
   hasPendingReview,
   indiaToday,
   isDefinitiveReviewError,
   isDocumentId,
-  kindLabel,
   loadDocument,
   reviewAttempt,
   reviewInput,
@@ -39,6 +45,38 @@ import {
   type DocumentKind,
   type ReviewDecision,
 } from '@/lib/document-reviews';
+
+type FormError = {
+  key:
+    | DocumentReviewErrorCode
+    | 'unavailable'
+    | 'failed'
+    | 'denied'
+    | 'evidenceMissing';
+  code?: string;
+};
+function documentError(
+  caught: unknown,
+  fallback: 'unavailable' | 'failed',
+): FormError {
+  if (caught instanceof DocumentReviewError)
+    return { key: caught.code, code: caught.code };
+  if (caught instanceof PlatformError)
+    return {
+      key: [401, 403].includes(caught.status)
+        ? 'denied'
+        : caught.code === 'DOCUMENT_EVIDENCE_MISSING'
+          ? 'evidenceMissing'
+          : fallback,
+      code:
+        caught.code && /^[A-Z][A-Z0-9_]{1,79}$/.test(caught.code)
+          ? caught.code
+          : `HTTP_${caught.status}`,
+    };
+  return {
+    key: fallback,
+  };
+}
 
 export function DocumentReview({
   kind,
@@ -55,6 +93,13 @@ export function DocumentReview({
   onSaved?: () => void;
   onActivity?: (id: string, active: boolean) => void;
 }) {
+  const { t, language } = useVtNamespace('vtAdminDocumentReview');
+  const verification = useVerificationPresentation();
+  const vt = verification.t;
+  const statusDisplay = (value: string) =>
+    isDocumentFormStatus(value)
+      ? t(`statuses.${value}`)
+      : verification.status(value);
   const navigation = useSearchParams();
   const queueReturn = reviewReturn(
     navigation.get('returnTo'),
@@ -62,8 +107,8 @@ export function DocumentReview({
   );
   const fieldId = (name: string) => (embedded ? `${id}-${name}` : name);
   const [record, setRecord] = useState<DocumentDetail | null>(null);
-  const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
+  const [error, setError] = useState<FormError | null>(null);
+  const [message, setMessage] = useState<ReviewDecision | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [unknown, setUnknown] = useState(false);
@@ -94,7 +139,7 @@ export function DocumentReview({
       setExpired(false);
       setPreviewFailed(false);
       setPreviewLoaded(false);
-      setError('');
+      setError(null);
       try {
         const [data, unresolved] = await Promise.all([
           loadDocument(kind, id, signal),
@@ -110,9 +155,7 @@ export function DocumentReview({
         }
       } catch (caught) {
         if (live.current && version === generation.current && !signal?.aborted)
-          setError(
-            caught instanceof Error ? caught.message : 'Document unavailable',
-          );
+          setError(documentError(caught, 'unavailable'));
       } finally {
         if (live.current && version === generation.current) setLoading(false);
       }
@@ -151,20 +194,20 @@ export function DocumentReview({
   const restriction = !record
     ? ''
     : record.reviewState?.isLatestSubmission === false && !pending && !unknown
-      ? 'This is historical evidence. Open the current replacement submission before recording a new decision.'
+      ? 'historical'
       : !record.submittedByAuthUserId
-        ? 'This legacy submission has no recorded submitter. Request a fresh upload.'
+        ? 'legacy'
         : record.submittedByAuthUserId === actor
-          ? 'You submitted this document. Another admin must review it.'
+          ? 'self'
           : latest?.decision === 'SUSPECTED_FORGERY' &&
               latest.reviewer_user_id === actor &&
               !pending &&
               !unknown
-            ? 'Another admin must resolve the suspected-forgery decision you recorded.'
+            ? 'forgery'
             : !record.uploadedAt ||
                 record.status !==
                   (kind === 'DRIVER_ASSET' ? 'READY' : 'PENDING_REVIEW')
-              ? 'This evidence is no longer submitted for review. Request a current upload.'
+              ? 'unsubmitted'
               : '';
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -180,8 +223,8 @@ export function DocumentReview({
     submitting.current = true;
     onActivity?.(id, true);
     setBusy(true);
-    setError('');
-    setMessage('');
+    setError(null);
+    setMessage(null);
     let attempt: Awaited<ReturnType<typeof reviewAttempt>> | undefined;
     let sent = false;
     try {
@@ -201,7 +244,8 @@ export function DocumentReview({
         if (!live.current) return;
         if (documentSnapshot(current) !== documentSnapshot(record)) {
           attempt.clear();
-          throw new Error(
+          throw new DocumentReviewError(
+            'DOCUMENT_CHANGED',
             'This document or its review history changed. Refresh evidence and inspect the new state before submitting.',
           );
         }
@@ -225,7 +269,10 @@ export function DocumentReview({
         saved.data.decision !== input.decision ||
         saved.data.officialVerification !== false
       )
-        throw new Error('Could not confirm the review response.');
+        throw new DocumentReviewError(
+          'REVIEW_REPLY_UNCONFIRMED',
+          'Could not confirm the review response.',
+        );
       attempt.clear();
       if (!live.current) return;
       setUnknown(false);
@@ -234,13 +281,7 @@ export function DocumentReview({
       setReason('');
       setExpiry('');
       setConfirmed(false);
-      setMessage(
-        input.decision === 'MANUALLY_REVIEWED'
-          ? 'Manual review saved. Entity approval is a separate decision; no official verification was performed.'
-          : input.decision === 'REJECTED'
-            ? 'Rejection saved. The owner can see the reason and upload replacement evidence.'
-            : 'Suspected-forgery decision saved. Another Admin must independently resolve it.',
-      );
+      setMessage(input.decision);
       await load();
       onSaved?.();
     } catch (caught) {
@@ -259,11 +300,7 @@ export function DocumentReview({
         setRecord(null);
         setConfirmed(false);
       }
-      setError(
-        caught instanceof Error
-          ? caught.message
-          : 'Review could not be confirmed',
-      );
+      setError(documentError(caught, 'failed'));
     } finally {
       if (!sent && attempt && !attempt.reused) attempt.clear();
       submitting.current = false;
@@ -271,19 +308,25 @@ export function DocumentReview({
     }
   }
   return (
-    <>
+    <div lang={indianLocales[language]}>
       {!embedded && (
         <>
-          <Link href={queueReturn} className="mb-5 inline-block underline">
-            ← Document Review queue
+          <Link
+            href={queueReturn}
+            className="text-forest mb-5 inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
+          >
+            {t('back')}
           </Link>
           <PageHeading
-            eyebrow={kindLabel(kind)}
+            eyebrow={vt(
+              kind === 'DRIVER_ASSET' ? 'driverKyc' : 'vehicleCompliance',
+            )}
             title={
-              record?.documentType.replaceAll('_', ' ') ||
-              'Review submitted document'
+              record
+                ? verification.documentLabel(record.documentType)
+                : t('title')
             }
-            description="Decisions are append-only. Review the actual evidence independently and record what you checked. No government or issuer verification is performed."
+            description={t('help')}
           />
         </>
       )}
@@ -291,65 +334,74 @@ export function DocumentReview({
         <div>
           <Button
             variant="outline"
+            className="min-h-11"
             disabled={busy || loading}
             onClick={() => {
-              setMessage('');
+              setMessage(null);
               void load();
             }}
           >
-            Refresh evidence
+            {t('refresh')}
           </Button>
         </div>
-        {loading && <p role="status">Loading private evidence…</p>}
+        {loading && <p role="status">{t('loading')}</p>}
         {error && (
           <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
+            <AlertDescription>
+              {t(`errors.${error.key}`)}{' '}
+              {error.code && <span className="font-mono">{error.code}</span>}
+            </AlertDescription>
           </Alert>
         )}
         {message && (
           <Alert role="status">
-            <AlertDescription>{message}</AlertDescription>
+            <AlertDescription>{t(`saved.${message}`)}</AlertDescription>
           </Alert>
         )}
         {(unknown || pending) && (
           <Alert>
-            <AlertDescription>
-              The result is unresolved. Keep this decision unchanged and retry
-              it with the same key. A refresh does not authorize a new decision.
-              After a reload, re-enter the exact original decision; only opaque
-              retry keys and hashes are retained.
-            </AlertDescription>
+            <AlertDescription>{t('unresolved')}</AlertDescription>
           </Alert>
         )}
         {record && (
           <>
             {embedded && latest && (
-              <div role="status">
+              <div
+                role="status"
+                className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm"
+              >
                 <p className="font-semibold">
-                  {decisionLabels[latest.decision]}
+                  {vt(`decisions.${latest.decision}`)}
                 </p>
                 <p className="break-words whitespace-pre-wrap">
                   {latest.reason}
+                </p>
+                <p className="mt-2 text-slate-600">
+                  {t('reviewed', {
+                    time: verification.date(latest.created_at),
+                    expiry:
+                      latest.expires_on?.slice(0, 10) || t('notApplicable'),
+                  })}
                 </p>
               </div>
             )}
             {!embedded && (
               <>
-                <Panel>
-                  <h2 className="mb-4 font-semibold">
-                    Current decision and approval
-                  </h2>
+                <Panel className="border-emerald-200">
+                  <h2 className="mb-4 font-semibold">{t('currentDecision')}</h2>
                   <p className="font-semibold">
                     {latest
-                      ? decisionLabels[latest.decision]
-                      : 'Awaiting independent manual review'}
+                      ? vt(`decisions.${latest.decision}`)
+                      : t('awaiting')}
                     {latest?.decision === 'MANUALLY_REVIEWED' &&
                     ((latest.expires_on &&
                       latest.expires_on.slice(0, 10) < indiaToday()) ||
                       (record.validUntil &&
-                        record.validUntil.slice(0, 10) < indiaToday()))
-                      ? ' · Expired'
-                      : ''}
+                        record.validUntil.slice(0, 10) < indiaToday())) ? (
+                      <> · {t('expired')}</>
+                    ) : (
+                      ''
+                    )}
                   </p>
                   {latest && (
                     <>
@@ -357,33 +409,37 @@ export function DocumentReview({
                         {latest.reason}
                       </p>
                       <p className="mt-2 text-sm">
-                        Reviewed {shortDate(latest.created_at)} · Review expiry
-                        (India):{' '}
-                        {latest.expires_on?.slice(0, 10) || 'Not applicable'}
+                        {t('reviewed', {
+                          time: verification.date(latest.created_at),
+                          expiry:
+                            latest.expires_on?.slice(0, 10) ||
+                            t('notApplicable'),
+                        })}
                       </p>
                     </>
                   )}
                   <p className="mt-2">
                     {record.reviewState?.isLatestSubmission === false
-                      ? 'Historical submission: inspect the replacement before entity approval.'
-                      : 'Current submission'}
+                      ? t('historical')
+                      : t('current')}
                   </p>
                   <p className="mt-2">
-                    Entity approval:{' '}
-                    {record.reviewState?.entityApproval.status ||
-                      'Unavailable; open entity review to check'}
+                    {t('entityApproval')}{' '}
+                    {record.reviewState?.entityApproval.status
+                      ? statusDisplay(record.reviewState.entityApproval.status)
+                      : t('approvalUnavailable')}
                   </p>
                   {record.reviewState?.entityApproval.blockers.length ? (
                     <ul className="mt-2 list-inside list-disc text-sm">
                       {record.reviewState.entityApproval.blockers.map(
                         (blocker) => (
-                          <li key={blocker}>{blocker.replaceAll('_', ' ')}</li>
+                          <li key={blocker}>{blocker}</li>
                         ),
                       )}
                     </ul>
                   ) : null}
                   <Link
-                    className="mt-3 inline-block underline"
+                    className="text-forest mt-3 inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
                     href={subjectReviewLink(
                       kind === 'DRIVER_ASSET' ? 'DRIVER' : 'VEHICLE',
                       record.subjectId,
@@ -391,37 +447,44 @@ export function DocumentReview({
                       record.id,
                     )}
                   >
-                    Open complete subject review and this document
+                    {t('openSubject')}
                   </Link>
                   <p className="text-muted-foreground mt-2 text-sm">
-                    Manual inspection only. A passing document decision does not
-                    approve the vehicle or Driver.
+                    {t('separate')}
                   </p>
                 </Panel>
               </>
             )}
-            <details open={!embedded}>
+            <details>
               <summary className="cursor-pointer font-semibold">
-                Submission details
+                {t('details')}
               </summary>
               <Panel>
-                <h2 className="mb-4 font-semibold">Submission metadata</h2>
+                <h2 className="mb-4 font-semibold">{t('metadata')}</h2>
                 <dl className="grid gap-4 text-sm sm:grid-cols-2">
-                  {Object.entries({
-                    'Document ID': record.id,
-                    'Subject ID': record.subjectId,
-                    'Business ID': record.ownerBusinessId || 'Not linked',
-                    'Submission status': record.status,
-                    'Submitted by':
-                      record.submittedByAuthUserId || 'Not recorded',
-                    Uploaded: shortDate(record.uploadedAt),
-                    'Media type': record.mimeType,
-                    'Upload size / limit (bytes)': String(record.sizeBytes),
-                    'Document valid until':
-                      record.validUntil?.slice(0, 10) || 'Not declared',
-                  }).map(([label, value]) => (
-                    <div key={label}>
-                      <dt className="text-muted-foreground">{label}</dt>
+                  {(
+                    [
+                      ['documentId', record.id],
+                      ['subjectId', record.subjectId],
+                      ['businessId', record.ownerBusinessId || t('notLinked')],
+                      ['status', statusDisplay(record.status)],
+                      [
+                        'submitter',
+                        record.submittedByAuthUserId || t('notRecorded'),
+                      ],
+                      ['uploaded', verification.date(record.uploadedAt)],
+                      ['mime', record.mimeType],
+                      ['size', verification.number(record.sizeBytes)],
+                      [
+                        'validUntil',
+                        record.validUntil?.slice(0, 10) || t('notDeclared'),
+                      ],
+                    ] as const
+                  ).map(([key, value]) => (
+                    <div key={key}>
+                      <dt className="text-muted-foreground">
+                        {t(`fields.${key}`)}
+                      </dt>
                       <dd className="break-all">{value}</dd>
                     </div>
                   ))}
@@ -429,10 +492,9 @@ export function DocumentReview({
               </Panel>
             </details>
             <Panel>
-              <h2 className="mb-3 font-semibold">Private evidence preview</h2>
+              <h2 className="mb-3 font-semibold">{t('preview')}</h2>
               <p className="text-muted-foreground mb-4 text-sm">
-                Short-lived access, at most five minutes. Do not copy, share or
-                record the document image or signed link.
+                {t('privateHelp')}
               </p>
               {preview ? (
                 <DocumentEvidence
@@ -446,10 +508,10 @@ export function DocumentReview({
                 <Alert>
                   <AlertDescription>
                     {record.previewError
-                      ? 'Private storage is temporarily unavailable. The decision shown above remains recorded; renew the preview before reviewing.'
+                      ? t('storageUnavailable')
                       : expired
-                        ? 'Evidence access expired. Refresh evidence before reviewing.'
-                        : 'Evidence cannot be previewed safely. Refresh or request a supported image/PDF upload; do not approve unseen evidence.'}
+                        ? t('accessExpired')
+                        : t('unsafePreview')}
                     <Button
                       type="button"
                       variant="outline"
@@ -457,22 +519,20 @@ export function DocumentReview({
                       disabled={busy || loading}
                       onClick={() => void load()}
                     >
-                      Renew private preview
+                      {t('renew')}
                     </Button>
                   </AlertDescription>
                 </Alert>
               )}
             </Panel>
-            <details open={!embedded}>
+            <details>
               <summary className="cursor-pointer font-semibold">
-                Review history
+                {t('history')}
               </summary>
               <Panel>
-                <h2 className="mb-4 font-semibold">Review history</h2>
+                <h2 className="mb-4 font-semibold">{t('history')}</h2>
                 <p className="text-muted-foreground mb-4 text-sm">
-                  Latest 25 decisions, newest first. A passing decision can
-                  expire; it does not by itself prove all required documents are
-                  ready.
+                  {t('historyHelp')}
                 </p>
                 {record.reviews.length ? (
                   <ol className="flex flex-col gap-4">
@@ -489,7 +549,7 @@ export function DocumentReview({
                                 : 'secondary'
                             }
                           >
-                            {decisionLabels[review.decision]}
+                            {vt(`decisions.${review.decision}`)}
                           </Badge>
                         </div>
                         <p className="text-sm break-words whitespace-pre-wrap">
@@ -501,36 +561,46 @@ export function DocumentReview({
                           ))}
                         </ul>
                         <p className="text-muted-foreground text-xs break-all">
-                          Reviewer {review.reviewer_user_id} ·{' '}
-                          {shortDate(review.created_at)} · Expires{' '}
-                          {review.expires_on?.slice(0, 10) || 'Not applicable'}
+                          {t('historyMeta', {
+                            reviewer: review.reviewer_user_id,
+                            time: verification.date(review.created_at),
+                            expiry:
+                              review.expires_on?.slice(0, 10) ||
+                              t('notApplicable'),
+                          })}
                         </p>
                       </li>
                     ))}
                   </ol>
                 ) : (
-                  <p>No manual decisions recorded.</p>
+                  <p>{t('noHistory')}</p>
                 )}
               </Panel>
             </details>
             <Panel>
-              <h2 className="mb-5 font-semibold">
-                Record an independent decision
-              </h2>
+              <h2 className="mb-5 font-semibold">{t('independent')}</h2>
               {restriction ? (
                 <Alert>
-                  <AlertDescription>{restriction}</AlertDescription>
+                  <AlertDescription>
+                    {t(`restrictions.${restriction}`)}
+                  </AlertDescription>
                 </Alert>
               ) : (
                 <form onSubmit={submit}>
+                  {(!preview || !previewLoaded) && (
+                    <p
+                      role="status"
+                      className="mb-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-950"
+                    >
+                      {t('previewNeeded')}
+                    </p>
+                  )}
                   <FieldSet disabled={busy || !preview || !previewLoaded}>
-                    <FieldLegend className="sr-only">
-                      Manual review decision
-                    </FieldLegend>
+                    <FieldLegend className="sr-only">{t('legend')}</FieldLegend>
                     <FieldGroup>
                       <Field>
                         <FieldLabel htmlFor={fieldId('review-decision')}>
-                          Decision
+                          {t('decision')}
                         </FieldLabel>
                         <NativeSelect
                           id={fieldId('review-decision')}
@@ -542,23 +612,20 @@ export function DocumentReview({
                           }}
                         >
                           <NativeSelectOption value="MANUALLY_REVIEWED">
-                            Approve manual review
+                            {t('approve')}
                           </NativeSelectOption>
                           <NativeSelectOption value="REJECTED">
-                            Reject
+                            {t('reject')}
                           </NativeSelectOption>
                           <NativeSelectOption value="SUSPECTED_FORGERY">
-                            Suspected forgery
+                            {t('forgery')}
                           </NativeSelectOption>
                         </NativeSelect>
-                        <FieldDescription>
-                          Approval records human inspection only. Suspected
-                          forgery requires resolution by another admin.
-                        </FieldDescription>
+                        <FieldDescription>{t('decisionHelp')}</FieldDescription>
                       </Field>
                       <Field>
                         <FieldLabel htmlFor={fieldId('review-checks')}>
-                          Checks actually performed
+                          {t('checks')}
                         </FieldLabel>
                         <Textarea
                           id={fieldId('review-checks')}
@@ -571,19 +638,14 @@ export function DocumentReview({
                             setConfirmed(false);
                           }}
                         />
-                        <FieldDescription>
-                          One check per line, 1–12 checks of 3–160 characters.
-                          Do not include full identity numbers.
-                        </FieldDescription>
+                        <FieldDescription>{t('checksHelp')}</FieldDescription>
                       </Field>
                       <Field>
                         <p className="text-muted-foreground text-sm">
-                          The decision reason is visible to the document owner.
-                          Keep staff-only details in the checks, which remain
-                          private to Admin.
+                          {t('reasonHelp')}
                         </p>
                         <FieldLabel htmlFor={fieldId('review-reason')}>
-                          Decision reason
+                          {t('reason')}
                         </FieldLabel>
                         <Textarea
                           id={fieldId('review-reason')}
@@ -602,7 +664,7 @@ export function DocumentReview({
                       {decision === 'MANUALLY_REVIEWED' && (
                         <Field>
                           <FieldLabel htmlFor={fieldId('review-expiry')}>
-                            Review expires on (India)
+                            {t('expiry')}
                           </FieldLabel>
                           <Input
                             id={fieldId('review-expiry')}
@@ -629,20 +691,15 @@ export function DocumentReview({
                           }
                         />
                         <FieldLabel htmlFor={fieldId('review-confirm')}>
-                          I inspected this evidence and the current history.
-                          These checks and this decision are accurate human
-                          observations, not official verification.
+                          {t('confirm')}
                         </FieldLabel>
                       </Field>
                       <Button
                         type="submit"
+                        className="min-h-11"
                         disabled={!confirmed || busy || !preview}
                       >
-                        {busy
-                          ? 'Saving review…'
-                          : unknown
-                            ? 'Retry same decision'
-                            : 'Save manual decision'}
+                        {t(busy ? 'saving' : unknown ? 'retry' : 'save')}
                       </Button>
                     </FieldGroup>
                   </FieldSet>
@@ -652,6 +709,6 @@ export function DocumentReview({
           </>
         )}
       </div>
-    </>
+    </div>
   );
 }

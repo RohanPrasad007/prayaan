@@ -1,5 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { useVtNamespace } from '@vt/i18n/react';
+import { indianLocales } from '@vt/i18n';
 
 export function DocumentEvidence({
   url,
@@ -14,7 +16,15 @@ export function DocumentEvidence({
   onReady: () => void;
   onFailure: () => void;
 }) {
-  const [source, setSource] = useState<string | null>(null);
+  const { t, language } = useVtNamespace('vtAdminReviews');
+  const scope = JSON.stringify([url, mimeType, sizeLimit]);
+  const [preview, setPreview] = useState<{
+    scope: string;
+    source: string | null;
+    failed: boolean;
+  } | null>(null);
+  const source = preview?.scope === scope ? preview.source : null;
+  const failed = preview?.scope === scope && preview.failed;
   useEffect(() => {
     const controller = new AbortController();
     let objectUrl: string | undefined;
@@ -42,41 +52,56 @@ export function DocumentEvidence({
           throw new Error('Invalid PDF');
         if (controller.signal.aborted) return;
         objectUrl = URL.createObjectURL(blob);
-        setSource(objectUrl);
+        setPreview({ scope, source: objectUrl, failed: false });
       } catch {
-        if (!controller.signal.aborted) onFailure();
+        if (!controller.signal.aborted) {
+          setPreview({ scope, source: null, failed: true });
+          onFailure();
+        }
       }
     })();
     return () => {
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [url, mimeType, sizeLimit, onFailure]);
-  if (!source) return <p role="status">Loading private preview…</p>;
+  }, [url, mimeType, sizeLimit, onFailure, scope]);
+  function previewFailed() {
+    setPreview({ scope, source: null, failed: true });
+    onFailure();
+  }
+  if (failed)
+    return (
+      <p lang={indianLocales[language]} role="alert">
+        {t('preview.failed')}
+      </p>
+    );
+  if (!source)
+    return (
+      <p lang={indianLocales[language]} role="status">
+        {t('preview.loading')}
+      </p>
+    );
   if (mimeType === 'application/pdf')
     return (
-      <div className="flex flex-col gap-3">
+      <div lang={indianLocales[language]} className="flex flex-col gap-3">
         <a
           href={source}
           target="_blank"
           rel="noopener noreferrer"
           className="underline"
         >
-          Open private PDF preview in a new tab
+          {t('preview.openPdf')}
         </a>
         <iframe
           src={source}
-          title="Submitted document PDF"
+          title={t('preview.pdfTitle')}
           referrerPolicy="no-referrer"
           sandbox=""
           className="h-[36rem] w-full rounded-md border"
           onLoad={onReady}
-          onError={onFailure}
+          onError={previewFailed}
         />
-        <p className="text-muted-foreground text-sm">
-          If your browser blocks the embedded PDF, open the private preview
-          above and inspect it before confirming.
-        </p>
+        <p className="text-muted-foreground text-sm">{t('preview.pdfHelp')}</p>
       </div>
     );
   // Private evidence must bypass the Next image optimizer and persistent caching.
@@ -84,11 +109,12 @@ export function DocumentEvidence({
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={source}
-      alt="Submitted document evidence"
+      lang={indianLocales[language]}
+      alt={t('preview.image')}
       referrerPolicy="no-referrer"
-      className="max-h-[36rem] max-w-full object-contain"
+      className="max-h-[44rem] min-h-72 w-full rounded-xl border bg-slate-50 object-contain sm:min-h-96"
       onLoad={onReady}
-      onError={onFailure}
+      onError={previewFailed}
     />
   );
 }

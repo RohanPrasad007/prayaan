@@ -43,7 +43,13 @@ vi.mock('@/features/auth/auth-context', () => ({
   }),
 }));
 vi.mock('@/services', () => ({
-  orderService: { getOrders: mocks.orders },
+  orderService: {
+    getDashboardOrders: async () => ({
+      orders: await mocks.orders(),
+      unavailableCount: 0,
+      hasMore: false,
+    }),
+  },
   listingService: {
     getMyListings: mocks.listings,
     getPriceEditAllowance: mocks.allowance,
@@ -91,7 +97,9 @@ const tree = () => (
 it('keeps a direct Selling dashboard and shared workspace in agreement over a saved Buying preference', async () => {
   saveVendorMode(mocks.userId, mocks.businessId, 'BUYER', ['BUYER', 'SELLER']);
   render(tree());
-  expect(await screen.findByText('SUPPLIER HUB (SELLING)')).toBeVisible();
+  expect(
+    await screen.findByRole('heading', { name: 'Seller dashboard' }),
+  ).toBeVisible();
   await waitFor(() =>
     expect(screen.getByTestId('shared-mode')).toHaveTextContent('SELLER'),
   );
@@ -109,9 +117,10 @@ it.each(['seller', 'selling'])(
     render(tree());
     expect(screen.getByTestId('shared-mode')).toHaveTextContent('SELLER');
     await waitFor(() => expect(mocks.listings).toHaveBeenCalledTimes(1));
-    expect(
-      screen.getByRole('button', { name: 'Selling (Supplier Hub)' }),
-    ).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Selling' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   },
 );
 it.each(['buyer', 'buying'])(

@@ -8,6 +8,7 @@ import useEmblaCarousel, {
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 
 import { Button } from '@vt/ui/components/button';
+import { useWorkflowMessages } from '@vt/ui/lib/workflow-messages';
 
 type CarouselApi = UseEmblaCarouselType[1];
 type UseCarouselParameters = Parameters<typeof useEmblaCarousel>;
@@ -177,6 +178,8 @@ function CarouselPrevious({
   size = 'icon',
   ...props
 }: React.ComponentProps<typeof Button>) {
+  const vt = useWorkflowMessages();
+
   const { orientation, scrollPrev, canScrollPrev } = useCarousel();
 
   return (
@@ -196,7 +199,7 @@ function CarouselPrevious({
       {...props}
     >
       <ArrowLeft />
-      <span className="sr-only">Previous slide</span>
+      <span className="sr-only">{vt('mbfb549220c60')}</span>
     </Button>
   );
 }
@@ -207,6 +210,8 @@ function CarouselNext({
   size = 'icon',
   ...props
 }: React.ComponentProps<typeof Button>) {
+  const vt = useWorkflowMessages();
+
   const { orientation, scrollNext, canScrollNext } = useCarousel();
 
   return (
@@ -226,7 +231,7 @@ function CarouselNext({
       {...props}
     >
       <ArrowRight />
-      <span className="sr-only">Next slide</span>
+      <span className="sr-only">{vt('mcdc93d1c8fe9')}</span>
     </Button>
   );
 }

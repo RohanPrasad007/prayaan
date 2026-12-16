@@ -43,7 +43,8 @@ function adaptBackendLot(
     unitsPerPack: declaredPack(lot.units_per_pack),
     supplyMode: lot.supply_mode,
     version: lot.version,
-    packingProfiles: lot.packing_profiles ?? [],
+    packingProfiles: lot.packing_profiles,
+    publicationStatus: lot.status,
     sellerId: lot.seller_business_id,
     sellerBusinessName: lot.seller_name || '',
     title: lot.title,
@@ -69,6 +70,19 @@ function adaptBackendLot(
 }
 
 export const listingApiService = {
+  async getListingForManagement(
+    lotId: string,
+    sellerBusinessId?: string,
+  ): Promise<ProductListing> {
+    const businessId = resolveBusinessId(sellerBusinessId);
+    const result = await vtFetch<VendorLotDetail>(`/api/v1/lots/${lotId}`);
+    if (
+      result.data?.id !== lotId ||
+      result.data.seller_business_id !== businessId
+    )
+      throw Error('Current listing could not be confirmed for this Seller.');
+    return adaptBackendLot(result.data);
+  },
   async getListingTaxonomy(): Promise<readonly VendorCommodityReference[]> {
     const res = await vtFetch<readonly VendorCommodityReference[]>(
       '/api/v1/reference/commodities',
@@ -248,20 +262,33 @@ export const listingApiService = {
       body: JSON.stringify(body),
     });
 
+    if (!res.data?.id)
+      throw Error(
+        'Creation outcome is unknown. Check My listings before creating again.',
+      );
+    let publicationNotice: string | undefined;
     // Auto-publish if required
     try {
       await vtFetch(`/api/v1/lots/${res.data.id}/publish`, {
         method: 'POST',
       });
-    } catch {
-      // ignore publication error if subscription or verification is pending
+    } catch (reason) {
+      publicationNotice =
+        reason instanceof Error
+          ? reason.message
+          : 'Publication could not be confirmed. Review the listing before retrying.';
     }
 
     try {
       const created = await vtFetch<VendorLotDetail>(
         `/api/v1/lots/${res.data.id}`,
       );
-      return adaptBackendLot(created.data);
+      if (
+        created.data?.id !== res.data.id ||
+        created.data.seller_business_id !== bizId
+      )
+        throw Error('Readback did not match the created listing.');
+      return { ...adaptBackendLot(created.data), publicationNotice };
     } catch {
       throw new Error(
         'Listing was created, but its current status could not be loaded. Refresh listings before retrying.',
@@ -270,17 +297,12 @@ export const listingApiService = {
   },
 
   async publishListing(lotId: string): Promise<ProductListing> {
-    try {
-      await vtFetch(`/api/v1/lots/${lotId}/publish`, { method: 'POST' });
-    } catch (err: any) {
-      if (err?.status === 409 || err?.code === 'ENTITLEMENT_OR_STATE') {
-        throw new Error(
-          'Active subscription required to publish listings. Please purchase a plan on the Subscription page.',
-        );
-      }
-      throw err;
-    }
+    await vtFetch(`/api/v1/lots/${lotId}/publish`, { method: 'POST' });
     const res = await vtFetch<VendorLotDetail>(`/api/v1/lots/${lotId}`);
+    if (res.data?.id !== lotId || res.data.status !== 'PUBLISHED')
+      throw Error(
+        'Publication outcome could not be confirmed. Refresh this listing before trying again.',
+      );
     return adaptBackendLot(res.data);
   },
 

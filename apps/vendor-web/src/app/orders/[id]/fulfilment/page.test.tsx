@@ -174,3 +174,130 @@ it('shows proof access to a participating business only', async () => {
   );
   client.clear();
 });
+
+async function renderProgress(data: unknown, returnTo = '/orders') {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  mocks.getOrderById.mockResolvedValue(data);
+  await act(async () => {
+    render(
+      <QueryClientProvider client={client}>
+        <Suspense fallback="Loading">
+          <FulfilmentPage
+            params={params}
+            searchParams={Promise.resolve({ returnTo })}
+          />
+        </Suspense>
+      </QueryClientProvider>,
+    );
+  });
+  await screen.findByText('Delivery progress · ORD-1');
+  return client;
+}
+it('keeps independent cargo stages and delivery context across a deep link back to Order Details', async () => {
+  const target = '550e8400-e29b-41d4-a716-446655440023';
+  const returnTo = '/orders?business=business-a&view=buyer&q=Rice';
+  window.history.replaceState(
+    {},
+    '',
+    `/orders/order-1/fulfilment#cargo-${target}`,
+  );
+  const client = await renderProgress(
+    {
+      ...order,
+      buyerId: 'business-a',
+      status: 'delivered',
+      consignments: [
+        {
+          ...order.consignments[0],
+          consignmentId: '550e8400-e29b-41d4-a716-446655440022',
+          supplierId: 'seller-b',
+          supplierName: 'Seller B',
+          backendStatus: 'LOADED',
+          status: 'in_transit',
+        },
+        {
+          ...order.consignments[0],
+          consignmentId: target,
+          supplierId: 'seller-c',
+          supplierName: 'Seller C',
+          backendStatus: 'DELIVERED',
+          status: 'delivered',
+        },
+      ],
+    },
+    returnTo,
+  );
+  expect(
+    screen.getByRole('navigation', { name: 'Choose delivery' }),
+  ).toHaveTextContent('In transit');
+  expect(screen.getByRole('link', { name: 'Order details' })).toHaveAttribute(
+    'href',
+    `/orders/order-1?returnTo=${encodeURIComponent(returnTo)}#consignment-${target}`,
+  );
+  expect(screen.getByText('Cargo: In transit')).toBeVisible();
+  expect(screen.getByText('Cargo: Delivered')).toBeVisible();
+  expect(
+    screen.getByText(/Delivery is complete in the current server record/),
+  ).toBeVisible();
+  expect(
+    screen.queryByText(/Seller is preparing this consignment/),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: /Generate Driver pickup PIN/ }),
+  ).not.toBeInTheDocument();
+  client.clear();
+  window.history.replaceState({}, '', '/');
+});
+it('shows only the Seller’s cargo and returns pickup preparation to the scoped canonical panel', async () => {
+  const cargoId = '550e8400-e29b-41d4-a716-446655440024';
+  const returnTo = '/orders?business=business-a&view=seller';
+  const client = await renderProgress(
+    {
+      ...order,
+      buyerId: 'buyer-b',
+      status: 'confirmed',
+      consignments: [
+        {
+          ...order.consignments[0],
+          consignmentId: cargoId,
+          supplierId: 'business-a',
+          supplierName: 'Own Seller',
+          backendStatus: 'ASSIGNED',
+          status: 'assigned',
+          items: [],
+          isCargoReady: false,
+        },
+        {
+          ...order.consignments[0],
+          consignmentId: '550e8400-e29b-41d4-a716-446655440025',
+          supplierId: 'seller-other',
+          supplierName: 'Other Seller',
+          backendStatus: 'PENDING',
+          status: 'assigned',
+          items: [],
+        },
+      ],
+    },
+    returnTo,
+  );
+  expect(screen.queryByText('Other Seller')).not.toBeInTheDocument();
+  expect(
+    screen.getByRole('link', {
+      name: 'Prepare & hand over cargo on Order Details',
+    }),
+  ).toHaveAttribute(
+    'href',
+    `/orders/order-1?returnTo=${encodeURIComponent(returnTo)}#pickup-${cargoId}`,
+  );
+  expect(
+    screen.queryByRole('button', {
+      name: /Generate Driver pickup PIN|Packed as shown/,
+    }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByText('Contacts & booked delivery').closest('details'),
+  ).not.toHaveAttribute('open');
+  client.clear();
+});

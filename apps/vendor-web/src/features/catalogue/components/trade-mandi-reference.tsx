@@ -15,6 +15,8 @@ import {
   NativeSelectOption,
 } from '@vt/ui/components/native-select';
 import { OfficialMandiReference } from './official-mandi-reference';
+import { useWorkflowMessages } from '@/i18n/workflow-messages';
+
 type Props = {
   contextId: string;
   lotId?: string;
@@ -43,6 +45,8 @@ function ScopedReference({
   businessId,
   ...props
 }: Props & { viewer: string; businessId: string }) {
+  const vt = useWorkflowMessages();
+
   const id = useId(),
     [chosenCommodity, setChosenCommodity] = useState(''),
     [stateDraft, setStateDraft] = useState<string | null>(null),
@@ -85,26 +89,20 @@ function ScopedReference({
   }
   return (
     <section
-      aria-label="Trade mandi comparison"
+      aria-label={vt('mf0ea53965b44')}
       className="flex flex-col gap-3 rounded border p-3 text-sm"
     >
-      <h3 className="font-semibold">
-        Government mandi reference — comparison only
-      </h3>
-      <p>
-        This does not change the RFQ, quoted offer, agreed price or quantity.
-        Reference market state is separate from the delivery destination. A
-        matching name alone never selects a commodity.
-      </p>
+      <h3 className="font-semibold">{vt('m36e124289b43')}</h3>
+      <p>{vt('m27e6e1125961')}</p>
       {!allowed ? (
-        <p>Sign in and select a business to load a reference.</p>
+        <p>{vt('mf879840f6070')}</p>
       ) : (
         <>
           {props.lotId && !props.commodityId && lot.isPending ? (
-            <p role="status">Loading this listing’s canonical commodity…</p>
+            <p role="status">{vt('m9a9a9492b0d4')}</p>
           ) : lot.isError ? (
             <div role="alert">
-              Listing reference context unavailable.{' '}
+              {vt('m0ce12e46a21f')}{' '}
               <Button
                 type="button"
                 variant="outline"
@@ -112,14 +110,14 @@ function ScopedReference({
                   void lot.refetch();
                 }}
               >
-                Retry listing context
+                {vt('m2f387219278d')}
               </Button>
             </div>
           ) : null}
           {!props.lotId && !props.commodityId ? (
             <>
               <label htmlFor={`${id}-commodity`}>
-                Reference commodity (explicit {BRAND_CONFIG.name} selection)
+                {vt('m4f1d9d558bd5')} {BRAND_CONFIG.name} {vt('m572cf05bd443')}
               </label>
               <NativeSelect
                 id={`${id}-commodity`}
@@ -131,7 +129,7 @@ function ScopedReference({
                 disabled={choices.isPending || choices.isError}
               >
                 <NativeSelectOption value="">
-                  Select one canonical commodity
+                  {vt('m59de892717df')}
                 </NativeSelectOption>
                 {choices.data?.map((c) => (
                   <NativeSelectOption key={c.id} value={c.id}>
@@ -141,30 +139,26 @@ function ScopedReference({
               </NativeSelect>
               {choices.isError && (
                 <div role="alert">
-                  Commodity choices unavailable.{' '}
+                  {vt('m2481b8d81136')}{' '}
                   <Button
                     type="button"
                     onClick={() => {
                       void choices.refetch();
                     }}
                   >
-                    Retry commodity choices
+                    {vt('m1c368ad7661f')}
                   </Button>
                 </div>
               )}
-              <p>
-                Free-text RFQs have no inferred commodity or market mapping.
-                This selection is for comparison only and does not rewrite the
-                requested item.
-              </p>
+              <p>{vt('m91cf0b37e5f1')}</p>
             </>
           ) : (
             <p>
-              Listing commodity reference: {commodityId || 'Not recorded'}. An
-              operator-reviewed government mapping is still required.
+              {vt('m207a5ab3a878')} {commodityId || vt('mb37c7879f6c3')}
+              {vt('md52c88a6c68f')}
             </p>
           )}
-          <label htmlFor={`${id}-state`}>Reference market state</label>
+          <label htmlFor={`${id}-state`}>{vt('m88f5e706f4f9')}</label>
           <Input
             id={`${id}-state`}
             value={state}
@@ -176,14 +170,9 @@ function ScopedReference({
               setStateDraft(e.target.value);
               setApplied(null);
             }}
-            placeholder="Enter the exact reviewed market state"
+            placeholder={vt('m1f69d83469ab')}
           />
-          {!massUnit && (
-            <p>
-              This trade unit cannot be compared with per-kg/quintal/tonne
-              wholesale prices. No pack-to-weight conversion is inferred.
-            </p>
-          )}
+          {!massUnit && <p>{vt('m4fc18234eae6')}</p>}
           <Button
             type="button"
             variant="outline"
@@ -196,7 +185,7 @@ function ScopedReference({
             }
             onClick={() => setApplied({ commodityId, state: state.trim() })}
           >
-            Load reference for this trade unit
+            {vt('ma83c60f887e8')}
           </Button>
           {applied &&
             applied.commodityId === commodityId &&

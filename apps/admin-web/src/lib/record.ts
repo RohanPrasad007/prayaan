@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { platformFetch } from './platform';
+import { platformFetch, PlatformError } from './platform';
 export function usePlatformRecord<T>(path: string) {
   const [revision, setRevision] = useState(0),
     scope = `${path}:${revision}`;
@@ -7,6 +7,7 @@ export function usePlatformRecord<T>(path: string) {
   const [failure, setFailure] = useState<{
     scope: string;
     message: string;
+    code: string;
   } | null>(null);
   useEffect(() => {
     const c = new AbortController();
@@ -19,6 +20,12 @@ export function usePlatformRecord<T>(path: string) {
           setFailure({
             scope,
             message: e instanceof Error ? e.message : 'Record unavailable',
+            code:
+              e instanceof PlatformError &&
+              e.code &&
+              /^[A-Z][A-Z0-9_]{1,79}$/.test(e.code)
+                ? e.code
+                : 'RECORD_UNAVAILABLE',
           });
       });
     return () => c.abort();
@@ -28,6 +35,7 @@ export function usePlatformRecord<T>(path: string) {
   return {
     data,
     error,
+    errorCode: failure?.scope === scope ? failure.code : '',
     loading: !data && !error,
     reload: useCallback(() => setRevision((x) => x + 1), []),
   };

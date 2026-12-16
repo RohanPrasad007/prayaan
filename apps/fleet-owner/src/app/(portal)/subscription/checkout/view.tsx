@@ -1,3 +1,4 @@
+'use client';
 import { BRAND_CONFIG } from '@/config/brand';
 import React, { useState, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -14,8 +15,11 @@ import {
   createErrorFeedback,
   OperationFeedback,
 } from '@/services/operationFeedback';
+import { useWorkflowMessages } from '@/i18n/workflow-messages';
 
 export const SubscriptionCheckoutPage: React.FC = () => {
+  const vt = useWorkflowMessages();
+
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { session } = useAuth();
@@ -98,15 +102,14 @@ export const SubscriptionCheckoutPage: React.FC = () => {
             to={ROUTES.SUBSCRIPTION}
             className="font-mono text-[12px] text-ink-muted uppercase underline hover:text-rust"
           >
-            ← Back to Subscription Plan
+            {vt('m7aa2e4fa9503')}
           </Link>
         </div>
         <h1 className="mb-2 font-archivo text-[32px] leading-tight font-extrabold tracking-[0.01em] text-ink uppercase">
-          CHECKOUT &amp; PAYMENT AUTHORIZATION
+          {vt('m9ff1b8ff514c')}
         </h1>
         <p className="font-archivo text-[15px] leading-[1.4] font-medium text-ink-muted">
-          Review carrier organization plan and complete billing authorization
-          for your fleet workspace.
+          {vt('m447270787c96')}
         </p>
       </div>
 
@@ -116,12 +119,10 @@ export const SubscriptionCheckoutPage: React.FC = () => {
         data-testid="checkout-demo-disclosure"
       >
         <span className="shrink-0 rounded-[2px] bg-[#0F5C2B] px-2 py-0.5 font-mono text-[12px] font-bold text-white uppercase">
-          DEMO PAYMENT
+          {vt('m9ee74aafa732')}
         </span>
         <div className="font-archivo text-[13px] leading-relaxed text-[#0F5C2B]">
-          This is a simulated ₹899 subscription. No real money moves and no tax
-          invoice is issued. The portal unlocks only after the demo transaction
-          is confirmed.
+          {vt('m68682d83f90c')}
         </div>
       </div>
 
@@ -132,16 +133,14 @@ export const SubscriptionCheckoutPage: React.FC = () => {
           data-testid="checkout-active-notice"
         >
           <span className="shrink-0 rounded-[2px] bg-[#0F5C2B] px-2 py-0.5 font-mono text-[12px] font-bold text-white uppercase">
-            30-DAY PLAN ACTIVE
+            {vt('m7053c6f8b32d')}
           </span>
           <div className="font-archivo text-[13px] leading-relaxed text-[#0F5C2B]">
-            <strong>Carrier Plan is Active:</strong> Your workspace currently
-            holds an active 30-day demo subscription valid until{' '}
+            <strong>{vt('m46ced206edfe')}</strong> {vt('mf5e8fe7a2e54')}{' '}
             <strong>
-              {currentSub?.validUntilDisplay ||
-                'the date shown in your account'}
+              {currentSub?.validUntilDisplay || vt('mecdfd9f4f9cd')}
             </strong>
-            . Renewal is available after this cycle expires.
+            {vt('m77e32f6cb624')}
           </div>
         </div>
       )}
@@ -156,17 +155,14 @@ export const SubscriptionCheckoutPage: React.FC = () => {
           role="alert"
           className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-rust bg-white p-3 text-ink"
         >
-          <span>
-            Could not load the fleet workspace or subscription. Reload and try
-            again.
-          </span>
+          <span>{vt('m70689f5928c6')}</span>
           <Button
             type="button"
             variant="secondary"
             size="sm"
             onClick={handleRetryContext}
           >
-            Retry
+            {vt('m942087cc2d41')}
           </Button>
         </div>
       )}
@@ -176,7 +172,7 @@ export const SubscriptionCheckoutPage: React.FC = () => {
         {/* Left Column: Order Summary Card */}
         <div className="space-y-4 rounded-[3px] border-2 border-ink bg-sand-elevated p-6">
           <div className="border-b-2 border-line pb-2 font-mono text-[11px] font-bold tracking-[0.06em] text-ink-muted uppercase">
-            ORDER REVIEW
+            {vt('m8f6139c8a993')}
           </div>
 
           {/* Carrier Workspace Summary */}
@@ -185,24 +181,25 @@ export const SubscriptionCheckoutPage: React.FC = () => {
             data-testid="checkout-workspace-summary"
           >
             <div className="font-mono text-[10px] font-bold tracking-wider text-ink-muted uppercase">
-              SUBSCRIBING CARRIER WORKSPACE
+              {vt('m42a3054d47c9')}
             </div>
             <div
               className="font-archivo text-[18px] font-extrabold text-ink"
               data-testid="driver-fullname"
             >
-              {workspace?.name || 'Carrier Fleet Account'}
+              {workspace?.name || vt('m17d4453eb41f')}
             </div>
             <div className="font-mono text-[12px] text-ink-muted">
-              Workspace ID: {workspace?.id || '—'} · Contact:{' '}
+              {vt('m524d920a63b6')} {workspace?.id || '—'} {vt('m4ffe9f83ea7b')}{' '}
               {workspace?.primaryPhoneE164 || '—'}
             </div>
             <div className="font-mono text-[11px] text-ink-muted">
-              Plan: Carrier Fleet Subscription (Monthly) · 30 Days Validity
+              {vt('md0983dcb5929')}
             </div>
             <div className="pt-1">
               <span className="inline-block rounded-[2px] border border-line bg-sand-canvas px-2 py-0.5 font-mono text-[11px] text-ink-muted">
-                Current Status: {currentSub?.status || 'INACTIVE'}
+                {vt('m90cdddb9ee18')}{' '}
+                {currentSub?.status || vt('mdf343bd4f0bc')}
               </span>
             </div>
           </div>
@@ -211,7 +208,7 @@ export const SubscriptionCheckoutPage: React.FC = () => {
           <div className="space-y-3 pt-2">
             <div className="flex items-center justify-between border-b border-line pb-3">
               <span className="font-archivo text-[14px] font-medium text-ink">
-                Carrier fleet monthly subscription
+                {vt('mb6723274a183')}
               </span>
               <span className="font-mono text-[14px] font-bold text-ink">
                 ₹899
@@ -219,15 +216,15 @@ export const SubscriptionCheckoutPage: React.FC = () => {
             </div>
             <div className="flex items-center justify-between border-b border-line pb-3">
               <span className="font-archivo text-[14px] font-medium text-ink-muted">
-                Taxes charged in this demo
+                {vt('mc8be2eef0706')}
               </span>
               <span className="font-mono text-[13px] text-ink-muted">
-                ₹0 (Inclusive)
+                {vt('m3050456a6267')}
               </span>
             </div>
             <div className="flex items-center justify-between pt-1">
               <span className="font-archivo text-[20px] font-extrabold tracking-tight text-ink">
-                Total Due
+                {vt('m1f25b7479667')}
               </span>
               <span
                 className="font-archivo text-[20px] font-extrabold text-ink"
@@ -241,23 +238,23 @@ export const SubscriptionCheckoutPage: React.FC = () => {
           {/* Demo receipt disclosure */}
           <div className="space-y-3 border-t-2 border-line pt-4">
             <div className="flex items-center gap-1.5 font-mono text-[11px] font-bold tracking-[0.06em] text-ink uppercase">
-              DEMO TRANSACTION RECORD
+              {vt('mcf07531a30d2')}
             </div>
             <div className="space-y-1.5 rounded-[2px] border border-line bg-sand-canvas p-3.5 font-archivo text-[12px] text-ink">
               <div className="flex items-center justify-between font-mono text-[11px] text-ink-muted">
-                <span>RECORD TYPE</span>
-                <span className="font-bold text-ink">DEMO RECEIPT</span>
+                <span>{vt('me33f621bb5d9')}</span>
+                <span className="font-bold text-ink">
+                  {vt('m668a6d99d684')}
+                </span>
               </div>
               <div className="flex items-center justify-between font-mono text-[11px] text-ink-muted">
-                <span>WORKSPACE STATUS</span>
+                <span>{vt('m3c3f26fed7d8')}</span>
                 <span className="font-bold text-[#0F5C2B]">
-                  INSTANT ACTIVATION
+                  {vt('meed4326535ed')}
                 </span>
               </div>
               <p className="border-t border-line pt-1 text-[11.5px] text-ink-muted">
-                Your carrier workspace unlocks when the {BRAND_CONFIG.name} API
-                confirms the simulated payment. This record is not a tax
-                invoice.
+                {vt('m29c7061c34e9')} {BRAND_CONFIG.name} {vt('mf9f48ce72b8e')}
               </p>
             </div>
           </div>
@@ -267,7 +264,7 @@ export const SubscriptionCheckoutPage: React.FC = () => {
         <div className="space-y-6 rounded-[3px] border-2 border-ink bg-sand-elevated p-6">
           <div>
             <div className="mb-4 border-b-2 border-line pb-2 font-mono text-[11px] font-bold tracking-[0.06em] text-ink-muted uppercase">
-              SELECT PAYMENT METHOD
+              {vt('me151df6d0719')}
             </div>
 
             <div className="space-y-3" data-testid="payment-method-selector">
@@ -300,13 +297,13 @@ export const SubscriptionCheckoutPage: React.FC = () => {
                 </div>
                 <div className="flex-1">
                   <div className="flex items-center justify-between font-archivo text-[14px] font-bold text-ink">
-                    <span>UPI Simulated Transfer</span>
+                    <span>{vt('med7a14776401')}</span>
                     <span className="rounded border border-line bg-sand-elevated px-1.5 py-0.5 font-mono text-[11px] text-ink-muted">
-                      POPULAR
+                      {vt('m55d9617b360a')}
                     </span>
                   </div>
                   <div className="mt-0.5 font-archivo text-[12px] text-ink-muted">
-                    Simulated UPI record; no payment app is contacted
+                    {vt('m93d2cac96eab')}
                   </div>
                 </div>
               </label>
@@ -340,10 +337,10 @@ export const SubscriptionCheckoutPage: React.FC = () => {
                 </div>
                 <div className="flex-1">
                   <div className="font-archivo text-[14px] font-bold text-ink">
-                    RTGS Simulated Transfer
+                    {vt('mffec224c493d')}
                   </div>
                   <div className="mt-0.5 font-archivo text-[12px] text-ink-muted">
-                    Simulated bank transfer; no bank gateway is contacted
+                    {vt('ma1a0b863d996')}
                   </div>
                 </div>
               </label>
@@ -355,13 +352,12 @@ export const SubscriptionCheckoutPage: React.FC = () => {
               <div className="space-y-3">
                 <div className="w-full rounded-[2px] border-2 border-[#0F5C2B] bg-[#E3F2E7] px-4 py-3 text-center font-archivo">
                   <div className="text-[13px] font-bold text-[#0F5C2B] uppercase">
-                    30-Day Subscription Active
+                    {vt('m26433fbc2483')}
                   </div>
                   <p className="mt-1 mb-0 font-mono text-[11.5px] text-[#0F5C2B]">
-                    Valid until{' '}
-                    {currentSub?.validUntilDisplay ||
-                      'the date shown in your account'}
-                    . Early renewal is disabled.
+                    {vt('m92cd054da773')}{' '}
+                    {currentSub?.validUntilDisplay || vt('mecdfd9f4f9cd')}
+                    {vt('mc34989350058')}
                   </p>
                 </div>
                 <Button
@@ -371,7 +367,7 @@ export const SubscriptionCheckoutPage: React.FC = () => {
                   onClick={() => navigate(ROUTES.SUBSCRIPTION_BILLING)}
                   className="h-11 w-full text-[13px]"
                 >
-                  VIEW BILLING &amp; RECEIPTS
+                  {vt('m989a495e37b4')}
                 </Button>
               </div>
             ) : (
@@ -391,11 +387,11 @@ export const SubscriptionCheckoutPage: React.FC = () => {
                   data-testid="simulate-pay-btn"
                   className="h-12 w-full text-[14px]"
                 >
-                  CONFIRM DEMO SUBSCRIPTION — ₹899
+                  {vt('m1b18e30e13ec')}
                 </Button>
                 <p className="mt-3 text-center font-archivo text-[11px] text-ink-muted">
-                  The {BRAND_CONFIG.name} API records a demo transaction. No
-                  real payment or tax invoice is created.
+                  {vt('mb344d80e24a3')} {BRAND_CONFIG.name}{' '}
+                  {vt('m7841c7c40ebf')}
                 </p>
               </div>
             )}

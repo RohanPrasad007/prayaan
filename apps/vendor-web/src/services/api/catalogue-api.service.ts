@@ -11,6 +11,30 @@ import type {
   VendorUnitReference,
 } from '@vt/api-contract';
 
+function pickupLocation(
+  lot: VendorCatalogueLot,
+): ProductListing['pickupLocation'] {
+  const origin = lot.origin_location;
+  if (!origin || typeof origin !== 'object') return undefined;
+  const text = (key: string) =>
+    key in origin && typeof origin[key as keyof typeof origin] === 'string'
+      ? String(origin[key as keyof typeof origin])
+      : undefined;
+  const version =
+    'sourceLocationVersion' in origin
+      ? origin.sourceLocationVersion
+      : undefined;
+  return {
+    address: text('addressLine') || text('address') || text('locationName'),
+    city: text('city'),
+    gateVersion:
+      typeof version === 'number' && Number.isInteger(version) && version > 0
+        ? version
+        : undefined,
+    confirmed: text('confirmationStatus') === 'USER_CONFIRMED',
+  };
+}
+
 function originCity(lot: VendorCatalogueLot): string {
   const origin = lot.origin_location;
   if (
@@ -85,7 +109,8 @@ function adaptLotToProductListing(lot: VendorCatalogueLot): ProductListing {
   return {
     id: lot.id,
     version: lot.version,
-    packingProfiles: lot.packing_profiles ?? [],
+    packingProfiles: lot.packing_profiles,
+    pickupLocation: pickupLocation(lot),
     unitsPerPack: declaredPack(lot.units_per_pack),
     supplyMode: lot.supply_mode,
     commodityId: lot.commodity_id || undefined,
@@ -185,6 +210,10 @@ export const catalogueApiService = {
 
   async getProductById(id: string): Promise<ProductListing> {
     const res = await vtFetch<VendorCatalogueLot>(`/api/v1/lots/${id}`);
+    if (res.data?.id !== id)
+      throw Error(
+        'Product response did not match the selected listing. Refresh before ordering.',
+      );
     return adaptLotToProductListing(res.data);
   },
 

@@ -6,6 +6,10 @@ import { RotateCw, ArrowLeft, ShieldAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@vt/ui/components/separator';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
 
 export default function ErrorBoundary({
   error,
@@ -14,6 +18,10 @@ export default function ErrorBoundary({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   useEffect(() => {
     console.error('Application error intercepted:', error);
   }, [error]);
@@ -30,30 +38,28 @@ export default function ErrorBoundary({
             variant="destructive"
             className="font-mono text-xs font-bold uppercase"
           >
-            Resilience Boundary Intercepted
+            {vt('m1a41dc9b26a3')}
           </Badge>
           {error.digest && (
             <Badge variant="outline" className="font-mono text-[10px]">
-              Digest: {error.digest}
+              {vt('m8d1cd5e656eb')} {error.digest}
             </Badge>
           )}
         </div>
 
         <h1 className="font-space text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-          Operational State Exception
+          {vt('mfb907c80d00d')}
         </h1>
 
         <p className="mx-auto max-w-md font-mono text-xs leading-relaxed text-muted-foreground sm:text-sm">
-          {error.message ||
-            'An unexpected error occurred while processing this operation. Your local state and cart remain preserved.'}
+          {workflowError(error) || vt('m43ddcf76f90a')}
         </p>
       </div>
 
       <div className="space-y-2 rounded-xl border border-border bg-muted/60 p-4 text-left font-mono text-xs">
-        <strong className="block text-foreground">Fault Isolation:</strong>
+        <strong className="block text-foreground">{vt('m2d0f7acf0941')}</strong>
         <p className="text-[11px] leading-relaxed text-muted-foreground">
-          The application state is shielded. Retrying will replay the operation
-          without duplicating orders, payments, or listing submissions.
+          {vt('mf2b2dac2bfb9')}
         </p>
       </div>
 
@@ -63,7 +69,7 @@ export default function ErrorBoundary({
           className="h-10 w-full px-5 text-xs font-semibold sm:w-auto"
         >
           <RotateCw className="mr-2 h-3.5 w-3.5" />
-          Retry Operation &amp; Re-sync
+          {vt('m5bf860e8da7b')}
         </Button>
 
         <Button
@@ -73,19 +79,19 @@ export default function ErrorBoundary({
         >
           <Link href="/">
             <ArrowLeft className="mr-2 h-3.5 w-3.5" />
-            Return to Dashboard
+            {vt('m16ec0c9189e8')}
           </Link>
         </Button>
       </div>
 
       <div className="font-mono text-[11px] text-muted-foreground">
         <Separator className="mb-4" />
-        Need help? Visit{' '}
+        {vt('m3a8f71190847')}{' '}
         <Link
           href="/support"
           className="font-bold text-primary hover:underline"
         >
-          Help &amp; Support
+          {vt('m1f8ecc2426e4')}
         </Link>
         .
       </div>

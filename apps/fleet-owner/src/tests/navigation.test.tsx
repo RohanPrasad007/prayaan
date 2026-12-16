@@ -1,6 +1,7 @@
+import { renderFleetLanguage as render } from './render-fleet-language';
 import { BRAND_CONFIG } from '@/config/brand';
 import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { Sidebar } from '@/components/navigation/Sidebar';
 import { Header } from '@/components/navigation/Header';
@@ -34,7 +35,7 @@ describe('Navigation Components', () => {
     );
 
     expect(screen.getByText(/dashboard/i)).toBeInTheDocument();
-    expect(screen.getByText('Live')).toBeInTheDocument();
+    expect(screen.getByText('Workspace')).toBeInTheDocument();
     expect(
       await screen.findByText(/Fleet identity unavailable/i),
     ).toBeInTheDocument();

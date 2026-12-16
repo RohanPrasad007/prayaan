@@ -86,7 +86,7 @@ it('shows cancellation to the initiating seller for an origin correction and no 
       onDecision={vi.fn()}
     />,
   );
-  expect(screen.getByText('Pickup gate change · PENDING')).toBeInTheDocument();
+  expect(screen.getByText('Pickup gate change · Pending')).toBeInTheDocument();
   expect(
     screen.getByRole('button', { name: 'Cancel proposal' }),
   ).toBeDisabled();

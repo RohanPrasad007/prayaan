@@ -190,9 +190,7 @@ test('trade inbox retries and the second-product counter preserves exact terms a
   expect(state.writes).toHaveLength(0);
   state.recoverInbox();
   await page.getByRole('button', { name: 'Retry conversations' }).click();
-  await page
-    .getByRole('button', { name: 'Counter Offer', exact: true })
-    .click();
+  await page.getByRole('button', { name: 'Counter', exact: true }).click();
   const form = page.getByRole('form', { name: 'Counteroffer terms' });
   await form.getByLabel('Quantity · Oil (LITRE)').fill('4');
   await form.getByRole('button', { name: 'Send Counter Terms' }).click();

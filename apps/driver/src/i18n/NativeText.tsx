@@ -16,10 +16,12 @@ export const Text = forwardRef<ComponentRef<typeof NativeText>, TextProps>(
       <NativeText
         {...props}
         ref={ref}
-        accessibilityLanguage={language === 'hi' ? 'hi-IN' : 'en-IN'}
+        accessibilityLanguage={
+          { en: 'en-IN', hi: 'hi-IN', kn: 'kn-IN' }[language]
+        }
         style={[
           style,
-          language === 'hi' && {
+          language !== 'en' && {
             fontFamily: Platform.OS === 'ios' ? 'System' : 'sans-serif',
           },
         ]}
@@ -36,10 +38,12 @@ export const TextInput = forwardRef<
     <NativeInput
       {...props}
       ref={ref}
-      accessibilityLanguage={language === 'hi' ? 'hi-IN' : 'en-IN'}
+      accessibilityLanguage={
+        { en: 'en-IN', hi: 'hi-IN', kn: 'kn-IN' }[language]
+      }
       style={[
         style,
-        language === 'hi' && {
+        language !== 'en' && {
           fontFamily: Platform.OS === 'ios' ? 'System' : 'sans-serif',
         },
       ]}

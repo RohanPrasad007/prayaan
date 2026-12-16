@@ -1,5 +1,102 @@
 # VT documentation
 
+[Fresh hosting release record](operations/fresh-hosting-2026-12-16.md) identifies
+the BEFALL `lakshay-goyal1` API/Fleet/Vendor origins, canonical database migration,
+Mumbai deployments, HTTP checks, current Expo builds and remaining independent QA.
+
+[Admin Staff Access evidence](testing/ux/admin-staff-access/verification.md) covers
+identity-first access comparison, fixed-role safeguards, exact retry and
+confirmed-write/readback recovery with controlled responsive captures.
+
+[Admin Audit evidence](testing/ux/admin-audit/verification.md) covers immutable
+history, current versus historical identity, original technical disclosures,
+responsive semantics and honest bounded pagination/failure states.
+
+[Admin Operations evidence](testing/ux/admin-operations/verification.md) records
+bounded source observations, failure/pending/dead-letter context, safe metadata
+and affected-record navigation without unsupported recovery actions.
+
+[Admin exact lookup evidence](testing/ux/admin-exact-lookup/verification.md)
+records exact identity validation, useful recovery, technical disclosures and
+safe type/reference-preserving workspace navigation.
+
+[Admin Records evidence](testing/ux/admin-records/verification.md) covers lifecycle
+summaries, bounded relationship identity, original technical fields, actual API
+business labels and exact bank amounts without settlement claims.
+
+[Admin case workspace evidence](testing/ux/admin-case-workspace/verification.md)
+covers supported source-status filters, business-name lookup, responsive queue,
+customer/internal narrative separation and stale-readback recovery.
+
+[Admin rating moderation evidence](testing/ux/admin-rating-moderation/verification.md)
+covers original review prominence, visibility-only outcomes, exact revision
+confirmation and readable history with responsive verification.
+
+[Admin party e-way evidence](testing/ux/admin-eway-review/verification.md) records
+structured context, precise review blockers, private previews, readable history
+and responsive verification with independent acceptance limits.
+
+[Admin document queue/detail evidence](testing/ux/admin-document-queue/verification.md)
+covers document-first metadata, exact workspace links, legacy detail context,
+safe filtered returns and responsive verification with independent QA limits.
+
+[Admin Driver/vehicle workspace evidence](testing/ux/admin-entity-workspace/verification.md)
+records exact checklist navigation, retained drafts, private preview, saved
+document state and clear final-approval guidance with independent QA limits.
+
+[Admin Driver/vehicle queue evidence](testing/ux/admin-entity-queue/verification.md)
+covers compact identity-first reviews, current-document disclosures, valid final
+readiness, scope/return recovery and responsive comparisons.
+
+[Admin Review Desk evidence](testing/ux/admin-review-desk/verification.md) covers
+distinct approval/evidence/moderation workflows, unavailable counts and safe
+filter/page-preserving return navigation with responsive local verification.
+
+[Admin Overview evidence](testing/ux/admin-overview/verification.md) covers
+customer-work priority, exact queue links, honest partial/stale health, safe
+refresh and desktop/mobile comparisons with separate independent QA.
+
+[Admin sign-in and access evidence](testing/ux/admin-login-access/verification.md)
+records OTP/challenge recovery, current denied identity, account switching,
+controlled screenshots and independent QA limits.
+
+[Driver GPS and connectivity evidence](testing/ux/driver-gps-connectivity/verification.md)
+covers genuine capture age/accuracy, separate Fleet confirmation, authorized
+server readback and queue/map recovery. Local tests and web previews are distinct
+from Rohan's assigned Android acceptance.
+
+[Vendor and Driver PR integration](testing/vendor-driver-pr-merge-2026-12-14.md)
+records the redesign stacks, localization conflict repairs, combined local checks
+and separate hosted, fluent and physical-device acceptance.
+
+[Fleet vehicle selection and pooling evidence](testing/ux/fleet-vehicle-selection/verification.md)
+covers separate transport paths, declared versus remaining capacity, source GPS
+and pickup-search limits, actual road geometry and guarded preview/claim recovery.
+
+[Fleet Request Details and evidence](testing/ux/fleet-request-detail/verification.md)
+covers separate planning/pickup readiness, current-plan recovery, exact cargo and
+freight, source-safe decisions and scoped failure recovery. Independent hosted,
+fluent and Rohan acceptance remain separate; no migration or environment change.
+
+[Fleet Transport Requests queue and evidence](testing/ux/fleet-request-queue/verification.md)
+covers actionable ordering, source freight/readiness/ownership, confirmed decisions,
+failure reconciliation and separate transport planning. Independent QA remains
+separate from the local production-build evidence; no migration or env change.
+
+[Fleet Drivers list/detail and verification](testing/ux/fleet-drivers/verification.md) separates account activation, recorded KYC, duty and assignments, with scoped profile/registration recovery and honest clipboard feedback. Independent QA remains separate; no migration or env change.
+
+[Fleet Add/Edit Vehicle and verification](testing/ux/fleet-vehicle-forms/verification.md) separates measured capacities from optional model references and retains audited assigned-length completion. Local evidence and independent QA are distinguished; no migration or environment change.
+
+[Fleet Vehicles list/detail and verification](testing/ux/fleet-vehicles/verification.md)
+covers scoped roster/assignment reconciliation, exact capacity, document actions,
+private previews and matched before/after screenshots. No migration or env change;
+independent Rohan acceptance remains separate.
+
+[Fleet Dashboard redesign and verification](testing/ux/fleet-dashboard/verification.md)
+covers scoped decision priority, partial/stale reads, status/compliance distinctions,
+trip evidence, setup, EN/HI/KN and controlled before/after screenshots. Independent
+Rohan acceptance remains separate; no migration or env change.
+
 [Party-supplied e-way packet files](architecture/party-eway-packet-files.md) now open/download as validated PDF, PNG or JPEG in Fleet and Driver, with exact packet identities, expiry and scoped offline handling. [Verification and independent QA](testing/party-eway-packet-files-2026-12-13.md) distinguish local fixtures from hosted/native acceptance. No migration or environment changes.
 
 [Fleet split and consignment progress](architecture/fleet-split-progress.md) now joins planned/actual stop order, measured cargo by load/leg, proof, receipts, readiness delays and exceptions in Assignment Details. [Local verification and independent QA](testing/fleet-split-progress-2026-12-13.md) preserve scope/version and hosted/native evidence boundaries. Migration198 adds a narrow owner-only stop-proof lookup; no environment changes.

@@ -7,11 +7,16 @@ import { z } from 'zod';
 import type { SupplierConsignment } from '@/types/order';
 import { vtFetch } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
-import { Field, FieldGroup, FieldLabel } from '@vt/ui/components/field';
+import { Field, FieldGroup, FieldLabel } from '@/i18n/field';
 import {
   NativeSelect,
   NativeSelectOption,
 } from '@vt/ui/components/native-select';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
 
 export function ConsignmentPacking({
   cargo,
@@ -50,6 +55,11 @@ function ScopedPacking({
   disabled: boolean;
   userId?: string;
 }) {
+  const workflowError = useWorkflowError();
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const [selected, setSelected] = useState<Record<string, string>>({}),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState('');
@@ -134,18 +144,15 @@ function ScopedPacking({
   return (
     <section
       className="flex w-full flex-col gap-3 rounded border p-3"
-      aria-label={`Packing for ${cargo.supplierName}`}
+      aria-label={vt('mbb1be3012298', { v0: cargo.supplierName })}
     >
-      <h3 className="font-bold">Seller packing declaration</h3>
-      <p className="text-xs">
-        Choose from profiles attached to each listing. Its current default is
-        pre-selected; nothing is saved automatically. Existing booked snapshots
-        remain unchanged until you save. Confirming profile allowances and
-        recording actual Driver measurements are separate.
-      </p>
+      <h3 className="font-bold">{vt('m5235d492778d')}</h3>
+      <p className="text-xs">{vt('md69544223c3c')}</p>
       {cargo.packingVersion ? (
         <>
-          <p role="status">Saved packing version {cargo.packingVersion}</p>
+          <p role="status">
+            {vt('md1f1fe6d0c3b')} {cargo.packingVersion}
+          </p>
           {authorized && (
             <SavedPackingPlan
               cargo={cargo}
@@ -155,18 +162,14 @@ function ScopedPacking({
           )}
         </>
       ) : (
-        <p>No packing declaration saved yet.</p>
+        <p>{vt('mb1a1edb4f578')}</p>
       )}
-      {!authorized && (
-        <p role="alert">
-          Select this consignment’s seller business to edit packing.
-        </p>
-      )}
+      {!authorized && <p role="alert">{vt('m3ae09709ae41')}</p>}
       <FieldGroup>
         {cargo.items.map((item) => (
           <Field key={item.id}>
             <FieldLabel htmlFor={`packing-${cargo.consignmentId}-${item.id}`}>
-              Packing profile for {item.productTitle} ({item.quantity}{' '}
+              {vt('m6e453533cb26')} {item.productTitle} ({item.quantity}{' '}
               {item.unit})
             </FieldLabel>
             <NativeSelect
@@ -178,20 +181,20 @@ function ScopedPacking({
               }
             >
               <NativeSelectOption value="">
-                Select a listing-linked profile
+                {vt('m140422de94c6')}
               </NativeSelectOption>
               {options(item).map((p) => (
                 <NativeSelectOption key={p.profileId} value={p.profileId}>
-                  {p.name} · version {p.profileVersion}
-                  {p.isDefault ? ' · default' : ''}
+                  {p.name} {vt('m01ed56b70902')} {p.profileVersion}
+                  {p.isDefault ? vt('ma62f9a592385') : ''}
                 </NativeSelectOption>
               ))}
             </NativeSelect>
             {(!item.listingId || !options(item).length) && (
               <p role="alert">
-                No available matching-unit packing profile is linked to this
-                listing. <Link href="/listings">Manage listing packing</Link>,
-                then refresh this order.
+                {vt('m8676d75da9a8')}{' '}
+                <Link href="/listings">{vt('ma8c18a8eb94f')}</Link>
+                {vt('me8294c587b81')}
               </p>
             )}
           </Field>
@@ -210,7 +213,7 @@ function ScopedPacking({
           }
         }}
       >
-        Refresh listing profiles
+        {vt('mc007797a6e84')}
       </Button>
       <Button
         type="button"
@@ -220,7 +223,7 @@ function ScopedPacking({
         }
         aria-describedby={`packing-help-${cargo.consignmentId}`}
       >
-        {busy ? 'Saving packing…' : 'Save consignment packing'}
+        {busy ? vt('m7d05fc6f4ddf') : vt('m5bc66bc89192')}
       </Button>
       <ActionHelp
         id={`packing-help-${cargo.consignmentId}`}
@@ -253,9 +256,9 @@ function ScopedPacking({
                 ]
               : []),
         ]}
-        ready="Seller: save these listing-linked profile versions for each booked quantity. The server checks stale versions and replan restrictions again; profile allowances still need explicit Seller confirmation at the booked gate."
+        ready={vt('m41cbcf809430')}
       />
-      {message && <p role="status">{message}</p>}
+      {message && <p role="status">{workflowText(message)}</p>}
     </section>
   );
 }
@@ -338,51 +341,50 @@ export function SavedPackingPlan({
   businessId: string;
   userId?: string;
 }) {
+  const workflowError = useWorkflowError();
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const query = useSavedPacking(cargo, businessId, userId);
   if (query.isError)
     return (
       <div role="alert">
-        Saved declaration unavailable. {query.error.message}{' '}
+        {vt('m3fffd74661cb')} {workflowError(query.error.message)}{' '}
         <Button
           type="button"
           variant="outline"
           onClick={() => void query.refetch()}
         >
-          Retry saved packing
+          {vt('me341eced2b3b')}
         </Button>
       </div>
     );
   if (!query.data || query.isFetching)
-    return <p role="status">Loading saved packing declaration…</p>;
+    return <p role="status">{vt('m823014fcf3d1')}</p>;
   const plan = query.data;
   return (
     <div
       role="region"
-      aria-label="Saved packing planning totals"
+      aria-label={vt('m10219f6680c4')}
       className="rounded border p-3"
     >
       <p>
-        Saved packing version {plan.version}: {plan.package_count} outer
-        packages · {plan.gross_weight_kg_upper_bound} kg planning upper bound ·{' '}
-        {plan.volume_m3} m³ external volume.
+        {vt('md1f1fe6d0c3b')} {plan.version}: {plan.package_count}{' '}
+        {vt('m1d912a79ec92')} {plan.gross_weight_kg_upper_bound}{' '}
+        {vt('m98cd7ea4aeeb')} {plan.volume_m3} {vt('m702e81b04830')}
       </p>
       {plan.lines.map((line, i) => (
         <p key={`${line.orderItemId}:${line.profileId}:${i}`}>
           {cargo.items.find((item) => item.id === line.orderItemId)
-            ?.productTitle ?? 'Booked item'}
-          : {line.quantity} {line.saleUnitCode} · profile version{' '}
+            ?.productTitle ?? vt('m8727bb1d1aa5')}
+          : {line.quantity} {line.saleUnitCode} {vt('m18afd5e4698b')}{' '}
           {line.profileVersion}
         </p>
       ))}
       <p>
-        {plan.has_partial_pack
-          ? 'Includes a partial pack counted as a whole outer package. '
-          : ''}
-        Saved planning only. Final packed measurements, staging and actual
-        pickup weights remain separate; these totals do not prove truck fit.
-        Commercial quantities remain unchanged. Fleet must review floor space,
-        stacking, orientation and door clearance; this is not issuer
-        verification.
+        {plan.has_partial_pack ? vt('m18ccf8a837dc') : ''}
+        {vt('m2b85d2a56347')}
       </p>
     </div>
   );

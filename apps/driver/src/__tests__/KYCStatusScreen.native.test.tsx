@@ -23,7 +23,8 @@ jest.mock('expo-image-picker', () => ({
   })),
 }));
 jest.mock('@/src/stores/useAuthStore', () => {
-  const useAuthStore = () => mockState;
+  const useAuthStore = (select?: any) =>
+    select ? select(mockState) : mockState;
   useAuthStore.getState = () => ({ ...mockState, resolveSession: mockResolve });
   return { useAuthStore };
 });
@@ -111,7 +112,12 @@ beforeEach(() => {
   process.env.EXPO_PUBLIC_DEMO_KYC = 'false';
   mockState = {
     driver: { driverId: 'driver', kycStatus: 'submitted' },
-    kycCase: { submittedAt: '2026-12-08T00:00:00Z' },
+    kycCase: {
+      driverId: 'driver',
+      caseId: 'case-driver',
+      status: 'submitted',
+      submittedAt: '2026-12-08T00:00:00Z',
+    },
     updateKYCState: mockTransition,
   };
   jest.spyOn(Alert, 'alert').mockImplementation(() => {});
@@ -122,7 +128,7 @@ it('refreshes independent review through the server session without self-approvi
   await waitFor(() =>
     expect(screen.getAllByText(/Pending Admin Verification/)[0]).toBeTruthy(),
   );
-  await fireEvent.press(screen.getByText('REFRESH REVIEW STATUS'));
+  await fireEvent.press(screen.getByText('Refresh document status'));
   await waitFor(() => expect(mockResolve).toHaveBeenCalledTimes(2));
   expect(mockTransition).not.toHaveBeenCalled();
   mockState = {
@@ -146,7 +152,7 @@ it('keeps the driver in review after refresh failure', async () => {
   await render(<KYCStatusScreen />);
   await waitFor(() => expect(screen.getByText('Offline')).toBeTruthy());
   mockResolve.mockResolvedValue({ status: 'authenticated_kyc_pending' });
-  await fireEvent.press(screen.getByText('Retry status'));
+  await fireEvent.press(screen.getByText('Refresh document status'));
   await waitFor(() =>
     expect(screen.getAllByText(/Pending Admin Verification/)[0]).toBeTruthy(),
   );
@@ -176,11 +182,9 @@ it('refreshes a closed upload and explains an existing approval without resubmit
   );
   await fireEvent.press(screen.getAllByText('Gallery')[0]);
   await waitFor(() =>
-    expect(Alert.alert).toHaveBeenCalledWith(
-      'Already reviewed',
-      expect.any(String),
-    ),
+    expect(mockReplace).toHaveBeenCalledWith('/(app)/(tabs)'),
   );
+  expect(Alert.alert).not.toHaveBeenCalled();
   expect(mockResolve).toHaveBeenCalledTimes(2);
   expect(mockState.submitKYC).not.toHaveBeenCalled();
   expect(mockTransition).not.toHaveBeenCalled();

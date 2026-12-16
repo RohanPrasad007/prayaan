@@ -23,7 +23,7 @@ from urllib.request import HTTPCookieProcessor, Request, build_opener
 
 
 ROOT = Path(__file__).resolve().parents[1]
-API = "https://vt-api-git-staging-akuma-lakshays-projects.vercel.app"
+API = "https://prayaan-api.vercel.app"
 DEMO_PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/"
     "lXcAAAAASUVORK5CYII="

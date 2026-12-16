@@ -10,7 +10,6 @@ const integration = [
     'email-auth',
     'market-mapping',
     'market-refresh',
-    'race',
     'app-scoped-session-http',
   ].map((name) => `src/${name}.test.ts`),
 ];
@@ -26,6 +25,7 @@ export default defineConfig({
           exclude: integration,
           testTimeout: 15000,
           env: {
+            NODE_ENV: 'test',
             BETTER_AUTH_SECRET: 'unit-only-'.repeat(4),
             BETTER_AUTH_URL: 'http://127.0.0.1:4000',
             WEB_ORIGIN: 'http://127.0.0.1:3000',
@@ -48,9 +48,21 @@ export default defineConfig({
           env: { VT_TEST_INSTALLED_MIGRATIONS: '1' },
           provide: { liveStorage: false },
           include: integration,
-          exclude: ['src/platform-workspace-db.test.ts'],
+          exclude: [
+            'src/platform-workspace-db.test.ts',
+            'src/judge-demo-http-db.test.ts',
+          ],
           testTimeout: 30000,
           setupFiles: ['src/testing/isolated-integration.ts'],
+        },
+      },
+      {
+        test: {
+          name: 'judge-demo',
+          include: ['src/judge-demo-http-db.test.ts'],
+          setupFiles: ['src/testing/isolated-integration.ts'],
+          testTimeout: 30000,
+          provide: { liveStorage: false },
         },
       },
       {

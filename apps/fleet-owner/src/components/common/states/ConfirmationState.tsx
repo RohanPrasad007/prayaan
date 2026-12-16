@@ -1,7 +1,9 @@
+'use client';
 import React from 'react';
 import { Button } from '../Button';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { useWorkflowPresentation } from '@/i18n/workflow-messages';
 
 export interface ConfirmationStateProps {
   title?: string;
@@ -28,6 +30,8 @@ export const ConfirmationState: React.FC<ConfirmationStateProps> = ({
   className,
   children,
 }) => {
+  const workflowText = useWorkflowPresentation();
+
   return (
     <div
       className={twMerge(
@@ -39,11 +43,11 @@ export const ConfirmationState: React.FC<ConfirmationStateProps> = ({
     >
       <div>
         <h2 className="m-0 mb-1 font-archivo text-[15px] font-extrabold tracking-tight text-ink uppercase">
-          {title}
+          {workflowText(title)}
         </h2>
         {description && (
           <p className="m-0 mb-4 font-archivo text-[12px] leading-relaxed font-medium text-ink-muted">
-            {description}
+            {workflowText(description)}
           </p>
         )}
         {children}
@@ -58,7 +62,7 @@ export const ConfirmationState: React.FC<ConfirmationStateProps> = ({
             onClick={onCancel}
             disabled={isLoading}
           >
-            {cancelLabel}
+            {workflowText(cancelLabel)}
           </Button>
         )}
         {onConfirm && (
@@ -69,7 +73,7 @@ export const ConfirmationState: React.FC<ConfirmationStateProps> = ({
             onClick={onConfirm}
             isLoading={isLoading}
           >
-            {confirmLabel}
+            {workflowText(confirmLabel)}
           </Button>
         )}
       </div>

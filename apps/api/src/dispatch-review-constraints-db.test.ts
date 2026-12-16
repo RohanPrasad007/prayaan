@@ -19,17 +19,22 @@ it('allows an optional note but preserves actual reviewer/time and road provenan
     note: string | null,
     reviewer: string | null,
     provider: string | null = 'GEOAPIFY',
+    distanceM = 1000,
+    durationSeconds = 120,
   ) =>
     (
       await adminPool.query(
-        `select (${road}) as allowed from (select 'ROAD_PROVIDER'::text as source,120 as duration_seconds,$3::text as road_provider,'drive'::text as road_profile,now() as road_observed_at,'{}'::jsonb as road_geometry,2 as route_version,now() as road_reviewed_at,$2::text as road_reviewed_by,$1::text as road_review_note) fixture`,
-        [note, reviewer, provider],
+        `select (${road}) as allowed from (select 'ROAD_PROVIDER'::text as source,$4::integer as distance_m,$5::integer as duration_seconds,$3::text as road_provider,'drive'::text as road_profile,now() as road_observed_at,'{}'::jsonb as road_geometry,2 as route_version,now() as road_reviewed_at,$2::text as road_reviewed_by,$1::text as road_review_note) fixture`,
+        [note, reviewer, provider, distanceM, durationSeconds],
       )
     ).rows[0].allowed;
   expect(await roadAllowed(null, 'reviewer')).toBe(true);
   expect(await roadAllowed('ok', 'reviewer')).toBe(true);
   expect(await roadAllowed(null, null)).toBe(false);
   expect(await roadAllowed(null, 'reviewer', null)).toBe(false);
+  expect(await roadAllowed(null, 'reviewer', 'GEOAPIFY', 0, 0)).toBe(true);
+  expect(await roadAllowed(null, 'reviewer', 'GEOAPIFY', 1000, 0)).toBe(false);
+  expect(await roadAllowed(null, 'reviewer', 'GEOAPIFY', 0, -1)).toBe(false);
   const cargoAllowed = async (
     note: string | null,
     reviewer: string | null,

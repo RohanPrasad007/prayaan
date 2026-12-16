@@ -12,6 +12,7 @@ import {
 } from './copy';
 import { translateDriverCopy } from './translate';
 import { hindiCopy } from './catalog';
+import { kannadaCopy } from './kannada';
 import { useDriverLanguage } from './driverLanguage';
 import { LanguageSelector } from '@/src/components/LanguageSelector';
 import { notificationPresentation } from './notificationPresentation';
@@ -49,6 +50,23 @@ it('has a nonempty Hindi translation with exactly the same parameter names for e
       names: names(english),
     });
   }
+});
+it('covers the exact full Driver catalogue in Kannada without losing or duplicating interpolation values', () => {
+  expect(Object.keys(kannadaCopy).sort()).toEqual(
+    Object.keys(hindiCopy).sort(),
+  );
+  const names = (text: string) =>
+    [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+  for (const [key, translated] of Object.entries(kannadaCopy)) {
+    expect(translated.trim()).not.toBe('');
+    expect(names(translated)).toEqual(names(key));
+  }
+  expect(
+    translateDriverCopy('kn', 'Stop {value0} of {value1}', {
+      value0: 2,
+      value1: 5,
+    }),
+  ).toBe('ನಿಲುಗಡೆ 2 / 5');
 });
 it('interpolates and reorders real values without translating business data or changing units', () => {
   expect(
@@ -115,6 +133,30 @@ it('switches the rendered app copy and font immediately and reversibly while bus
   await fireEvent.press(screen.getByRole('radio', { name: 'English' }));
   expect(screen.getByText('Registered Email Address')).toBeTruthy();
   expect(screen.getByText('SEND SUPPORT REQUEST')).toBeTruthy();
+  expect(driverLocale()).toBe('en-IN');
+});
+it('switches Kannada controls and native accessibility locale without changing original records or source error codes', async () => {
+  await render(<CopyScreen />);
+  await fireEvent.press(screen.getByRole('radio', { name: 'ಕನ್ನಡ' }));
+  expect(driverLocale()).toBe('kn-IN');
+  expect(screen.getByTestId('label').props.children).toBe(
+    kannadaCopy['SEND SUPPORT REQUEST'],
+  );
+  expect(screen.getByTestId('business').props.children).toBe(
+    'Save Organic Rice · Mumbai Gate · MH12-TEST',
+  );
+  expect(screen.getByTestId('label').props.accessibilityLanguage).toBe('kn-IN');
+  expect(['sans-serif', 'System']).toContain(
+    StyleSheet.flatten(screen.getByTestId('label').props.style).fontFamily,
+  );
+  const error = driverError({
+    code: 'CONTROLLED_FAILURE',
+    message: 'Private server account detail',
+  });
+  expect(error).toContain('CONTROLLED_FAILURE');
+  expect(error).not.toContain('Private server account detail');
+  expect(error).toMatch(/[\u0C80-\u0CFF]/);
+  await fireEvent.press(screen.getByRole('radio', { name: 'English' }));
   expect(driverLocale()).toBe('en-IN');
 });
 it('localizes stable notification templates without rewriting a custom original notice', async () => {

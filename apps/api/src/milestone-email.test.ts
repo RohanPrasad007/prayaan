@@ -46,3 +46,46 @@ it('classifies permanent recipient failures separately from retryable transport 
     permanent: false,
   });
 });
+
+it('renders every milestone in the recipient language while preserving source references and evidence disclaimers', () => {
+  for (const language of ['en', 'hi', 'kn']) {
+    for (const milestone of [
+      'ORDER_CONFIRMED',
+      'LOAD_RECORDED',
+      'IN_TRANSIT',
+      'DELIVERED',
+      'E_POD_AVAILABLE',
+    ]) {
+      const row = {
+        id: '42',
+        attempts: 0,
+        milestone,
+        email: 'private@example.invalid',
+        order_id: '65afddc6-a791-40d7-a11e-b4491dbd900e',
+        order_ref: 'ORD-TEST-123',
+        consignment_ref: 'CON-TEST-456',
+        event_at: new Date('2026-12-07T08:00:00Z'),
+        email_verified: true,
+        membership_active: true,
+        preferred_language: language,
+      };
+      const message = milestoneMessage(row);
+      expect(message.subject).toContain(row.consignment_ref);
+      expect(message.text).toContain(row.order_ref);
+      expect(message.text).toContain(row.event_at.toISOString());
+      expect(message.text).toContain(`/orders/${row.order_id}`);
+      expect(message.text).not.toContain(row.email);
+      expect(message.text).toContain(
+        {
+          en: 'not a government-issued certificate',
+          hi: 'सरकारी प्रमाणपत्र नहीं',
+          kn: 'ಸರ್ಕಾರ ನೀಡಿದ ಪ್ರಮಾಣಪತ್ರವಲ್ಲ',
+        }[language],
+      );
+      if (language !== 'en')
+        expect(message.subject).not.toEqual(
+          milestoneMessage({ ...row, preferred_language: 'en' }).subject,
+        );
+    }
+  }
+});

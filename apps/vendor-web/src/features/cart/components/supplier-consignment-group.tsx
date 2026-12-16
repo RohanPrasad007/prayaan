@@ -1,254 +1,263 @@
 'use client';
+import { useWorkflowMessages } from '@/i18n/workflow-messages';
 
+import { useEffect, useId, useState } from 'react';
 import Link from 'next/link';
-import {
-  MapPin,
-  Truck,
-  Minus,
-  Plus,
-  Trash2,
-  AlertTriangle,
-} from 'lucide-react';
-import { SupplierCartGroup } from '@/types/cart';
-import { SaleUnitDetails } from '@/features/wholesale/sale-unit-details';
-import { Badge } from '@/components/ui/badge';
+import { MapPin, Minus, Plus, Trash2 } from 'lucide-react';
+import type { CartItem, SupplierCartGroup } from '@/types/cart';
 import { Button } from '@/components/ui/button';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { SaleUnitDetails } from '@/features/wholesale/sale-unit-details';
 
-interface SupplierConsignmentGroupProps {
+export const cartMoney = (amount: number) =>
+  Number.isFinite(amount)
+    ? amount.toLocaleString('en-IN', {
+        style: 'currency',
+        currency: 'INR',
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })
+    : 'Unavailable';
+
+interface Props {
   group: SupplierCartGroup;
-  onUpdateQuantity: (cartItemId: string, newQuantity: number) => void;
-  onRemoveItem: (cartItemId: string) => void;
+  onUpdateQuantity: (id: string, quantity: number) => void;
+  onRemoveItem: (id: string) => void;
+  onDirtyChange?: (id: string, dirty: boolean) => void;
   updatingItemId?: string | null;
+  disabled?: boolean;
+  ownSeller?: boolean;
+  actionError?: string;
+  errorItemId?: string;
 }
-
-export function SupplierConsignmentGroup({
-  group,
-  onUpdateQuantity,
-  onRemoveItem,
-  updatingItemId,
-}: SupplierConsignmentGroupProps) {
+export function SupplierConsignmentGroup({ group, ...props }: Props) {
+  const vt = useWorkflowMessages();
   return (
-    <div className="shadow-earth-sm overflow-hidden rounded-lg border border-[#D7E4DC] bg-white">
-      {/* Supplier & Origin Mandi Header */}
-      <div className="flex flex-col justify-between gap-2 border-b-2 border-[#D7E4DC] bg-[#F0F5F2] p-4 sm:flex-row sm:items-center">
-        <div className="space-y-0.5">
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-[10px] font-bold tracking-wider text-[#165B33] uppercase">
-              Consignment Group
-            </span>
-          </div>
-          <h3 className="font-space flex items-center gap-1.5 text-base font-bold text-[#112218]">
+    <section
+      aria-label={vt('m941bc292b0c4', { v0: group.sellerBusinessName })}
+      className="overflow-hidden rounded-xl border border-[#D7E4DC] bg-white shadow-sm"
+    >
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-[#D7E4DC] bg-[#F0F5F2] p-4 sm:p-5">
+        <div className="min-w-0">
+          <p className="text-xs text-[#526A5B]">
+            {vt('m260b3a4f8da4')} {group.items.length}{' '}
+            {group.items.length === 1
+              ? vt('m4a33eacd5fa6')
+              : vt('m5f3c4f8580d3')}
+          </p>
+          <h3 className="mt-1 text-lg font-semibold break-words text-[#112218]">
             {group.sellerBusinessName}
           </h3>
-          <div className="flex items-center gap-1 font-mono text-xs text-[#475D50]">
-            <MapPin className="h-3.5 w-3.5 text-[#165B33]" />
-            <span>Pickup origin: {group.originLocation || 'Not provided'}</span>
-          </div>
+          <p className="mt-1 flex items-start gap-1 text-sm text-[#526A5B]">
+            <MapPin aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
+            {group.originLocation || vt('mfafe35aa9525')}
+          </p>
         </div>
-
-        <div className="text-right sm:self-center">
-          <span className="block font-mono text-[10px] text-[#526A5B] uppercase">
-            Supplier Goods Subtotal
-          </span>
-          <span className="font-space num-tabular text-lg font-bold text-[#104426]">
-            ₹{group.supplierGoodsSubtotal.toLocaleString()}
-          </span>
+        <div>
+          <p className="text-xs text-[#526A5B]">{vt('m735935e2a82e')}</p>
+          <p className="text-lg font-semibold text-[#104426] tabular-nums">
+            {cartMoney(group.supplierGoodsSubtotal)}
+          </p>
         </div>
-      </div>
-
-      {/* Consignment Items */}
+      </header>
       <div className="divide-y divide-[#D7E4DC]">
-        {group.items.map((item) => {
-          const isUpdating = updatingItemId === item.id;
-
-          return (
-            <div key={item.id} className="space-y-3 p-4 sm:p-5">
-              {/* Validation Warning Alert if changed price or stock issues */}
-              {item.validationIssue && (
-                <Alert
-                  variant="warning"
-                  className="border border-[#D97706] bg-[#FFFBEB]"
-                >
-                  <AlertTriangle className="h-4 w-4 text-[#D97706]" />
-                  <div className="flex flex-1 flex-col justify-between gap-2 sm:flex-row sm:items-center">
-                    <div>
-                      <AlertTitle className="font-mono text-xs font-bold text-[#B45309] uppercase">
-                        Action Required:{' '}
-                        {item.validationIssue.type.replace('_', ' ')}
-                      </AlertTitle>
-                      <AlertDescription className="text-xs text-[#475D50]">
-                        {item.validationIssue.message}
-                      </AlertDescription>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-2">
-                      {item.validationIssue.type === 'stock_exceeded' && (
-                        <Button
-                          size="sm"
-                          disabled={isUpdating}
-                          onClick={() =>
-                            onUpdateQuantity(item.id, item.availableQuantity)
-                          }
-                          className="h-7 bg-[#165B33] font-mono text-xs font-bold text-white hover:bg-[#104426]"
-                        >
-                          Adjust to {item.availableQuantity} {item.unit}
-                        </Button>
-                      )}
-                      {(item.validationIssue.type === 'out_of_stock' ||
-                        item.validationIssue.type === 'listing_removed') && (
-                        <Button
-                          size="sm"
-                          variant="destructive"
-                          onClick={() => onRemoveItem(item.id)}
-                          className="h-7 font-mono text-xs font-bold"
-                        >
-                          Remove Item
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                </Alert>
-              )}
-
-              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-                {/* Item title and tags */}
-                <div className="flex-1 space-y-1">
-                  <div className="flex items-center gap-1.5">
-                    <Badge
-                      variant="secondary"
-                      className="border border-[#165B33] bg-[#E6F4EC] font-mono text-[10px] font-bold text-[#104426] uppercase"
-                    >
-                      {item.commodity}
-                    </Badge>
-                    {item.variety && (
-                      <span className="font-mono text-xs text-[#526A5B]">
-                        ({item.variety})
-                      </span>
-                    )}
-                  </div>
-
-                  <Link
-                    href={`/catalogue/${item.listingId}`}
-                    className="font-space block text-base font-bold text-[#112218] transition-colors hover:text-[#165B33]"
-                  >
-                    {item.title}
-                  </Link>
-                  <SaleUnitDetails
-                    unit={item.unit}
-                    unitsPerPack={item.unitsPerPack}
-                    quantity={item.quantityText ?? item.quantity}
-                  />
-
-                  <div className="flex items-center gap-2 pt-0.5 font-mono text-xs text-[#475D50]">
-                    <span>
-                      Asking Price:{' '}
-                      <strong>₹{item.unitPrice.toLocaleString()}</strong> /{' '}
-                      {item.unit}
-                    </span>
-                    <span>•</span>
-                    <span>
-                      MOQ: {item.minimumOrderQuantity} {item.unit}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Quantity Controls & Line Subtotal */}
-                <div className="flex flex-row items-center justify-between gap-3 sm:flex-col sm:items-end sm:justify-start">
-                  <div className="text-right">
-                    <span className="block font-mono text-[10px] text-[#526A5B] uppercase">
-                      Line Subtotal
-                    </span>
-                    <span className="font-space num-tabular text-lg font-bold text-[#112218]">
-                      ₹{item.lineSubtotal.toLocaleString()}
-                    </span>
-                  </div>
-
-                  {/* Quantity Stepper */}
-                  <div className="flex items-center gap-1.5">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      className="h-8 w-8 border border-[#D7E4DC]"
-                      onClick={() =>
-                        onUpdateQuantity(item.id, item.quantity - 1)
-                      }
-                      disabled={
-                        isUpdating || item.quantity <= item.minimumOrderQuantity
-                      }
-                      aria-label="Decrease quantity"
-                    >
-                      <Minus className="h-3.5 w-3.5" />
-                    </Button>
-
-                    <div className="relative">
-                      <input
-                        type="number"
-                        min={item.minimumOrderQuantity}
-                        max={
-                          item.supplyMode === 'ON_DEMAND'
-                            ? undefined
-                            : item.availableQuantity
-                        }
-                        value={item.quantity}
-                        onChange={(e) => {
-                          const val = Number(e.target.value);
-                          if (!isNaN(val)) onUpdateQuantity(item.id, val);
-                        }}
-                        className="h-8 w-16 rounded border border-[#D7E4DC] bg-white text-center font-mono text-xs font-bold text-[#112218] focus:border-[#165B33] focus:outline-none"
-                      />
-                    </div>
-
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      className="h-8 w-8 border border-[#D7E4DC]"
-                      onClick={() =>
-                        onUpdateQuantity(item.id, item.quantity + 1)
-                      }
-                      disabled={
-                        isUpdating ||
-                        (item.supplyMode !== 'ON_DEMAND' &&
-                          item.quantity >= item.availableQuantity)
-                      }
-                      aria-label="Increase quantity"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                    </Button>
-
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      className="ml-1 h-8 w-8 border-[#D7E4DC] text-[#526A5B] hover:border-[#DC2626] hover:text-[#DC2626]"
-                      onClick={() => onRemoveItem(item.id)}
-                      disabled={isUpdating}
-                      aria-label="Remove item"
-                      title="Remove consignment item"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          );
-        })}
+        {group.items.map((item) => (
+          <QuantityRow key={item.id} item={item} {...props} />
+        ))}
       </div>
-
-      {/* Consignment Footer / Freight Note */}
-      <div className="flex items-center justify-between border-t border-[#D7E4DC] bg-[#F0F5F2] p-3 font-mono text-xs text-[#475D50]">
-        <div className="flex items-center gap-1.5 text-[11px]">
-          <Truck className="h-3.5 w-3.5 text-[#165B33]" />
-          <span>Carrier freight is quoted separately</span>
+    </section>
+  );
+}
+function QuantityRow({
+  item,
+  onUpdateQuantity,
+  onRemoveItem,
+  onDirtyChange,
+  updatingItemId,
+  disabled,
+  ownSeller,
+  actionError,
+  errorItemId,
+}: Omit<Props, 'group'> & { item: CartItem }) {
+  const vt = useWorkflowMessages();
+  const id = useId();
+  const confirmed = String(item.quantity);
+  const [draft, setDraft] = useState(confirmed);
+  useEffect(() => {
+    setDraft(confirmed);
+  }, [confirmed]);
+  const dirty = draft !== confirmed;
+  useEffect(() => {
+    onDirtyChange?.(item.id, dirty);
+  }, [dirty, item.id, onDirtyChange]);
+  const value = Number(draft);
+  const error =
+    !/^\d+(\.\d{1,4})?$/.test(draft) || !Number.isFinite(value) || value <= 0
+      ? 'Enter a positive quantity, with up to 4 decimal places.'
+      : value < item.minimumOrderQuantity
+        ? `Minimum order: ${item.minimumOrderQuantity} ${item.unit}.`
+        : item.supplyMode !== 'ON_DEMAND' && value > item.availableQuantity
+          ? `Available stock: ${item.availableQuantity} ${item.unit}.`
+          : '';
+  const busy = disabled || updatingItemId === item.id;
+  const issue = ownSeller
+    ? 'This item belongs to your selected business. Remove it or switch Buyer business.'
+    : item.validationIssue?.message;
+  return (
+    <article className="space-y-4 p-4 sm:p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <Link
+            href={`/catalogue/${item.listingId}`}
+            className="text-base font-semibold break-words text-[#112218] underline-offset-4 hover:underline"
+          >
+            {item.title}
+          </Link>
+          <p className="mt-1 text-sm text-[#526A5B]">
+            {cartMoney(item.unitPrice)} {vt('mb427c3dec904')} {item.unit}{' '}
+            {vt('m832ead945701')} {item.minimumOrderQuantity} {item.unit}
+          </p>
         </div>
-        <span className="text-[11px] text-[#526A5B]">
-          {group.items.length} {group.items.length === 1 ? 'Lot' : 'Lots'} in
-          this consignment
-        </span>
+        <div className="shrink-0 text-right">
+          <p className="text-xs text-[#526A5B]">{vt('m7ab537a02125')}</p>
+          <p className="font-semibold tabular-nums">
+            {cartMoney(item.lineSubtotal)}
+          </p>
+        </div>
       </div>
-    </div>
+      <div className="space-y-2">
+        <label htmlFor={id} className="block text-sm font-medium">
+          {vt('m08a3be84c286')}
+          {item.unit})
+        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center rounded-lg border border-[#D7E4DC]">
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-11 w-11 p-0"
+              aria-label={vt('m59d92098d28e', { v0: item.title })}
+              disabled={
+                busy ||
+                !Number.isFinite(value) ||
+                value - 1 < item.minimumOrderQuantity
+              }
+              onClick={() => setDraft(String(Number((value - 1).toFixed(4))))}
+            >
+              <Minus aria-hidden className="h-4 w-4" />
+            </Button>
+            <input
+              id={id}
+              type="text"
+              inputMode="decimal"
+              value={draft}
+              disabled={busy}
+              aria-invalid={Boolean(error)}
+              aria-describedby={`${id}-help ${issue ? `${id}-issue` : ''}`}
+              onChange={(event) => setDraft(event.target.value)}
+              className="h-11 w-24 min-w-0 border-x border-[#D7E4DC] bg-white text-center text-base tabular-nums focus:outline-2 focus:outline-[#165B33]"
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-11 w-11 p-0"
+              aria-label={vt('m408d561f24b1', { v0: item.title })}
+              disabled={
+                busy ||
+                !Number.isFinite(value) ||
+                (item.supplyMode !== 'ON_DEMAND' &&
+                  value + 1 > item.availableQuantity)
+              }
+              onClick={() => setDraft(String(Number((value + 1).toFixed(4))))}
+            >
+              <Plus aria-hidden className="h-4 w-4" />
+            </Button>
+          </div>
+          {dirty && (
+            <>
+              <Button
+                type="button"
+                className="h-11"
+                disabled={
+                  busy ||
+                  Boolean(error) ||
+                  ownSeller ||
+                  ['out_of_stock', 'listing_removed'].includes(
+                    item.validationIssue?.type ?? '',
+                  )
+                }
+                onClick={() => onUpdateQuantity(item.id, value)}
+              >
+                {updatingItemId === item.id
+                  ? vt('m23e39291d613')
+                  : vt('m74d6014fe336')}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-11"
+                disabled={busy}
+                onClick={() => setDraft(confirmed)}
+              >
+                {vt('meb33b97983e7')}{' '}
+              </Button>
+            </>
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            className="ml-auto h-11 text-[#526A5B] hover:text-red-700"
+            disabled={busy}
+            aria-label={vt('m86790c6d4f11', { v0: item.title })}
+            onClick={() => onRemoveItem(item.id)}
+          >
+            <Trash2 aria-hidden className="mr-1 h-4 w-4" />
+            {vt('mc3812fc4acb8')}{' '}
+          </Button>
+        </div>
+        <p
+          id={`${id}-help`}
+          role={dirty && error ? 'alert' : undefined}
+          className={`text-xs ${dirty && error ? 'text-red-700' : 'text-[#526A5B]'}`}
+        >
+          {dirty && error
+            ? error
+            : dirty
+              ? vt('m77ded24f59a5')
+              : item.supplyMode === 'ON_DEMAND'
+                ? vt('mae5a7d06bd16')
+                : vt('m20027d8f64b3', {
+                    v0: item.availableQuantity,
+                    v1: item.unit,
+                  })}
+        </p>
+        {actionError && errorItemId === item.id && (
+          <p role="alert" className="text-sm text-red-700">
+            {actionError}
+            {dirty ? vt('m7fca7b8e4966') : vt('mc18cc2adf399')}
+          </p>
+        )}
+        {issue && (
+          <p
+            id={`${id}-issue`}
+            role="alert"
+            className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+          >
+            {issue}
+          </p>
+        )}
+      </div>
+      <details className="text-xs text-[#526A5B]">
+        <summary className="cursor-pointer py-1">
+          {vt('m450dab067f4e')}{' '}
+        </summary>
+        <div className="pt-2">
+          <SaleUnitDetails
+            unit={item.unit}
+            unitsPerPack={item.unitsPerPack}
+            quantity={item.quantityText ?? item.quantity}
+          />
+        </div>
+      </details>
+    </article>
   );
 }

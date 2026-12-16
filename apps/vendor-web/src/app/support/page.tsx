@@ -1,8 +1,10 @@
+'use client';
 import Link from 'next/link';
 import { Headphones, Mail } from 'lucide-react';
 import { BRAND_CONFIG } from '@/config/brand';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { useWorkflowMessages } from '@/i18n/workflow-messages';
 
 const questions = [
   {
@@ -28,49 +30,49 @@ const questions = [
 ];
 
 export default function SupportPage() {
+  const vt = useWorkflowMessages();
+
   const { supportEmail } = BRAND_CONFIG;
 
   return (
     <div className="container mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
       <div className="space-y-2">
         <nav
-          aria-label="Breadcrumb"
+          aria-label={vt('m2bd873d6c734')}
           className="flex items-center gap-2 font-mono text-xs text-muted-foreground"
         >
           <Link href="/dashboard" className="hover:text-foreground">
-            Dashboard
+            {vt('m67b696468610')}
           </Link>
           <span aria-hidden="true">/</span>
-          <span aria-current="page">Support</span>
+          <span aria-current="page">{vt('mbe91940b79f4')}</span>
         </nav>
         <h1 className="font-space flex items-center gap-2 text-2xl font-bold text-foreground sm:text-3xl">
           <Headphones aria-hidden="true" className="h-7 w-7 text-primary" />
-          Help &amp; Support
+          {vt('m1f8ecc2426e4')}
         </h1>
       </div>
 
       <Card className="border-border">
         <CardHeader>
-          <CardTitle>Contact support</CardTitle>
+          <CardTitle>{vt('m814f4ed2d5bd')}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           {supportEmail ? (
             <>
               <p className="text-sm text-muted-foreground">
-                Include your order reference if your question is about an order.
-                The link opens a draft in your email app.
+                {vt('mb90b2a1cfb15')}
               </p>
               <Button asChild>
                 <a href={`mailto:${supportEmail}`}>
                   <Mail aria-hidden="true" className="mr-2 h-4 w-4" />
-                  Email {supportEmail}
+                  {vt('m969ccbd3cf63')} {supportEmail}
                 </a>
               </Button>
             </>
           ) : (
             <p className="text-sm text-muted-foreground">
-              A support email is unavailable. For an order issue, use the
-              reporting option on the order.
+              {vt('mdd17a4917be2')}
             </p>
           )}
         </CardContent>
@@ -78,7 +80,7 @@ export default function SupportPage() {
 
       <section aria-labelledby="support-faq" className="space-y-3">
         <h2 id="support-faq" className="font-space text-lg font-bold">
-          Frequently asked questions
+          {vt('me956a9404b46')}
         </h2>
         {questions.map(({ title, answer }) => (
           <details

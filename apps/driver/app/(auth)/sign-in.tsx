@@ -1,5 +1,5 @@
 import { Text } from '@/src/i18n/NativeText';
-import { driverError, driverCopy, useAppLanguage } from '@/src/i18n/copy';
+import { driverError, driverCopy } from '@/src/i18n/copy';
 import { LanguageSelector } from '@/src/components/LanguageSelector';
 
 import React, { useState, useEffect, useRef } from 'react';
@@ -8,21 +8,28 @@ import { useRouter } from 'expo-router';
 import { ScreenWrapper } from '@/src/components/layout/ScreenWrapper';
 import { Header } from '@/src/components/layout/Header';
 import { TextInput } from '@/src/components/ui/TextInput';
-import { OTPInput } from '@/src/components/ui/OTPInput';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
 import { PrayaanLogoMark } from '@/src/components/ui/PrayaanBrand';
 import { authRepository } from '@/src/repositories';
 import { useAuthStore } from '@/src/stores/useAuthStore';
 import { APP_CONFIG } from '@/src/constants/config';
+import { isJudgeDemoEmail } from '@vt/api-contract/judge-demo';
+import { signInJudgeDriver } from '@/src/services/api/judgeSignIn';
 
 // RFC 5322 simplified email regex
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function SignInScreen() {
-  useAppLanguage();
-
   const router = useRouter();
+  const operation = useRef({ active: true, busy: false });
+  useEffect(() => {
+    const current = operation.current;
+    current.active = true;
+    return () => {
+      current.active = false;
+    };
+  }, []);
 
   // Form State
   const [email, setEmail] = useState('');
@@ -72,11 +79,10 @@ export default function SignInScreen() {
 
   const isEmailValid = email.length > 0 && EMAIL_REGEX.test(email);
   const isActivationValid =
-    !showActivationInput ||
-    activationCode.length === 0 ||
-    activationCode.length === 32;
+    !showActivationInput || /^[0-9A-F]{32}$/.test(activationCode);
 
   const handleRequestOTP = async (targetEmailOverride?: string) => {
+    if (operation.current.busy || !operation.current.active) return;
     const targetEmail = (targetEmailOverride || email).trim();
 
     if (!EMAIL_REGEX.test(targetEmail)) {
@@ -85,9 +91,9 @@ export default function SignInScreen() {
     }
 
     if (
+      !isJudgeDemoEmail(targetEmail) &&
       showActivationInput &&
-      activationCode.length > 0 &&
-      activationCode.length < 32
+      !/^[0-9A-F]{32}$/.test(activationCode)
     ) {
       setRejectionNotice(
         `Incomplete activation code: ${activationCode.length}/32 hex characters entered.`,
@@ -95,6 +101,7 @@ export default function SignInScreen() {
       return;
     }
 
+    operation.current.busy = true;
     setIsLoading(true);
     setRejectionNotice(null);
     setOtpError(null);
@@ -109,8 +116,15 @@ export default function SignInScreen() {
     }
 
     try {
+      if (isJudgeDemoEmail(targetEmail)) {
+        const route = await signInJudgeDriver(targetEmail);
+        if (operation.current.active)
+          router.replace(route as Parameters<typeof router.replace>[0]);
+        return;
+      }
       useAuthStore.getState().beginSignIn();
       const result = await authRepository.requestOTP(targetEmail);
+      if (!operation.current.active) return;
       if (result.success) {
         setChallengeId(result.data.challengeId);
         setMaskedEmail(result.data.maskedEmail || targetEmail);
@@ -121,27 +135,33 @@ export default function SignInScreen() {
         setRejectionNotice(result.error.message);
       }
     } catch {
+      if (!operation.current.active) return;
       setRejectionNotice(
         'Unable to process authentication request. Please try again.',
       );
     } finally {
-      setIsLoading(false);
+      operation.current.busy = false;
+      if (operation.current.active) setIsLoading(false);
     }
   };
 
   const handleVerifyOTP = async () => {
-    if (!otp || otp.length < 6) {
+    if (operation.current.busy || !operation.current.active) return;
+    if (!/^\d{6}$/.test(otp) || !challengeId) {
       setOtpError('Please enter the full 6-digit verification code.');
       return;
     }
 
+    operation.current.busy = true;
     setIsLoading(true);
     setOtpError(null);
 
     try {
       const result = await authRepository.verifyOTP(challengeId, email, otp);
+      if (!operation.current.active) return;
       if (result.success) {
         const outcome = await useAuthStore.getState().resolveSession();
+        if (!operation.current.active) return;
         if (outcome.targetRoute) {
           router.replace(outcome.targetRoute as any);
         } else {
@@ -155,13 +175,18 @@ export default function SignInScreen() {
         setOtp('');
       }
     } catch {
+      if (!operation.current.active) return;
       setOtpError('Verification failed. Please check connection.');
     } finally {
-      setIsLoading(false);
+      operation.current.busy = false;
+      if (operation.current.active) setIsLoading(false);
     }
   };
 
   const handleChangeEmail = () => {
+    if (operation.current.busy) return;
+    setChallengeId('');
+    setMaskedEmail('');
     setOtpSent(false);
     setOtp('');
     setOtpError(null);
@@ -180,9 +205,13 @@ export default function SignInScreen() {
         />
       }
       scrollable
+      contentContainerStyle={{
+        width: '100%',
+        maxWidth: 640,
+        alignSelf: 'center',
+      }}
     >
       <View className="flex-col gap-4">
-        <LanguageSelector />
         {/* Welcome Brand Header */}
         <View className="bg-primary p-5 rounded-2xl border border-primary-container flex-col gap-2">
           <View className="flex-row items-center gap-3">
@@ -202,13 +231,32 @@ export default function SignInScreen() {
           </Text>
         </View>
 
+        <View className="flex-row gap-2">
+          <View
+            className={`flex-1 rounded-xl p-3 border ${!otpSent ? 'border-primary bg-primary-fixed' : 'border-outline-variant bg-surface-lowest'}`}
+          >
+            <Text className="font-work-bold text-primary">
+              {driverCopy('1. Email')}
+            </Text>
+          </View>
+          <View
+            className={`flex-1 rounded-xl p-3 border ${otpSent ? 'border-primary bg-primary-fixed' : 'border-outline-variant bg-surface-lowest'}`}
+          >
+            <Text className="font-work-bold text-primary">
+              {driverCopy('2. Email code')}
+            </Text>
+          </View>
+        </View>
         {/* Step 1: Email Address Entry */}
         {!otpSent ? (
-          <Card level={2} title={driverCopy('Login Credentials')}>
+          <Card level={1} title={driverCopy('Sign in')}>
             <TextInput
               label={driverCopy('Registered Email Address')}
               value={email}
               onChangeText={handleEmailChange}
+              accessibilityLabel={driverCopy('Registered Email Address')}
+              editable={!isLoading}
+              autoComplete="email"
               keyboardType="email-address"
               autoCapitalize="none"
               autoCorrect={false}
@@ -220,27 +268,43 @@ export default function SignInScreen() {
                     ? driverCopy('✓ Valid email format')
                     : driverCopy('Enter your registered work email'),
               )}
-              error={driverError(emailError || rejectionNotice || undefined)}
+              error={driverError(emailError || undefined)}
             />
 
             <TouchableOpacity
               activeOpacity={0.7}
-              onPress={() => setShowActivationInput((prev) => !prev)}
-              className="my-2 py-1"
+              accessibilityRole="button"
+              accessibilityState={{
+                disabled: isLoading,
+                expanded: showActivationInput,
+              }}
+              disabled={isLoading}
+              onPress={() => {
+                setShowActivationInput((prev) => !prev);
+                setRejectionNotice(null);
+              }}
+              className="min-h-[48px] justify-center"
             >
               <Text className="text-xs font-work-bold text-primary">
                 {showActivationInput
-                  ? driverCopy('− Hide Activation Code')
-                  : driverCopy(
-                      '+ First-time login? Enter Fleet Activation Code',
-                    )}
+                  ? driverCopy('Use email sign-in')
+                  : driverCopy('New Driver? Activate with Fleet code')}
               </Text>
             </TouchableOpacity>
 
             {showActivationInput && (
-              <View className="mb-2">
+              <View className="rounded-xl border border-outline-variant bg-surface-low p-3 gap-3">
+                <Text className="text-sm font-work text-on-surface-variant">
+                  {driverCopy(
+                    'Fleet activation uses 32 letters/numbers. Your email sign-in code has 6 digits.',
+                  )}
+                </Text>
                 <TextInput
                   label={driverCopy('Fleet Activation Code (32-character Hex)')}
+                  accessibilityLabel={driverCopy(
+                    'Fleet Activation Code (32-character Hex)',
+                  )}
+                  editable={!isLoading}
                   value={activationCode}
                   onChangeText={(text) => {
                     const clean = text
@@ -266,7 +330,7 @@ export default function SignInScreen() {
                       : activationCode.length === 32
                         ? driverCopy('✓ Valid 32-character activation code')
                         : driverCopy(
-                            'Provided by your fleet operator for initial mobile app binding',
+                            'Paste your Fleet activation code. Do not enter the 6-digit email code here.',
                           )
                   }
                 />
@@ -277,7 +341,7 @@ export default function SignInScreen() {
             {rejectionNotice ? (
               <View className="bg-error-container/30 border-2 border-error p-3 rounded my-2">
                 <Text className="text-xs font-space-bold text-error">
-                  {driverCopy('ACCESS NOT AUTHORIZED')}
+                  {driverCopy('Could not sign in')}
                 </Text>
                 <Text className="text-xs font-work text-on-surface mt-1 leading-relaxed">
                   {driverError(rejectionNotice)}
@@ -288,16 +352,22 @@ export default function SignInScreen() {
             <Button
               variant="primary"
               size="lg"
-              title={driverCopy('REQUEST VERIFICATION CODE →')}
+              title={driverCopy(
+                isJudgeDemoEmail(email) ? 'Continue' : 'Send email code',
+              )}
               onPress={() => handleRequestOTP()}
               loading={isLoading}
-              disabled={!isEmailValid || !isActivationValid}
+              disabled={
+                !isEmailValid ||
+                (!isJudgeDemoEmail(email) && !isActivationValid) ||
+                isLoading
+              }
               className="mt-3"
             />
           </Card>
         ) : (
           /* Step 2: Verification Code Entry */
-          <Card level={2} title={driverCopy('Enter Verification Code')}>
+          <Card level={1} title={driverCopy('Email sign-in code')}>
             <View className="bg-primary-fixed border border-primary/25 p-3.5 rounded-xl mb-3 flex-row items-center justify-between">
               <View className="flex-1 pr-2">
                 <Text className="text-xs font-mono-bold text-primary">
@@ -311,9 +381,12 @@ export default function SignInScreen() {
               </View>
               <TouchableOpacity
                 activeOpacity={0.7}
+                accessibilityRole="button"
+                disabled={isLoading}
+                accessibilityState={{ disabled: isLoading }}
                 onPress={handleChangeEmail}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                className="min-h-[40px] justify-center px-2"
+                className="min-h-[48px] justify-center px-2"
               >
                 <Text className="text-xs font-mono-bold text-primary underline">
                   {driverCopy('Change')}
@@ -321,34 +394,41 @@ export default function SignInScreen() {
               </TouchableOpacity>
             </View>
 
-            <OTPInput
+            <TextInput
               label={driverCopy('6-Digit Verification Code')}
-              timerText={
-                countdown > 0
-                  ? driverCopy('Resend in {value0}s', { value0: countdown })
-                  : driverCopy('Resend ready')
-              }
+              accessibilityLabel={driverCopy('Email sign-in code')}
+              accessibilityHint={driverCopy(
+                'Paste or type all 6 digits from your email.',
+              )}
               value={otp}
-              onChange={(val) => {
-                setOtp(val);
+              onChangeText={(value) => {
+                setOtp(value.replace(/[^0-9]/g, '').slice(0, 6));
                 setOtpError(null);
               }}
+              keyboardType="number-pad"
+              autoComplete="one-time-code"
+              maxLength={12}
+              editable={!isLoading}
+              autoCorrect={false}
+              autoCapitalize="none"
+              placeholder="000000"
+              helperText={driverCopy(
+                'Paste or type all 6 digits from your email.',
+              )}
               error={driverError(otpError || undefined)}
             />
-
-            {otpError ? (
-              <View className="bg-error-container/30 border border-error p-2.5 rounded my-1.5">
-                <Text className="text-xs font-space-bold text-error">
-                  {driverError(otpError)}
-                </Text>
-              </View>
-            ) : null}
+            <Text className="text-sm font-work text-on-surface-variant">
+              {countdown > 0
+                ? driverCopy('Resend in {value0}s', { value0: countdown })
+                : driverCopy('Resend ready')}
+            </Text>
 
             <View className="flex-col gap-2.5 mt-3 pt-2 border-t border-outline-variant/40">
               <Button
                 variant="primary"
                 size="lg"
-                title={driverCopy('VERIFY & SIGN IN →')}
+                title={driverCopy('Sign in')}
+                disabled={otp.length !== 6 || isLoading}
                 onPress={handleVerifyOTP}
                 loading={isLoading}
               />
@@ -369,6 +449,7 @@ export default function SignInScreen() {
             </View>
           </Card>
         )}
+        <LanguageSelector />
       </View>
     </ScreenWrapper>
   );

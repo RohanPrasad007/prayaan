@@ -22,7 +22,10 @@ const mocks = vi.hoisted(() => ({
   getNegotiationById: vi.fn(),
   getOrders: vi.fn(),
 }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: vi.fn() }),
+}));
 vi.mock('@/features/auth/auth-context', () => ({
   useAuth: () => ({
     status: 'authenticated',
@@ -101,7 +104,7 @@ it('discovers a new offer when the seller inbox was empty and regains focus', as
     .mockResolvedValue([conversation(firstBusiness, 'New Seller')]);
   renderChat();
   expect(
-    await screen.findByText('No discussions match criteria.'),
+    await screen.findByText('No trade conversations yet.'),
   ).toBeInTheDocument();
   await act(async () => focusManager.setFocused(true));
   expect((await screen.findAllByText('New Seller')).length).toBeGreaterThan(0);
@@ -116,7 +119,7 @@ it('adds a newly persisted offer without replacing the selected conversation', a
   mocks.getNegotiations
     .mockReset()
     .mockResolvedValueOnce([conversation(firstBusiness, 'First Seller')])
-    .mockResolvedValue([conversation(firstBusiness, 'First Seller'), another]);
+    .mockResolvedValue([another, conversation(firstBusiness, 'First Seller')]);
   renderChat();
   expect((await screen.findAllByText('First Seller')).length).toBeGreaterThan(
     0,
@@ -132,7 +135,12 @@ it('adds a newly persisted offer without replacing the selected conversation', a
   expect((await screen.findAllByText('First Seller')).length).toBeGreaterThan(
     0,
   );
-  expect(draft).toHaveValue('Keep this draft');
+  expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue(
+    'Keep this draft',
+  );
+  expect(
+    screen.getByRole('heading', { name: 'First Seller' }),
+  ).toBeInTheDocument();
   expect(mocks.getNegotiations).toHaveBeenCalledTimes(2);
 });
 

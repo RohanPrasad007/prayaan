@@ -18,6 +18,12 @@ import {
 import { checkoutMoney } from '@/features/checkout/price-format';
 import { reorderService } from './reorder-service';
 import { SaleUnitDetails } from './sale-unit-details';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
+
 export function SafeReorder({
   orderId,
   buyerBusinessId,
@@ -27,6 +33,8 @@ export function SafeReorder({
   buyerBusinessId: string;
   label?: string;
 }) {
+  const workflowText = useWorkflowPresentation();
+
   const { user, status } = useAuth(),
     { activeBusinessId, activeWorkspace } = useWorkspace();
   if (
@@ -42,7 +50,7 @@ export function SafeReorder({
       orderId={orderId}
       businessId={buyerBusinessId}
       viewer={user.id}
-      label={label}
+      label={workflowText(label)}
     />
   );
 }
@@ -57,6 +65,12 @@ function ReorderDialog({
   viewer: string;
   label: string;
 }) {
+  const workflowText = useWorkflowPresentation();
+
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const id = useId(),
     router = useRouter(),
     client = useQueryClient();
@@ -143,19 +157,13 @@ function ReorderDialog({
           setOpen(true);
         }}
       >
-        {label}
+        {workflowText(label)}
       </Button>
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Review a new catalogue reorder</DialogTitle>
+          <DialogTitle>{vt('m85e6105a8d37')}</DialogTitle>
         </DialogHeader>
-        <p>
-          This is new cart intent, not a stock or price reservation. Historical
-          negotiated offers, expiry, freight and destination are not reused.
-          Confirm a current saved delivery gate and current freight/price again
-          at checkout. Matching lots already in the cart are replaced with these
-          quantities, not added twice.
-        </p>
+        <p>{vt('ma6eac4a0025f')}</p>
         <Button
           type="button"
           variant="outline"
@@ -165,12 +173,12 @@ function ReorderDialog({
             void query.refetch();
           }}
         >
-          Refresh reorder preview
+          {vt('m992dbb15476c')}
         </Button>
         {query.isPending ? (
-          <p role="status">Checking all current listings…</p>
+          <p role="status">{vt('m9a638528ad53')}</p>
         ) : query.isError ? (
-          <p role="alert">{query.error.message}</p>
+          <p role="alert">{workflowError(query.error.message)}</p>
         ) : (
           query.data?.lines.map((line) => (
             <article
@@ -179,16 +187,17 @@ function ReorderDialog({
             >
               <h3 className="font-semibold">{line.title}</h3>
               <p>
-                Seller: {line.sellerId} · Requested {line.quantity} {line.unit}
+                {vt('m1666298837b9')} {line.sellerId} {vt('m30fe25d6f664')}{' '}
+                {line.quantity} {line.unit}
               </p>
               <p>
-                Historical unit price:{' '}
+                {vt('m9d4b8e283d40')}{' '}
                 {line.previousPrice === null
-                  ? 'Mixed historical terms'
+                  ? vt('m8322facdaeb5')
                   : checkoutMoney(line.previousPrice)}{' '}
-                · Current catalogue price:{' '}
+                {vt('m0857c4e7c8d6')}{' '}
                 {line.currentPrice === null
-                  ? 'Unavailable'
+                  ? vt('mca1844969742')
                   : checkoutMoney(line.currentPrice)}
               </p>
               <SaleUnitDetails
@@ -198,8 +207,8 @@ function ReorderDialog({
                 historical
               />
               <p>
-                Current pack declaration: {line.currentPack ?? 'Unknown'} ·
-                Listing version {line.version ?? 'Unavailable'}
+                {vt('m6b1af003f754')} {line.currentPack ?? vt('mb764cdc0eab7')}{' '}
+                {vt('m09eb03f168dc')} {line.version ?? vt('mca1844969742')}
               </p>
               {line.issues.length ? (
                 <ul>
@@ -210,24 +219,15 @@ function ReorderDialog({
                   ))}
                 </ul>
               ) : (
-                <p>
-                  Current listing matches the historical unit/price/pack and
-                  requested quantity checks.
-                </p>
+                <p>{vt('m1406002c16aa')}</p>
               )}
               <Link href={`/catalogue/${line.lotId}`} className="underline">
-                Review current listing and choose new terms
+                {vt('m19741c405c7a')}
               </Link>
             </article>
           ))
         )}
-        {blocked && !query.isPending && (
-          <p>
-            Changed or unavailable lines cannot be silently copied. The atomic
-            reorder applies every line or none; review current listings to
-            choose new terms.
-          </p>
-        )}
+        {blocked && !query.isPending && <p>{vt('m95cf6c3a04fc')}</p>}
         <label htmlFor={id}>
           <input
             id={id}
@@ -240,9 +240,7 @@ function ReorderDialog({
               )
             }
           />{' '}
-          I approve these current catalogue quantities and terms for the
-          selected Buyer business; no historical offer, freight or destination
-          is being accepted.
+          {vt('m381bb4d990cb')}
         </label>
         <Button
           type="button"
@@ -257,12 +255,12 @@ function ReorderDialog({
             void apply();
           }}
         >
-          {busy ? 'Checking cart readback…' : 'Create reviewed cart intent'}
+          {busy ? vt('ma640ad47a1f7') : vt('ma695cfa167d8')}
         </Button>
-        {error && <p role="alert">{error}</p>}
+        {error && <p role="alert">{workflowError(error)}</p>}
         {reviewCart && (
           <Link href="/cart" className="underline">
-            Open and review the cart before another attempt
+            {vt('m8b9f5c4b098f')}
           </Link>
         )}
       </DialogContent>

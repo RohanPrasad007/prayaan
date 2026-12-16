@@ -144,6 +144,74 @@ const ready = async () => {
   await selectPair();
   await screen.findByText('Extra driving: 50.8 km · 66 minutes');
 };
+it.each([{ remainingLegs: 'invalid' }, { legs: [null] }])(
+  'rejects malformed optional road legs before rendering or claiming (%j)',
+  async (extra) => {
+    mocks.post.mockResolvedValue({ ...preview, ...extra });
+    mount();
+    await selectPair();
+    await screen.findByText(/Pooling calculation is incomplete/);
+    expect(screen.getByText('Assign this vehicle')).toBeDisabled();
+    expect(mocks.post).toHaveBeenCalledTimes(1);
+  },
+);
+it('treats a wrong-trip claim response as uncertain and retries the exact same attempt', async () => {
+  const busy = vi.fn(),
+    onAdded = vi.fn();
+  mocks.post
+    .mockResolvedValueOnce(preview)
+    .mockResolvedValueOnce({ tripId: 'wrong-trip' })
+    .mockResolvedValueOnce({ tripId: 'trip-a', assignmentId: 'assignment-a' });
+  render(
+    <QueryClientProvider
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
+    >
+      <ActivePooling
+        businessId="fleet-a"
+        userId="owner-a"
+        onBusyChange={busy}
+        onAdded={onAdded}
+      />
+    </QueryClientProvider>,
+  );
+  await ready();
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByText('Assign this vehicle'));
+  await screen.findByText(/Booking result is not confirmed/);
+  expect(onAdded).not.toHaveBeenCalled();
+  expect(busy).toHaveBeenLastCalledWith(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Retry assignment' }));
+  await waitFor(() =>
+    expect(onAdded).toHaveBeenCalledWith('trip-a', 'assignment-a'),
+  );
+  expect(mocks.post.mock.calls[2][1]).toEqual(mocks.post.mock.calls[1][1]);
+  expect(mocks.post.mock.calls[2][2].idempotencyKey).toBe(
+    mocks.post.mock.calls[1][2].idempotencyKey,
+  );
+});
+it('disables assignment when a parent refresh has unconfirmed request facts', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const page = render(
+    <QueryClientProvider client={client}>
+      <ActivePooling businessId="fleet-a" userId="owner-a" />
+    </QueryClientProvider>,
+  );
+  await ready();
+  fireEvent.click(screen.getByRole('checkbox'));
+  expect(screen.getByText('Assign this vehicle')).toBeEnabled();
+  page.rerender(
+    <QueryClientProvider client={client}>
+      <ActivePooling businessId="fleet-a" userId="owner-a" suspended />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByText('Assign this vehicle')).toBeDisabled();
+  expect(screen.getByText('Recalculate route')).toBeDisabled();
+  expect(mocks.post).toHaveBeenCalledTimes(1);
+});
 it('automatically calculates from the selected IDs without policy inputs or manual notes', async () => {
   mount();
   await ready();

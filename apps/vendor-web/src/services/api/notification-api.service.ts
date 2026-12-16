@@ -68,6 +68,7 @@ function mapNotifications(
       id: n.id,
       vendorId: n.auth_user_id || bizId,
       category: mapKindToCategory(n.kind),
+      eventKind: n.kind,
       title: payloadText(payload, 'title') || kindTitle,
       message:
         payloadText(payload, 'message') ||

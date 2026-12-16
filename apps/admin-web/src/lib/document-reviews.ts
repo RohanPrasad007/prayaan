@@ -1,3 +1,4 @@
+import { DocumentReviewError } from './review-errors';
 import { platformFetch, PlatformError } from './platform';
 
 export const documentKinds = ['DRIVER_ASSET', 'VEHICLE_DOCUMENT'] as const;
@@ -74,11 +75,9 @@ export function isDocumentId(value: string) {
     value,
   );
 }
-export function kindLabel(kind: DocumentKind) {
-  return kind === 'DRIVER_ASSET' ? 'Driver KYC' : 'Vehicle compliance';
-}
 function invalidResponse(): never {
-  throw new Error(
+  throw new DocumentReviewError(
+    'INVALID_REVIEW_RESPONSE',
     'The document service returned an invalid response. Refresh before reviewing.',
   );
 }
@@ -245,11 +244,15 @@ export function reviewInput(
     checksPerformed.length > 12 ||
     checksPerformed.some((line) => line.length < 3 || line.length > 160)
   )
-    throw new Error(
+    throw new DocumentReviewError(
+      'INVALID_REVIEW_CHECKS',
       'Describe 1â€“12 checks, one per line, with 3â€“160 characters each.',
     );
   if (reason.trim().length < 5 || reason.trim().length > 1000)
-    throw new Error('Enter a reason of 5â€“1000 characters.');
+    throw new DocumentReviewError(
+      'INVALID_REVIEW_REASON',
+      'Enter a reason of 5â€“1000 characters.',
+    );
   let expiresOn: string | null = null;
   if (decision === 'MANUALLY_REVIEWED') {
     if (
@@ -258,11 +261,15 @@ export function reviewInput(
       new Date(expiry).toISOString().slice(0, 10) !== expiry ||
       (!retrying && expiry < indiaToday())
     )
-      throw new Error(
+      throw new DocumentReviewError(
+        'INVALID_REVIEW_EXPIRY',
         'Choose a valid review expiry on or after today in India.',
       );
     if (validUntil && expiry > validUntil.slice(0, 10))
-      throw new Error('Review expiry cannot outlive this document.');
+      throw new DocumentReviewError(
+        'REVIEW_OUTLIVES_DOCUMENT',
+        'Review expiry cannot outlive this document.',
+      );
     expiresOn = expiry;
   }
   return { decision, checksPerformed, reason: reason.trim(), expiresOn };
@@ -286,7 +293,8 @@ export async function hasPendingReview(
   try {
     return Boolean(sessionStorage.getItem(slot));
   } catch {
-    throw new Error(
+    throw new DocumentReviewError(
+      'RETRY_STORAGE_REQUIRED',
       'Cannot read the review retry record. Enable session storage before reviewing.',
     );
   }
@@ -309,19 +317,22 @@ export async function reviewAttempt(
       saved = parsed;
     }
   } catch {
-    throw new Error(
+    throw new DocumentReviewError(
+      'RETRY_RECORD_UNREADABLE',
       'Cannot read the review retry record. Keep this page open and resolve storage access before submitting.',
     );
   }
   if (saved && saved.hash !== hash)
-    throw new Error(
+    throw new DocumentReviewError(
+      'EARLIER_DECISION_PENDING',
       'An earlier decision has an unresolved result. Re-enter that exact decision and retry before submitting another.',
     );
   const attempt = saved ?? { key: crypto.randomUUID(), hash };
   try {
     sessionStorage.setItem(slot, JSON.stringify(attempt));
   } catch {
-    throw new Error(
+    throw new DocumentReviewError(
+      'RETRY_KEY_UNAVAILABLE',
       'Cannot preserve a safe retry key. Enable session storage before submitting.',
     );
   }

@@ -1,3 +1,4 @@
+import { useAuthStore } from '@/src/stores/useAuthStore';
 import {
   driverLabel,
   driverLocale,
@@ -55,6 +56,15 @@ const CATEGORY_LABELS: Record<
 };
 
 export default function IncidentDetailsScreen() {
+  const driverId = useAuthStore((state) => state.driver?.driverId);
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  return (
+    <IncidentDetailsContent
+      key={`${driverId || 'signed-out'}:${id || 'active'}`}
+    />
+  );
+}
+function IncidentDetailsContent() {
   useAppLanguage();
 
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -191,18 +201,20 @@ export default function IncidentDetailsScreen() {
       header={
         <Header
           title={driverCopy('Incident Status')}
-          subtitle={incident.incidentId}
+          subtitle={driverCopy('Incident reference ends {value0}', {
+            value0: incident.incidentId.slice(-8),
+          })}
           showBack
           onBack={() => router.back()}
           rightAction={
             <Badge
               label={
-                incident.syncStatus === 'local'
-                  ? driverCopy('LOCAL DRAFT')
+                incident.syncStatus !== 'confirmed'
+                  ? driverCopy('Server confirmation pending')
                   : driverCopy('SYNCED')
               }
               variant={
-                incident.syncStatus === 'local' ? 'pending' : 'confirmed'
+                incident.syncStatus !== 'confirmed' ? 'pending' : 'confirmed'
               }
             />
           }
@@ -211,7 +223,12 @@ export default function IncidentDetailsScreen() {
     >
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingBottom: 40 }}
+        contentContainerStyle={{
+          paddingBottom: 40,
+          width: '100%',
+          maxWidth: 720,
+          alignSelf: 'center',
+        }}
         showsVerticalScrollIndicator={false}
       >
         {/* 1. Truth in Reporting / Operational Status Banner */}
@@ -220,14 +237,14 @@ export default function IncidentDetailsScreen() {
             <AlertTriangle size={20} color="#B45309" />
             <View className="ml-3 flex-1">
               <Text className="text-xs font-mono-bold text-[#B45309] tracking-wide uppercase">
-                {incident.syncStatus === 'local'
-                  ? driverCopy('QUEUED ON THIS DEVICE')
+                {incident.syncStatus !== 'confirmed'
+                  ? driverCopy('Server confirmation pending')
                   : driverCopy('RECEIVED BY THE SERVER')}
               </Text>
               <Text className="text-[11px] font-work text-[#92400E] mt-1 leading-relaxed">
-                {incident.syncStatus === 'local'
+                {incident.syncStatus !== 'confirmed'
                   ? driverCopy(
-                      'Operations has not received this report yet. The sync queue will retry when connectivity returns.',
+                      'This device has not confirmed receipt. Check Sync Queue before retrying.',
                     )
                   : driverCopy(
                       'The server has recorded this report. An operations response is still pending.',
@@ -408,7 +425,10 @@ export default function IncidentDetailsScreen() {
             size="lg"
             onPress={() => {
               if (trip) {
-                router.replace('/(app)/trip/active');
+                router.replace({
+                  pathname: '/(app)/trip/active',
+                  params: { tripId: trip.tripId },
+                });
               } else {
                 router.replace('/(app)/(tabs)');
               }

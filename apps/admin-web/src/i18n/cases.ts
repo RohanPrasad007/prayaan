@@ -1,0 +1,302 @@
+import { defineAppMessages } from '@vt/i18n';
+export const caseSourceStates = [
+  'OPEN',
+  'IN_REVIEW',
+  'UNDER_REVIEW',
+  'RESPONDED',
+  'RESOLVED',
+  'REJECTED',
+] as const;
+const en = {
+  businessSearch: 'Find business by name or reference',
+  businessSearchHelp:
+    'Search existing business records, then select the business to filter cases. The exact Business ID filter remains available below.',
+  findBusiness: 'Find business',
+  businessSearchFailed:
+    'Business search unavailable. Retry the search; the case filter has not changed.',
+  businessNotFound: 'No matching businesses on this result page.',
+  allStatuses: 'All statuses',
+  invalidFilter:
+    'Unsupported case filter. Choose a supported status/type/age or enter a valid business UUID. No case request was sent.',
+  caseNextStep:
+    'Open the report, inspect related evidence and record internal triage. Internal closure does not resolve the customer outcome.',
+  notRecorded: 'Not recorded',
+  customerReport: 'Customer report and related evidence',
+  evidenceHelp:
+    'Original customer report. Inspect related evidence through the linked shipment records.',
+  noteBoundary:
+    'Internal staff notes only. These are separate from the customer report and do not send a response to the customer.',
+  clearFilters: 'Clear unsupported filters',
+  workspace: 'Support workspace',
+  queue: 'Case queue',
+  description:
+    'Driver support requests, order disputes and trip incidents. Triage notes and assignments are internal only.',
+  type: 'Type',
+  allTypes: 'All types',
+  status: 'Status',
+  statusHint: 'Status code, for example OPEN',
+  businessId: 'Business ID',
+  exactUuid: 'Exact UUID',
+  age: 'Age',
+  anyAge: 'Any age',
+  older: 'Older than {{hours}} hours',
+  unavailable: 'Case queue unavailable. Retry the queue.',
+  retry: 'Retry queue',
+  cases: 'Cases',
+  loading: 'Loading…',
+  onPage: '{{total}} on this page',
+  typeCase: 'Type / case',
+  business: 'Business',
+  assigned: 'Assigned',
+  created: 'Created',
+  unassigned: 'Unassigned',
+  empty: 'No cases match these filters.',
+  previous: 'Previous',
+  next: 'Next',
+  kinds: { SUPPORT: 'Support', DISPUTE: 'Dispute', INCIDENT: 'Incident' },
+  states: {
+    IN_REVIEW: 'In review',
+    UNDER_REVIEW: 'Under review',
+    RESPONDED: 'Responded',
+    RESOLVED: 'Resolved',
+    REJECTED: 'Rejected',
+    OPEN: 'Open',
+    ACKNOWLEDGED: 'Acknowledged',
+    ESCALATED: 'Escalated',
+    CLOSED_INTERNAL: 'Closed internally',
+  },
+  unknown: 'Status code: {{code}}',
+  back: '← Case queue',
+  detail: 'Case detail',
+  detailHelp:
+    'Internal triage does not change the customer-facing case outcome.',
+  uncertain:
+    'The earlier write has an unknown outcome. Keep its exact values and retry that action; do not create another operation. Only an opaque key/hash is stored.',
+  errors: {
+    load: 'Case unavailable. Reload this page and try again.',
+    directory:
+      'Staff directory unavailable; assignment is temporarily disabled.',
+    earlier: 'Retry the earlier unchanged action first.',
+    triage:
+      'Triage failed. Check the diagnostic code and retry the unchanged action when appropriate.',
+  },
+  saved: {
+    ASSIGN: 'Assignment saved',
+    STATE: 'Internal triage state saved; customer outcome unchanged',
+    NOTE: 'Internal note added',
+  },
+  linkedBusiness: 'Open linked business',
+  caseId: 'Case ID',
+  tripId: 'Trip ID',
+  orderId: 'Order ID',
+  notes: 'Internal notes',
+  noNotes: 'No notes yet.',
+  triage: 'Triage',
+  internalHelp:
+    'Internal state: {{state}}. This does not resolve the customer’s case, confirm bank credit or promise emergency help.',
+  workState: 'Internal work state',
+  saveState: 'Save internal state',
+  assign: 'Assign to active staff',
+  note: 'Internal note',
+  noteHint: 'Context for the next operator',
+  reason: 'Reason for this change',
+  saveAssignment: 'Save assignment',
+  addNote: 'Add note',
+} as const;
+const hi = {
+  businessSearch: 'नाम या संदर्भ से व्यवसाय खोजें',
+  businessSearchHelp:
+    'मौजूदा व्यवसाय रिकॉर्ड खोजकर मामलों को छाँटने के लिए व्यवसाय चुनें। नीचे सटीक व्यवसाय ID का फ़िल्टर भी उपलब्ध है।',
+  findBusiness: 'व्यवसाय खोजें',
+  businessSearchFailed:
+    'व्यवसाय खोज उपलब्ध नहीं है। फिर खोजें; मामले का फ़िल्टर नहीं बदला है।',
+  businessNotFound: 'इस परिणाम पृष्ठ पर कोई मिलता व्यवसाय नहीं मिला।',
+  allStatuses: 'सभी स्थितियाँ',
+  invalidFilter:
+    'मामले का फ़िल्टर समर्थित नहीं है। समर्थित स्थिति/प्रकार/अवधि चुनें या मान्य व्यवसाय UUID भरें। मामले का अनुरोध नहीं भेजा गया।',
+  caseNextStep:
+    'रिपोर्ट खोलें, संबंधित साक्ष्य देखें और आंतरिक छँटाई दर्ज करें। आंतरिक बंद करने से ग्राहक का परिणाम नहीं बदलता।',
+  notRecorded: 'दर्ज नहीं है',
+  customerReport: 'ग्राहक रिपोर्ट और संबंधित साक्ष्य',
+  evidenceHelp: 'ग्राहक की मूल रिपोर्ट। संबंधित साक्ष्य देखने के लिए जुड़े खेप रिकॉर्ड खोलें।',
+  noteBoundary:
+    'केवल आंतरिक कर्मचारी नोट। ये ग्राहक रिपोर्ट से अलग हैं और ग्राहक को उत्तर नहीं भेजते।',
+  clearFilters: 'असमर्थित फ़िल्टर हटाएँ',
+  workspace: 'सहायता कार्यक्षेत्र',
+  queue: 'मामलों की कतार',
+  description:
+    'ड्राइवर के सहायता अनुरोध, ऑर्डर विवाद और यात्रा की घटनाएँ। छँटाई के नोट और कार्य आवंटन केवल आंतरिक हैं।',
+  type: 'प्रकार',
+  allTypes: 'सभी प्रकार',
+  status: 'स्थिति',
+  statusHint: 'स्थिति कोड, जैसे OPEN',
+  businessId: 'व्यवसाय ID',
+  exactUuid: 'सटीक UUID',
+  age: 'समय अवधि',
+  anyAge: 'कोई भी अवधि',
+  older: '{{hours}} घंटे से पुराने',
+  unavailable: 'मामलों की कतार उपलब्ध नहीं है। फिर से प्रयास करें।',
+  retry: 'कतार फिर से लाएँ',
+  cases: 'मामले',
+  loading: 'लोड हो रहा है…',
+  onPage: 'इस पृष्ठ पर {{total}}',
+  typeCase: 'प्रकार / मामला',
+  business: 'व्यवसाय',
+  assigned: 'आवंटित',
+  created: 'बनाया गया',
+  unassigned: 'आवंटित नहीं',
+  empty: 'इन फ़िल्टर से कोई मामला नहीं मिला।',
+  previous: 'पिछला',
+  next: 'अगला',
+  kinds: { SUPPORT: 'सहायता', DISPUTE: 'विवाद', INCIDENT: 'घटना' },
+  states: {
+    IN_REVIEW: 'समीक्षा में',
+    UNDER_REVIEW: 'समीक्षाधीन',
+    RESPONDED: 'उत्तर दिया गया',
+    RESOLVED: 'समाधान हुआ',
+    REJECTED: 'अस्वीकृत',
+    OPEN: 'खुला',
+    ACKNOWLEDGED: 'स्वीकार किया',
+    ESCALATED: 'आगे भेजा',
+    CLOSED_INTERNAL: 'आंतरिक रूप से बंद',
+  },
+  unknown: 'स्थिति कोड: {{code}}',
+  back: '← मामलों की कतार',
+  detail: 'मामले का विवरण',
+  detailHelp: 'आंतरिक छँटाई से ग्राहक को दिखने वाला मामले का परिणाम नहीं बदलता।',
+  uncertain:
+    'पिछले बदलाव का परिणाम अज्ञात है। उसके सटीक मान बनाए रखें और वही कार्रवाई फिर करें; दूसरी कार्रवाई न बनाएँ। केवल एक अपारदर्शी कुंजी/हैश सहेजा जाता है।',
+  errors: {
+    load: 'मामला उपलब्ध नहीं है। यह पृष्ठ दोबारा लोड करके प्रयास करें।',
+    directory: 'कर्मचारी सूची उपलब्ध नहीं है; आवंटन अस्थायी रूप से बंद है।',
+    earlier: 'पहले पिछली कार्रवाई को बिना बदले फिर से करें।',
+    triage:
+      'छँटाई विफल हुई। जाँच कोड देखें और उचित होने पर वही कार्रवाई बिना बदलाव फिर करें।',
+  },
+  saved: {
+    ASSIGN: 'आवंटन सहेजा गया',
+    STATE: 'आंतरिक स्थिति सहेजी गई; ग्राहक का परिणाम नहीं बदला',
+    NOTE: 'आंतरिक नोट जोड़ा गया',
+  },
+  linkedBusiness: 'संबंधित व्यवसाय खोलें',
+  caseId: 'मामला ID',
+  tripId: 'यात्रा ID',
+  orderId: 'ऑर्डर ID',
+  notes: 'आंतरिक नोट',
+  noNotes: 'अभी कोई नोट नहीं है।',
+  triage: 'आंतरिक छँटाई',
+  internalHelp:
+    'आंतरिक स्थिति: {{state}}। इससे ग्राहक का मामला हल नहीं होता, बैंक जमा की पुष्टि नहीं होती और आपात सहायता का वादा नहीं होता।',
+  workState: 'आंतरिक कार्य स्थिति',
+  saveState: 'आंतरिक स्थिति सहेजें',
+  assign: 'सक्रिय कर्मचारी को आवंटित करें',
+  note: 'आंतरिक नोट',
+  noteHint: 'अगले संचालक के लिए संदर्भ',
+  reason: 'इस बदलाव का कारण',
+  saveAssignment: 'आवंटन सहेजें',
+  addNote: 'नोट जोड़ें',
+} as const;
+const kn = {
+  businessSearch: 'ಹೆಸರು ಅಥವಾ ಉಲ್ಲೇಖದಿಂದ ವ್ಯಾಪಾರ ಹುಡುಕಿ',
+  businessSearchHelp:
+    'ಪ್ರಸ್ತುತ ವ್ಯಾಪಾರ ದಾಖಲೆ ಹುಡುಕಿ, ನಂತರ ಪ್ರಕರಣಗಳನ್ನು ಶೋಧಿಸಲು ವ್ಯಾಪಾರ ಆಯ್ಕೆಮಾಡಿ. ನಿಖರ ವ್ಯಾಪಾರ ID ಶೋಧಕವೂ ಕೆಳಗೆ ಲಭ್ಯವಿದೆ.',
+  findBusiness: 'ವ್ಯಾಪಾರ ಹುಡುಕಿ',
+  businessSearchFailed:
+    'ವ್ಯಾಪಾರ ಹುಡುಕಾಟ ಲಭ್ಯವಿಲ್ಲ. ಮತ್ತೆ ಹುಡುಕಿ; ಪ್ರಕರಣದ ಶೋಧಕ ಬದಲಾಗಿಲ್ಲ.',
+  businessNotFound: 'ಈ ಫಲಿತಾಂಶದ ಪುಟದಲ್ಲಿ ಹೊಂದುವ ವ್ಯಾಪಾರಗಳಿಲ್ಲ.',
+  allStatuses: 'ಎಲ್ಲ ಸ್ಥಿತಿಗಳು',
+  invalidFilter:
+    'ಬೆಂಬಲಿಸದ ಪ್ರಕರಣ ಶೋಧಕ. ಬೆಂಬಲಿತ ಸ್ಥಿತಿ/ಪ್ರಕಾರ/ಅವಧಿ ಆಯ್ಕೆಮಾಡಿ ಅಥವಾ ಮಾನ್ಯ ವ್ಯಾಪಾರ UUID ನಮೂದಿಸಿ. ಪ್ರಕರಣದ ವಿನಂತಿ ಕಳುಹಿಸಿಲ್ಲ.',
+  caseNextStep:
+    'ವರದಿ ತೆರೆಯಿರಿ, ಸಂಬಂಧಿತ ಸಾಕ್ಷ್ಯ ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಆಂತರಿಕ ಕ್ರಮ ದಾಖಲಿಸಿ. ಆಂತರಿಕ ಮುಚ್ಚುವಿಕೆ ಗ್ರಾಹಕ ಫಲಿತಾಂಶವನ್ನು ಬದಲಿಸುವುದಿಲ್ಲ.',
+  notRecorded: 'ದಾಖಲಾಗಿಲ್ಲ',
+  customerReport: 'ಗ್ರಾಹಕ ವರದಿ ಮತ್ತು ಸಂಬಂಧಿತ ಸಾಕ್ಷ್ಯ',
+  evidenceHelp: 'ಮೂಲ ಗ್ರಾಹಕ ವರದಿ. ಸಂಬಂಧಿತ ಸಾಕ್ಷ್ಯಕ್ಕಾಗಿ ಸಂಪರ್ಕಿತ ಸರಕು ದಾಖಲೆಗಳನ್ನು ತೆರೆಯಿರಿ.',
+  noteBoundary:
+    'ಆಂತರಿಕ ಸಿಬ್ಬಂದಿ ಟಿಪ್ಪಣಿಗಳು ಮಾತ್ರ. ಇವು ಗ್ರಾಹಕ ವರದಿಯಿಂದ ಪ್ರತ್ಯೇಕವಾಗಿದ್ದು ಗ್ರಾಹಕರಿಗೆ ಉತ್ತರ ಕಳುಹಿಸುವುದಿಲ್ಲ.',
+  clearFilters: 'ಬೆಂಬಲಿಸದ ಶೋಧಕಗಳನ್ನು ತೆರವುಗೊಳಿಸಿ',
+  workspace: 'ಬೆಂಬಲ ಕಾರ್ಯಕ್ಷೇತ್ರ',
+  queue: 'ಪ್ರಕರಣಗಳ ಸರದಿ',
+  description:
+    'ಚಾಲಕರ ಬೆಂಬಲ ವಿನಂತಿಗಳು, ಆರ್ಡರ್ ವಿವಾದಗಳು ಮತ್ತು ಪ್ರಯಾಣದ ಘಟನೆಗಳು. ನಿರ್ವಹಣಾ ಟಿಪ್ಪಣಿಗಳು ಮತ್ತು ನಿಯೋಜನೆಗಳು ಆಂತರಿಕ ಬಳಕೆಗೆ ಮಾತ್ರ.',
+  type: 'ಪ್ರಕಾರ',
+  allTypes: 'ಎಲ್ಲ ಪ್ರಕಾರಗಳು',
+  status: 'ಸ್ಥಿತಿ',
+  statusHint: 'ಸ್ಥಿತಿ ಕೋಡ್, ಉದಾಹರಣೆಗೆ OPEN',
+  businessId: 'ವ್ಯವಹಾರ ID',
+  exactUuid: 'ನಿಖರ UUID',
+  age: 'ಕಳೆದ ಅವಧಿ',
+  anyAge: 'ಯಾವುದೇ ಅವಧಿ',
+  older: '{{hours}} ಗಂಟೆಗಿಂತ ಹಳೆಯದು',
+  unavailable: 'ಪ್ರಕರಣಗಳ ಸರದಿ ಲಭ್ಯವಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+  retry: 'ಸರದಿಯನ್ನು ಮತ್ತೆ ಪಡೆಯಿರಿ',
+  cases: 'ಪ್ರಕರಣಗಳು',
+  loading: 'ಲೋಡ್ ಆಗುತ್ತಿದೆ…',
+  onPage: 'ಈ ಪುಟದಲ್ಲಿ {{total}}',
+  typeCase: 'ಪ್ರಕಾರ / ಪ್ರಕರಣ',
+  business: 'ವ್ಯವಹಾರ',
+  assigned: 'ನಿಯೋಜಿತ',
+  created: 'ರಚಿಸಿದ ಸಮಯ',
+  unassigned: 'ನಿಯೋಜಿಸಿಲ್ಲ',
+  empty: 'ಈ ಫಿಲ್ಟರ್‌ಗಳಿಗೆ ಯಾವುದೇ ಪ್ರಕರಣಗಳಿಲ್ಲ.',
+  previous: 'ಹಿಂದಿನದು',
+  next: 'ಮುಂದಿನದು',
+  kinds: { SUPPORT: 'ಬೆಂಬಲ', DISPUTE: 'ವಿವಾದ', INCIDENT: 'ಘಟನೆ' },
+  states: {
+    IN_REVIEW: 'ಪರಿಶೀಲನೆಯಲ್ಲಿದೆ',
+    UNDER_REVIEW: 'ಪರಿಶೀಲನೆಯಲ್ಲಿರುವುದು',
+    RESPONDED: 'ಉತ್ತರಿಸಲಾಗಿದೆ',
+    RESOLVED: 'ಪರಿಹರಿಸಲಾಗಿದೆ',
+    REJECTED: 'ತಿರಸ್ಕೃತ',
+    OPEN: 'ತೆರೆದಿದೆ',
+    ACKNOWLEDGED: 'ಸ್ವೀಕರಿಸಲಾಗಿದೆ',
+    ESCALATED: 'ಮೇಲಿನ ಹಂತಕ್ಕೆ ಕಳುಹಿಸಲಾಗಿದೆ',
+    CLOSED_INTERNAL: 'ಆಂತರಿಕವಾಗಿ ಮುಚ್ಚಲಾಗಿದೆ',
+  },
+  unknown: 'ಸ್ಥಿತಿ ಕೋಡ್: {{code}}',
+  back: '← ಪ್ರಕರಣಗಳ ಸರದಿ',
+  detail: 'ಪ್ರಕರಣದ ವಿವರ',
+  detailHelp: 'ಆಂತರಿಕ ನಿರ್ವಹಣೆಯು ಗ್ರಾಹಕರಿಗೆ ಕಾಣುವ ಪ್ರಕರಣದ ಫಲಿತಾಂಶವನ್ನು ಬದಲಿಸುವುದಿಲ್ಲ.',
+  uncertain:
+    'ಹಿಂದಿನ ಬದಲಾವಣೆಯ ಫಲಿತಾಂಶ ತಿಳಿದಿಲ್ಲ. ಅದೇ ನಿಖರ ಮೌಲ್ಯಗಳನ್ನು ಉಳಿಸಿ ಅದೇ ಕ್ರಿಯೆಯನ್ನು ಮತ್ತೆ ಮಾಡಿ; ಇನ್ನೊಂದು ಕಾರ್ಯಾಚರಣೆ ರಚಿಸಬೇಡಿ. ಅರ್ಥವಿವರ ಕಾಣದ ಕೀ/ಹ್ಯಾಶ್ ಮಾತ್ರ ಸಂಗ್ರಹಿಸಲಾಗುತ್ತದೆ.',
+  errors: {
+    load: 'ಪ್ರಕರಣ ಲಭ್ಯವಿಲ್ಲ. ಈ ಪುಟವನ್ನು ಮರುಲೋಡ್ ಮಾಡಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+    directory: 'ಸಿಬ್ಬಂದಿ ಪಟ್ಟಿ ಲಭ್ಯವಿಲ್ಲ; ನಿಯೋಜನೆ ತಾತ್ಕಾಲಿಕವಾಗಿ ನಿಷ್ಕ್ರಿಯವಾಗಿದೆ.',
+    earlier: 'ಮೊದಲು ಹಿಂದಿನ ಕ್ರಿಯೆಯನ್ನು ಬದಲಿಸದೆ ಮತ್ತೆ ಮಾಡಿ.',
+    triage: 'ನಿರ್ವಹಣೆ ವಿಫಲವಾಗಿದೆ. ದೋಷ ಕೋಡ್ ನೋಡಿ ಸೂಕ್ತವಾದಾಗ ಅದೇ ಕ್ರಿಯೆಯನ್ನು ಬದಲಿಸದೆ ಮತ್ತೆ ಮಾಡಿ.',
+  },
+  saved: {
+    ASSIGN: 'ನಿಯೋಜನೆ ಉಳಿಸಲಾಗಿದೆ',
+    STATE: 'ಆಂತರಿಕ ಸ್ಥಿತಿ ಉಳಿಸಲಾಗಿದೆ; ಗ್ರಾಹಕರ ಫಲಿತಾಂಶ ಬದಲಾಗಿಲ್ಲ',
+    NOTE: 'ಆಂತರಿಕ ಟಿಪ್ಪಣಿ ಸೇರಿಸಲಾಗಿದೆ',
+  },
+  linkedBusiness: 'ಸಂಬಂಧಿತ ವ್ಯವಹಾರ ತೆರೆಯಿರಿ',
+  caseId: 'ಪ್ರಕರಣ ID',
+  tripId: 'ಪ್ರಯಾಣ ID',
+  orderId: 'ಆರ್ಡರ್ ID',
+  notes: 'ಆಂತರಿಕ ಟಿಪ್ಪಣಿಗಳು',
+  noNotes: 'ಇನ್ನೂ ಟಿಪ್ಪಣಿಗಳಿಲ್ಲ.',
+  triage: 'ಆಂತರಿಕ ನಿರ್ವಹಣೆ',
+  internalHelp:
+    'ಆಂತರಿಕ ಸ್ಥಿತಿ: {{state}}. ಇದರಿಂದ ಗ್ರಾಹಕರ ಪ್ರಕರಣ ಪರಿಹಾರವಾಗುವುದಿಲ್ಲ, ಬ್ಯಾಂಕ್ ಜಮೆ ದೃಢವಾಗುವುದಿಲ್ಲ ಅಥವಾ ತುರ್ತು ಸಹಾಯದ ಭರವಸೆ ಸಿಗುವುದಿಲ್ಲ.',
+  workState: 'ಆಂತರಿಕ ಕೆಲಸದ ಸ್ಥಿತಿ',
+  saveState: 'ಆಂತರಿಕ ಸ್ಥಿತಿ ಉಳಿಸಿ',
+  assign: 'ಸಕ್ರಿಯ ಸಿಬ್ಬಂದಿಗೆ ನಿಯೋಜಿಸಿ',
+  note: 'ಆಂತರಿಕ ಟಿಪ್ಪಣಿ',
+  noteHint: 'ಮುಂದಿನ ನಿರ್ವಾಹಕರಿಗಾಗಿ ಸಂದರ್ಭ',
+  reason: 'ಈ ಬದಲಾವಣೆಗೆ ಕಾರಣ',
+  saveAssignment: 'ನಿಯೋಜನೆ ಉಳಿಸಿ',
+  addNote: 'ಟಿಪ್ಪಣಿ ಸೇರಿಸಿ',
+} as const;
+declare module '@vt/i18n' {
+  interface AppMessageNamespaces {
+    vtAdminCases: typeof en;
+  }
+}
+export const caseResources = defineAppMessages('vtAdminCases', { en, hi, kn });
+export function isCaseKind(code: string): code is keyof typeof en.kinds {
+  return Object.hasOwn(en.kinds, code);
+}
+export function isCaseState(code: string): code is keyof typeof en.states {
+  return Object.hasOwn(en.states, code);
+}

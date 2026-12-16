@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ProductListing } from '@/types/product';
 import { catalogueService } from '@/services';
 import { vendorQueryKeys } from '@/features/query/keys';
+import { catalogueProducts } from '../catalogue-view';
 import {
   CatalogueFilterParams,
   CatalogueSortOption,
@@ -12,6 +13,7 @@ import {
 
 interface UseCatalogueOptions {
   initialPageSize?: number;
+  initialPage?: number;
   initialSortBy?: CatalogueSortOption;
   initialFilters?: Partial<CatalogueFilterParams>;
   highlightedProductId?: string | null;
@@ -25,12 +27,16 @@ export function useCatalogue(options?: UseCatalogueOptions) {
     sortBy: options?.initialSortBy ?? 'newest',
     ...(options?.initialFilters || {}),
   });
-  const [currentPage, setCurrentPage] = useState(1);
+  const [requestedPage, setCurrentPage] = useState(options?.initialPage ?? 1);
   const productsQuery = useQuery({
     queryKey: [...vendorQueryKeys.catalogueProducts, filters],
     queryFn: () => catalogueService.getProducts(filters),
   });
-  const allProducts: ProductListing[] = productsQuery.data ?? emptyProducts;
+  const loadedProducts: ProductListing[] = productsQuery.data ?? emptyProducts;
+  const allProducts = useMemo(
+    () => catalogueProducts(loadedProducts, filters),
+    [loadedProducts, filters],
+  );
   const loading = productsQuery.isPending;
   const error = productsQuery.error?.message ?? null;
 
@@ -142,11 +148,13 @@ export function useCatalogue(options?: UseCatalogueOptions) {
 
   const setSortBy = useCallback((sortBy: CatalogueSortOption) => {
     setFilters((prev) => ({ ...prev, sortBy }));
+    setCurrentPage(1);
   }, []);
 
   // Pagination calculation
   const totalCount = allProducts.length;
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const currentPage = Math.max(1, Math.min(requestedPage, totalPages));
 
   // Current page items
   const paginatedProducts = useMemo(() => {
@@ -166,6 +174,7 @@ export function useCatalogue(options?: UseCatalogueOptions) {
   const activeFilterCount = useMemo(() => {
     let count = 0;
     if (filters.searchQuery) count++;
+    if (filters.productId) count++;
     if (filters.category && filters.category !== 'all') count++;
     if (filters.subcategory && filters.subcategory !== 'all') count++;
     if (filters.commodity && filters.commodity !== 'all') count++;
@@ -182,6 +191,7 @@ export function useCatalogue(options?: UseCatalogueOptions) {
     allProducts,
     totalCount,
     currentPage,
+    viewPage: loading ? requestedPage : currentPage,
     totalPages,
     pageSize,
     loading,
@@ -198,6 +208,20 @@ export function useCatalogue(options?: UseCatalogueOptions) {
     removeFilter,
     resetFilters,
     setSortBy,
+    restoreView: useCallback(
+      (nextFilters: CatalogueFilterParams, page: number) => {
+        setFilters((previous) =>
+          JSON.stringify(previous) === JSON.stringify(nextFilters)
+            ? previous
+            : nextFilters,
+        );
+        setCurrentPage(page);
+      },
+      [],
+    ),
+    refreshing: productsQuery.isFetching,
+    loadedCount: loadedProducts.length,
+    refreshMetadata: () => metadataQuery.refetch(),
     setPage: setCurrentPage,
     refresh: () => productsQuery.refetch(),
   };

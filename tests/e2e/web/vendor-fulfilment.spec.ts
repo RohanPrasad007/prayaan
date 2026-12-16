@@ -1,5 +1,23 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type Route } from '@playwright/test';
+
+// The redesigned order workspaces disclose secondary records on demand.
+// Exercise their real summary controls before testing the contained workflows.
+async function expandOrderSections(page: Page) {
+  if (!new URL(page.url()).pathname.startsWith('/orders/')) return;
+  await expect(page.locator('main h1')).toBeVisible();
+  for (let pass = 0; pass < 3; pass++) {
+    for (const summary of await page.locator('summary').all()) {
+      if (await summary.isVisible()) {
+        const open = await summary.evaluate(
+          (node) => (node.parentElement as HTMLDetailsElement).open,
+        );
+        if (!open) await summary.click();
+      }
+    }
+  }
+}
+
 const seller = '550e8400-e29b-41d4-a716-446655440001',
   buyer = '550e8400-e29b-41d4-a716-446655440002',
   cargo = '550e8400-e29b-41d4-a716-446655440003',
@@ -463,6 +481,7 @@ test('seller stages measured cargo, preserves cold chain and issues a real expir
 }) => {
   const state = await fixture(page, 'CARRIER');
   await page.goto(`http://127.0.0.1:3200/orders/${order}`);
+  await expandOrderSections(page);
   await expect(
     page.getByRole('heading', {
       name: 'Prepare & hand over cargo',
@@ -531,6 +550,7 @@ test('seller-managed carriage requires real transport and proof before independe
 }) => {
   const state = await fixture(page, 'SELF');
   await page.goto(`http://127.0.0.1:3200/orders/${order}/fulfilment`);
+  await expandOrderSections(page);
   await page
     .getByLabel('Seller-declared vehicle registration', { exact: true })
     .fill('MH12AB1234');
@@ -563,6 +583,7 @@ test('seller-managed carriage requires real transport and proof before independe
     false,
   );
   await state.asBuyer();
+  await expandOrderSections(page);
   await expect(
     page.getByRole('heading', {
       name: /Confirm this consignment.*actual receipt/,
@@ -585,7 +606,7 @@ test('seller-managed carriage requires real transport and proof before independe
     .getByRole('button', { name: 'Verify email and confirm actual receipt' })
     .click();
   await expect(
-    page.getByText('Status: delivered', { exact: true }),
+    page.getByText('Cargo: Delivered', { exact: true }),
   ).toBeVisible();
   expect(
     state.writes.find((w) => w.path === '/api/v1/action-confirmations')?.body,
@@ -660,6 +681,7 @@ test('seller bank-credit confirmation requires actual statement consent and stay
     return reply(route, { id: instructionId, status: 'PAYEE_CONFIRMED' });
   });
   await page.goto(`http://127.0.0.1:3200/orders/${order}/fulfilment`);
+  await expandOrderSections(page);
   const panel = page.getByRole('region', {
     name: 'Direct bank payment records',
   });
@@ -733,6 +755,7 @@ test('seller sees fallback and cooldown guidance, keeps invalid measurement draf
     }),
   );
   await page.goto(`http://127.0.0.1:3200/orders/${order}`);
+  await expandOrderSections(page);
   const panel = page.getByRole('region', {
       name: 'Prepare & hand over cargo',
     }),
@@ -896,15 +919,20 @@ test('buyer checkout explains gate, receiver, packing failure, fresh preview and
   });
   await page.goto('http://127.0.0.1:3200/profile');
   await state.asBuyer();
+  await expandOrderSections(page);
   await page.goto('http://127.0.0.1:3200/checkout');
   const pay = page.getByRole('button', { name: 'Pay 20% Advance (Demo)' }),
     bank = page.getByRole('button', { name: 'Open direct bank checkout' });
   await expect(pay).toHaveAccessibleDescription(/at least two characters/);
+  await page
+    .locator('summary')
+    .filter({ hasText: 'All checkout checks' })
+    .click();
   await page.getByLabel('Delivery address', { exact: true }).fill('Gate');
   await expect(pay).toHaveAccessibleDescription(/at least five characters/);
   await page.getByLabel('Saved Gates / Warehouses').selectOption(gate);
   await expect(pay).toHaveAccessibleDescription(
-    /Seller: repair and save the listing packing declaration/,
+    /Seller: correct the listing packing declaration/,
   );
   await expect(bank).toHaveAccessibleDescription(/named delivery receiver/);
   const receiver = page.getByRole('region', {
@@ -1005,6 +1033,7 @@ test('Vendor Profile defaults and Order pickup/delivery corrections remain separ
     expectedUpdatedAt: null,
   });
   await page.goto(`http://127.0.0.1:3200/orders/${order}/fulfilment`);
+  await expandOrderSections(page);
   const contacts = page.getByRole('region', {
     name: 'Shipment operational contacts',
   });
@@ -1033,6 +1062,7 @@ test('Vendor Profile defaults and Order pickup/delivery corrections remain separ
     'Future dispatcher',
   );
   await state.asBuyer();
+  await expandOrderSections(page);
   await expect(
     contacts.getByRole('button', { name: 'Edit booked pickup contact' }),
   ).toHaveCount(0);
@@ -1081,28 +1111,28 @@ test('onboarding requires India mobile, saves both private defaults and retries 
     emailOnly: true,
   });
   await page.goto('http://127.0.0.1:3200/onboarding');
-  await page.getByPlaceholder('e.g. Shivendra Singh').fill('Setup Dispatcher');
   await page
-    .getByPlaceholder('e.g. Kushwah Agri Traders & Mandi Suppliers')
+    .getByRole('textbox', { name: 'Your name (required)' })
+    .fill('Setup Dispatcher');
+  await page
+    .getByRole('textbox', { name: 'Business name (required)' })
     .fill('Setup Traders');
-  const phone = page.getByLabel(
-    'Operational pickup / delivery phone (required)',
-  );
+  const phone = page.getByLabel('Business contact number (required)');
   await phone.fill('1234');
-  await page.getByRole('button', { name: /Complete Setup/ }).click();
+  await page.getByRole('button', { name: 'Continue to locations' }).click();
   await expect(
     page.getByText(/Enter a valid 10-digit Indian mobile/),
   ).toBeVisible();
   expect(state.writes).toHaveLength(0);
   await phone.fill('98765 43210');
-  await page.getByRole('button', { name: /Complete Setup/ }).click();
+  await page.getByRole('button', { name: 'Continue to locations' }).click();
   await expect(
     page
       .getByRole('alert')
       .filter({ hasText: 'Controlled lost default response' }),
   ).toBeVisible();
   await expect(phone).toHaveValue('98765 43210');
-  await page.getByRole('button', { name: /Complete Setup/ }).click();
+  await page.getByRole('button', { name: 'Continue to locations' }).click();
   await expect(page).toHaveURL(/\/profile\?setup=gates$/);
   expect(
     state.writes.filter((w) => w.path === '/api/v1/businesses'),
@@ -1116,6 +1146,9 @@ test('onboarding requires India mobile, saves both private defaults and retries 
   expect(state.defaults.get(seller + 'DELIVERY')?.phone_e164).toBe(
     '+919876543210',
   );
+  await page
+    .getByRole('link', { name: 'Manage profile & contacts', exact: true })
+    .click();
   const account = page.getByRole('region', { name: 'Your account' });
   await expect(account).toContainText(
     'Account phone not set — sign-in uses email.',
@@ -1234,6 +1267,7 @@ test('onboarding requires India mobile, saves both private defaults and retries 
   );
   // Defaults never rewrote the existing shipment snapshot.
   await page.goto(`http://127.0.0.1:3200/orders/${order}/fulfilment`);
+  await expandOrderSections(page);
   await expect(
     page.getByText('Name: Booked dispatcher', { exact: true }),
   ).toBeVisible();
@@ -1393,6 +1427,7 @@ test('shared contact controls recover from API errors, support keyboard edits an
     ),
   ).toBe(true);
   await state.asBuyer();
+  await expandOrderSections(page);
   const delivery = page.getByRole('region', {
     name: 'Business delivery contact',
     exact: true,
@@ -1483,28 +1518,33 @@ test('seller confirms server packing without retyping totals, preserves state on
     return route.fallback();
   });
   await page.goto('http://127.0.0.1:3200/dashboard/seller');
-  await expect(
-    page.getByRole('button', { name: 'Selling (Supplier Hub)' }),
-  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Selling' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await page.reload();
-  await expect(
-    page.getByRole('button', { name: 'Selling (Supplier Hub)' }),
-  ).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Buying (Procurement Desk)' }).click();
+  await expect(page.getByRole('button', { name: 'Selling' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.getByRole('button', { name: 'Buying' }).click();
   await expect(page).toHaveURL(/dashboard\?tab=buying$/);
-  await expect(
-    page.getByRole('button', { name: 'Buying (Procurement Desk)' }),
-  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Buying' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await page.goBack();
-  await expect(
-    page.getByRole('button', { name: 'Selling (Supplier Hub)' }),
-  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Selling' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await page
     .getByRole('navigation', { name: 'Main navigation' })
     .getByRole('link', { name: 'Orders & Freight', exact: true })
     .click();
-  await page.getByRole('link', { name: 'View Tracking', exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/orders/${order}$`));
+  await page.getByRole('link', { name: 'Prepare pickup', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/orders/${order}(?:\\?|#|$)`));
+  await expandOrderSections(page);
   await expect(
     page.getByRole('link', { name: 'Prepare cargo for pickup' }),
   ).toHaveCount(0);
@@ -1580,6 +1620,7 @@ test('order detail issues the exact receipt PIN without email and reads Driver c
 }) => {
   const state = await fixture(page, 'CARRIER');
   await page.goto(`http://127.0.0.1:3200/orders/${order}/fulfilment`);
+  await expandOrderSections(page);
   await expect(
     page.getByRole('heading', {
       name: 'Prepare & hand over cargo',
@@ -1587,6 +1628,7 @@ test('order detail issues the exact receipt PIN without email and reads Driver c
     }),
   ).toBeVisible();
   await state.asBuyer();
+  await expandOrderSections(page);
   let delivered = false;
   await page.route(`**/api/v1/orders/${order}*`, (route) =>
     route.fulfill({
@@ -1653,8 +1695,11 @@ test('order detail issues the exact receipt PIN without email and reads Driver c
     },
   );
   await page.goto(`http://127.0.0.1:3200/orders/${order}`);
+  await expandOrderSections(page);
   const panel = page.getByRole('region', { name: 'Pending delivery receipt' });
-  await panel.getByRole('button', { name: /Issue this consignment/ }).click();
+  await panel
+    .getByRole('button', { name: /Generate delivery PIN|Replace delivery PIN/ })
+    .click();
   await expect(panel.getByText('600123', { exact: true })).toBeVisible();
   await expect(panel.getByRole('checkbox')).toHaveCount(0);
   await expect(panel.getByLabel('Buyer email action code')).toHaveCount(0);
@@ -1664,9 +1709,9 @@ test('order detail issues the exact receipt PIN without email and reads Driver c
     .getByRole('button', { name: 'Refresh receipt status', exact: true })
     .click();
   await expect(
-    panel.getByText(
-      'No pending deliveries remain in the current server state.',
-    ),
+    page
+      .getByRole('region', { name: 'Verified delivery receipts' })
+      .getByText('Receipt confirmed', { exact: true }),
   ).toBeVisible();
   expect(
     state.writes.filter(
@@ -1686,6 +1731,7 @@ async function receiptAssignmentFixture(
 ) {
   const state = await fixture(page, 'CARRIER');
   await page.goto(`http://127.0.0.1:3200/orders/${order}/fulfilment`);
+  await expandOrderSections(page);
   await expect(
     page.getByRole('heading', {
       name: 'Prepare & hand over cargo',
@@ -1693,6 +1739,7 @@ async function receiptAssignmentFixture(
     }),
   ).toBeVisible();
   await state.asBuyer();
+  await expandOrderSections(page);
   const a = '550e8400-e29b-41d4-a716-446655440080',
     firstTrip = '550e8400-e29b-41d4-a716-446655440081',
     otherTrip = '550e8400-e29b-41d4-a716-446655440082',
@@ -1770,6 +1817,7 @@ async function receiptAssignmentFixture(
     }),
   );
   await page.goto(`http://127.0.0.1:3200/orders/${order}`);
+  await expandOrderSections(page);
   return {
     state,
     otherTrip,
@@ -1789,7 +1837,9 @@ for (const kind of ['missing', 'ambiguous'] as const)
         .filter({ hasText: "Refresh this delivery's assignment" }),
     ).toBeVisible();
     await expect(
-      page.getByRole('button', { name: /Issue this consignment/ }),
+      page.getByRole('button', {
+        name: /Generate delivery PIN|Replace delivery PIN/,
+      }),
     ).toHaveCount(0);
     await expect(
       page.getByRole('button', {
@@ -1824,7 +1874,9 @@ test('receipt ignores cancelled history and sends its code request only to the u
       }),
     });
   });
-  await page.getByRole('button', { name: /Issue this consignment/ }).click();
+  await page
+    .getByRole('button', { name: /Generate delivery PIN|Replace delivery PIN/ })
+    .click();
   await expect(page.getByText('600123', { exact: true })).toBeVisible();
   expect(targets).toEqual([
     `/api/v1/trips/${trip}/consignments/${cargo}/delivery-code`,
@@ -1857,7 +1909,9 @@ test('late old-trip code is retired when the exact cargo is reassigned during is
   const requested = page.waitForRequest(
     `**/trips/${trip}/consignments/${cargo}/delivery-code`,
   );
-  await page.getByRole('button', { name: /Issue this consignment/ }).click();
+  await page
+    .getByRole('button', { name: /Generate delivery PIN|Replace delivery PIN/ })
+    .click();
   await requested;
   scope.setTrip(scope.otherTrip);
   const refreshed = page.waitForResponse(`**/api/v1/orders/${order}*`);
@@ -1870,9 +1924,11 @@ test('late old-trip code is retired when the exact cargo is reassigned during is
   ).toBeVisible();
   await page
     .getByRole('radio', { name: `Select delivery ${cargo}`, exact: true })
-    .check();
+    .click();
   await expect(
-    page.getByRole('button', { name: /Issue this consignment/ }),
+    page.getByRole('button', {
+      name: /Generate delivery PIN|Replace delivery PIN/,
+    }),
   ).toBeEnabled();
   const oldResult = page.waitForResponse(
     `**/trips/${trip}/consignments/${cargo}/delivery-code`,
@@ -1880,7 +1936,9 @@ test('late old-trip code is retired when the exact cargo is reassigned during is
   release();
   await oldResult;
   await expect(page.getByText('600123', { exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: /Issue this consignment/ }).click();
+  await page
+    .getByRole('button', { name: /Generate delivery PIN|Replace delivery PIN/ })
+    .click();
   await expect(page.getByText('654321', { exact: true })).toBeVisible();
   await expect(page.getByText('600123', { exact: true })).toHaveCount(0);
 });
@@ -1890,6 +1948,7 @@ test('buyer explicitly selects the second pending delivery, keeps its PIN on reo
 }) => {
   const state = await fixture(page, 'CARRIER');
   await page.goto(`http://127.0.0.1:3200/orders/${order}/fulfilment`);
+  await expandOrderSections(page);
   await expect(
     page.getByRole('heading', {
       name: 'Prepare & hand over cargo',
@@ -1897,6 +1956,7 @@ test('buyer explicitly selects the second pending delivery, keeps its PIN on reo
     }),
   ).toBeVisible();
   await state.asBuyer();
+  await expandOrderSections(page);
   const secondCargo = '550e8400-e29b-41d4-a716-446655440090';
   const secondTrip = '550e8400-e29b-41d4-a716-446655440091';
   let reversed = false,
@@ -1974,10 +2034,13 @@ test('buyer explicitly selects the second pending delivery, keeps its PIN on reo
     });
   });
   await page.goto(`http://127.0.0.1:3200/orders/${order}`);
+  await expandOrderSections(page);
   const panel = page.getByRole('region', { name: 'Pending delivery receipt' });
   await expect(panel.getByRole('radio')).toHaveCount(2);
   await expect(
-    panel.getByRole('button', { name: /Issue this consignment/ }),
+    panel.getByRole('button', {
+      name: /Generate delivery PIN|Replace delivery PIN/,
+    }),
   ).toHaveCount(0);
   await panel
     .getByRole('radio', { name: `Select delivery ${cargo}`, exact: true })
@@ -1989,7 +2052,9 @@ test('buyer explicitly selects the second pending delivery, keeps its PIN on reo
       exact: true,
     }),
   ).toBeChecked();
-  await panel.getByRole('button', { name: /Issue this consignment/ }).click();
+  await panel
+    .getByRole('button', { name: /Generate delivery PIN|Replace delivery PIN/ })
+    .click();
   await expect(panel.getByText('600123', { exact: true })).toBeVisible();
   reversed = true;
   await panel
@@ -2133,6 +2198,7 @@ test('seller financial views never mix goods with whole-order receipts; buyer si
     });
   });
   await page.goto(`http://127.0.0.1:3200/orders/${order}`);
+  await expandOrderSections(page);
   const ledger = page.getByRole('region', { name: 'Order financial scope' });
   await expect(ledger.getByText('Seller goods receivable')).toBeVisible();
   await expect(ledger.getByText('\u20b9200', { exact: true })).toBeVisible();
@@ -2154,6 +2220,7 @@ test('seller financial views never mix goods with whole-order receipts; buyer si
   await expect(dialog.getByText(/PRIVATE-WHOLE-ORDER/)).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await state.asBuyer();
+  await expandOrderSections(page);
   await expect(ledger.getByText('Buyer whole-order totals')).toBeVisible();
   await expect(ledger.getByText('\u20b91,300', { exact: true })).toBeVisible();
   await expect(ledger.getByText(/PRIVATE-WHOLE-ORDER/)).toBeVisible();
@@ -2267,6 +2334,7 @@ test('seller withheld freight and buyer unknown, estimated, accepted zero and ca
     }),
   );
   await page.goto(`http://127.0.0.1:3200/orders/${order}`);
+  await expandOrderSections(page);
   const ledger = page.getByRole('region', { name: 'Order financial scope' });
   await expect(ledger.getByText('Freight withheld — buyer-only')).toBeVisible();
   await expect(
@@ -2290,9 +2358,9 @@ test('seller withheld freight and buyer unknown, estimated, accepted zero and ca
             ? 'Accepted freight: \u20b90.00'
             : 'No active freight component';
     await expect(ledger.getByText(label, { exact: true })).toBeVisible();
-    const total = ledger.locator('div').filter({
-      has: page.getByText('Accepted landed total:', { exact: true }),
-    });
+    const total = ledger
+      .getByText('Accepted landed total:', { exact: true })
+      .locator('..');
     await expect(total).toContainText(
       next === 'ACCEPTED' ? '\u20b9100' : 'Unavailable',
     );
@@ -2417,6 +2485,7 @@ test('current assignment uses exact journey identity, survives incomplete displa
     });
   });
   await page.goto(`http://127.0.0.1:3200/orders/${order}`);
+  await expandOrderSections(page);
   const panel = page.getByRole('region', { name: 'Transport assignment' });
   await expect(
     panel.getByText(/awaiting Driver acknowledgement/),
@@ -2681,7 +2750,9 @@ test('existing-order shared advance rejects stale consent, resets on cancel and 
     advances = await advanceRoutes(page);
   await page.goto('http://127.0.0.1:3200/profile');
   await state.asBuyer();
+  await expandOrderSections(page);
   await page.goto(`http://127.0.0.1:3200/orders/${order}`);
+  await expandOrderSections(page);
   const open = page.getByRole('button', { name: 'Pay 20% Advance (Demo)' });
   await expect(open).toBeEnabled();
   await open.click();
@@ -2729,7 +2800,9 @@ test('historical existing-order NEFT advance preserves its amount and reconciles
     advances = await advanceRoutes(page, { lost: true, historical: true });
   await page.goto('http://127.0.0.1:3200/profile');
   await state.asBuyer();
+  await expandOrderSections(page);
   await page.goto(`http://127.0.0.1:3200/orders/${order}`);
+  await expandOrderSections(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page
     .getByRole('button', { name: 'Simulate advance (no real money)' })
@@ -2884,7 +2957,9 @@ for (const width of [1280, 390])
     );
     await page.goto('http://127.0.0.1:3200/profile');
     await state.asBuyer();
+    await expandOrderSections(page);
     await page.goto(`http://127.0.0.1:3200/orders/${order}`);
+    await expandOrderSections(page);
     const panel = page.getByRole('region', { name: 'Split delivery plans' });
     await panel
       .getByRole('button', { name: 'Plan multiple delivery gates' })

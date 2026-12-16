@@ -1,4 +1,5 @@
 'use client';
+import { useNotificationPresentation } from '@/i18n/notification-presentation';
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -28,8 +29,17 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@vt/ui/components/skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
+import {
+  useWorkflowLocale,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
 
 export default function NotificationsPage() {
+  const presentNotification = useNotificationPresentation();
+  const workflowLocale = useWorkflowLocale();
+
+  const vt = useWorkflowMessages();
+
   const router = useRouter();
   const { user, status } = useAuth();
   const { activeBusinessId } = useWorkspace();
@@ -210,25 +220,26 @@ export default function NotificationsPage() {
       {/* Breadcrumb Navigation */}
       <div className="space-y-2">
         <nav
-          aria-label="Breadcrumb"
+          aria-label={vt('m2bd873d6c734')}
           className="flex items-center gap-2 font-mono text-xs text-[#526A5B]"
         >
           <Link href="/" className="transition-colors hover:text-[#104426]">
-            Dashboard
+            {vt('m67b696468610')}
           </Link>
           <span>/</span>
-          <span className="font-bold text-[#112218]">Notifications Centre</span>
+          <span className="font-bold text-[#112218]">
+            {vt('m5bf7a0e50bba')}
+          </span>
         </nav>
 
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div>
             <h1 className="font-space flex items-center gap-2.5 text-2xl font-bold tracking-tight text-[#112218] sm:text-3xl">
               <Bell className="h-7 w-7 text-[#165B33]" />
-              Notifications &amp; Activity Centre
+              {vt('m7ce42f6886ba')}
             </h1>
             <p className="mt-1 font-sans text-sm text-[#475D50]">
-              Operational updates, consignment dispatch milestones,
-              counteroffers, and pricing allowance alerts.
+              {vt('m6ae369b2cb5c')}
             </p>
           </div>
 
@@ -241,7 +252,8 @@ export default function NotificationsPage() {
               className="h-8 shrink-0 self-start border border-[#D7E4DC] font-mono text-xs font-bold sm:self-auto"
             >
               <CheckCheck className="mr-1 h-3.5 w-3.5" />
-              Mark All as Read ({unreadCount ?? '?'})
+              {vt('m824cf25f55fc')}
+              {unreadCount ?? '?'})
             </Button>
           )}
         </div>
@@ -251,47 +263,49 @@ export default function NotificationsPage() {
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <div className="shadow-earth-sm space-y-1 rounded-lg border border-[#D7E4DC] bg-white p-4 font-mono">
           <span className="block text-[10px] text-[#526A5B] uppercase">
-            Total Alerts
+            {vt('m43ac1c2b6422')}
           </span>
           <div className="font-space num-tabular text-2xl font-bold text-[#112218]">
             {notifications.length}
           </div>
-          <span className="text-[11px] text-[#475D50]">Activity Events</span>
+          <span className="text-[11px] text-[#475D50]">
+            {vt('m1b899dc3781a')}
+          </span>
         </div>
 
         <div className="shadow-earth-sm space-y-1 rounded-lg border border-[#D7E4DC] bg-white p-4 font-mono">
           <span className="block text-[10px] text-[#526A5B] uppercase">
-            Unread Alerts
+            {vt('mc94f248cf828')}
           </span>
           <div className="font-space num-tabular text-2xl font-bold text-[#165B33]">
             {unreadCount ?? '?'}
           </div>
           <span className="text-[11px] font-bold text-[#165B33]">
-            Requires Attention
+            {vt('mc9c6c4bf0295')}
           </span>
         </div>
 
         <div className="shadow-earth-sm space-y-1 rounded-lg border border-[#D7E4DC] bg-white p-4 font-mono">
           <span className="block text-[10px] text-[#526A5B] uppercase">
-            Order Milestones
+            {vt('m7440b1bc6d8d')}
           </span>
           <div className="font-space num-tabular text-2xl font-bold text-[#15803D]">
             {orderCount}
           </div>
           <span className="text-[11px] text-[#526A5B]">
-            Transit &amp; Deliveries
+            {vt('mfa5686fbb9a6')}
           </span>
         </div>
 
         <div className="shadow-earth-sm space-y-1 rounded-lg border border-[#D7E4DC] bg-white p-4 font-mono">
           <span className="block text-[10px] text-[#526A5B] uppercase">
-            Commercial Offers
+            {vt('mb45984d1f099')}
           </span>
           <div className="font-space num-tabular text-2xl font-bold text-[#104426]">
             {negotiationCount}
           </div>
           <span className="text-[11px] text-[#526A5B]">
-            Counteroffers &amp; Quotations
+            {vt('m0930cd0a3247')}
           </span>
         </div>
       </div>
@@ -307,7 +321,8 @@ export default function NotificationsPage() {
               : 'border-transparent text-[#526A5B] hover:text-[#112218]'
           }`}
         >
-          All ({notifications.length})
+          {vt('m6ddbebadc070')}
+          {notifications.length})
         </button>
 
         <button
@@ -319,7 +334,8 @@ export default function NotificationsPage() {
               : 'border-transparent text-[#526A5B] hover:text-[#112218]'
           }`}
         >
-          Unread ({unreadCount ?? '?'})
+          {vt('m96ef1e5846b5')}
+          {unreadCount ?? '?'})
         </button>
 
         <button
@@ -331,7 +347,8 @@ export default function NotificationsPage() {
               : 'border-transparent text-[#526A5B] hover:text-[#112218]'
           }`}
         >
-          Inbound Freight ({inboundCount})
+          {vt('m286b9a0cfcab')}
+          {inboundCount})
         </button>
 
         <button
@@ -343,7 +360,8 @@ export default function NotificationsPage() {
               : 'border-transparent text-[#526A5B] hover:text-[#112218]'
           }`}
         >
-          Orders Received ({outboundCount})
+          {vt('m27fa5c96cba8')}
+          {outboundCount})
         </button>
 
         <button
@@ -355,7 +373,8 @@ export default function NotificationsPage() {
               : 'border-transparent text-[#526A5B] hover:text-[#112218]'
           }`}
         >
-          Orders ({orderCount})
+          {vt('m630c8aea16aa')}
+          {orderCount})
         </button>
 
         <button
@@ -367,7 +386,8 @@ export default function NotificationsPage() {
               : 'border-transparent text-[#526A5B] hover:text-[#112218]'
           }`}
         >
-          Negotiations &amp; RFQs ({negotiationCount})
+          {vt('m562401f2281c')}
+          {negotiationCount})
         </button>
 
         <button
@@ -379,7 +399,8 @@ export default function NotificationsPage() {
               : 'border-transparent text-[#526A5B] hover:text-[#112218]'
           }`}
         >
-          Pricing Allowance ({priceCount})
+          {vt('ma850554998c0')}
+          {priceCount})
         </button>
       </div>
 
@@ -389,14 +410,14 @@ export default function NotificationsPage() {
           role="alert"
           className="rounded-md border border-red-700 bg-red-50 p-4 text-sm text-red-900"
         >
-          Notifications could not be loaded.
+          {vt('m7cff07b5d772')}
           <Button
             variant="outline"
             size="sm"
             className="ml-3"
             onClick={() => void notificationsQuery.refetch()}
           >
-            Retry loading notifications
+            {vt('m8ef4ecf95b5c')}
           </Button>
         </div>
       )}
@@ -416,11 +437,11 @@ export default function NotificationsPage() {
         <div className="py-12">
           <EmptyState
             icon={Bell}
-            title="No Notifications in this View"
-            description="You are fully caught up! Active alerts for orders, proposals, and pricing will appear here."
+            title={vt('m75d1d81d3e01')}
+            description={vt('mcc5b5755fb95')}
             action={
               <Button asChild className="shadow-stamp font-bold">
-                <Link href="/">Back to Dashboard</Link>
+                <Link href="/">{vt('m97ba1d394fab')}</Link>
               </Button>
             }
           />
@@ -457,7 +478,7 @@ export default function NotificationsPage() {
                         </Badge>
                       )}
                       <strong className="font-space text-sm font-bold text-[#112218]">
-                        {n.title}
+                        {presentNotification(n).title}
                       </strong>
                       {!n.isRead && (
                         <span className="h-2 w-2 shrink-0 rounded-full bg-[#165B33]" />
@@ -471,11 +492,11 @@ export default function NotificationsPage() {
                     </div>
 
                     <p className="font-mono text-xs leading-relaxed text-[#475D50]">
-                      {n.message}
+                      {presentNotification(n).body}
                     </p>
 
                     <span className="block pt-0.5 font-mono text-[10px] text-[#526A5B]">
-                      {new Date(n.timestamp).toLocaleString('en-IN', {
+                      {new Date(n.timestamp).toLocaleString(workflowLocale, {
                         dateStyle: 'medium',
                         timeStyle: 'short',
                       })}
@@ -489,7 +510,8 @@ export default function NotificationsPage() {
                     variant="outline"
                     className="hidden h-8 shrink-0 border-[#D7E4DC] font-mono text-xs sm:inline-flex"
                   >
-                    Open <ArrowRight className="ml-1 h-3.5 w-3.5" />
+                    {vt('med077f3d8125')}{' '}
+                    <ArrowRight className="ml-1 h-3.5 w-3.5" />
                   </Button>
                 )}
               </CardContent>
@@ -497,10 +519,10 @@ export default function NotificationsPage() {
           ))}
         </div>
       )}
-      <nav aria-label="Notification pages" className="flex gap-3">
+      <nav aria-label={vt('md22e22a17f56')} className="flex gap-3">
         {cursor && (
           <Button variant="outline" onClick={() => setPageState(null)}>
-            Newest notifications
+            {vt('m8bfb3e336f9f')}
           </Button>
         )}
         {notificationsQuery.data?.nextCursor && (
@@ -514,14 +536,11 @@ export default function NotificationsPage() {
               })
             }
           >
-            Older notifications
+            {vt('ma503a8160702')}
           </Button>
         )}
       </nav>
-      <p className="text-xs">
-        Category totals apply to this page; unread count covers your entire
-        account.
-      </p>
+      <p className="text-xs">{vt('m375dc331bb51')}</p>
     </div>
   );
 }

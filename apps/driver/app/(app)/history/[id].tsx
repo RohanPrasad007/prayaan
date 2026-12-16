@@ -1,3 +1,5 @@
+import { useAuthStore } from '@/src/stores/useAuthStore';
+import { historyWeights } from '@/src/services/historyWeights';
 import {
   driverStatus,
   driverLocale,
@@ -12,7 +14,7 @@ import React, { useState, useCallback } from 'react';
 import { useInitialLoad } from '@/src/hooks/useInitialLoad';
 import { View, ScrollView, Image } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Truck, Clock, CheckCircle2, Archive } from 'lucide-react-native';
+import { Truck, Clock, CheckCircle2 } from 'lucide-react-native';
 import {
   ScreenWrapper,
   Header,
@@ -70,6 +72,10 @@ function getMilestoneTitle(type: string): string {
 }
 
 export default function PastTripDetailScreen() {
+  const driverId = useAuthStore((state) => state.driver?.driverId);
+  return <PastTripDetailScreenContent key={driverId || 'signed-out'} />;
+}
+function PastTripDetailScreenContent() {
   useAppLanguage();
 
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -169,13 +175,15 @@ export default function PastTripDetailScreen() {
   }
 
   const primaryCargo = shipment?.cargoItems[0];
-  const unit = primaryCargo?.unit || 'KG';
-  const pickupQty = quantities.find((q) => q.stage === 'pickup');
-  const deliveryQty = quantities.find((q) => q.stage === 'delivery');
-  const originWeight =
-    pickupQty?.measuredQuantity || primaryCargo?.expectedQuantity || 38000;
-  const deliveredWeight = deliveryQty?.measuredQuantity || originWeight;
-  const variance = deliveredWeight - originWeight;
+  const {
+    pickup: originWeight,
+    delivery: deliveredWeight,
+    variance,
+  } = historyWeights(quantities, trip.shipmentId);
+  const formatWeight = (value?: number) =>
+    value === undefined
+      ? driverCopy('Not recorded')
+      : `${value.toLocaleString(driverLocale())} kg`;
 
   return (
     <ScreenWrapper
@@ -183,7 +191,9 @@ export default function PastTripDetailScreen() {
       header={
         <Header
           title={driverCopy('Trip Dossier')}
-          subtitle={trip.tripId}
+          subtitle={driverCopy('Trip ID ends {value0}', {
+            value0: trip.tripId.slice(-8),
+          })}
           showBack
           onBack={() => router.back()}
           rightAction={
@@ -198,7 +208,12 @@ export default function PastTripDetailScreen() {
     >
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingBottom: 50 }}
+        contentContainerStyle={{
+          paddingBottom: 50,
+          width: '100%',
+          maxWidth: 720,
+          alignSelf: 'center',
+        }}
         showsVerticalScrollIndicator={false}
       >
         <Button
@@ -212,21 +227,11 @@ export default function PastTripDetailScreen() {
           }
         />
 
-        {/* 1. Local Archive Notice */}
-        <View className="bg-surface-subtle p-3 rounded-lg border border-outline mb-3">
-          <View className="flex-row items-center">
-            <Archive size={14} color="#4B6355" />
-            <Text className="text-[10px] font-mono-bold text-on-surface-variant uppercase ml-1.5">
-              {driverCopy('ARCHIVED LOCAL CORRIDOR DOSSIER')}
-            </Text>
-          </View>
-          <Text className="text-[11px] font-work text-on-surface-variant mt-1 leading-relaxed">
-            {driverCopy(
-              'Consignment record safely preserved in local device storage. Milestones, cargo scale entries, and consignee sign-off proofs are available offline.',
-            )}
-          </Text>
-        </View>
-
+        <Text className="text-sm font-work text-on-surface-variant my-3">
+          {driverCopy(
+            'Trip records. Refresh for the latest status; pending local milestones are labelled separately.',
+          )}
+        </Text>
         {/* 2. Corridor Header Card */}
         <Card level={2} className="mb-3">
           <View className="flex-row items-center justify-between pb-3 border-b border-outline">
@@ -269,7 +274,7 @@ export default function PastTripDetailScreen() {
             </Text>
             <Text className="text-[10px] font-mono text-on-surface-variant">
               {driverCopy('Completed: {value0}', {
-                value0: formatDateTime(trip.completedAt || trip.updatedAt),
+                value0: formatDateTime(trip.completedAt),
               })}
             </Text>
           </View>
@@ -326,6 +331,7 @@ export default function PastTripDetailScreen() {
         >
           <View className="p-2.5 bg-surface-subtle rounded border border-outline mb-3">
             <Text className="text-xs font-space-bold text-on-surface">
+              {shipment?.publicRef || trip.shipmentId} ·{' '}
               {primaryCargo?.description ||
                 driverCopy('Commercial Freight Consignment')}
             </Text>
@@ -347,7 +353,7 @@ export default function PastTripDetailScreen() {
                 {driverCopy('LOADED SCALE')}
               </Text>
               <Text className="text-sm font-mono-bold text-on-surface mt-0.5">
-                {originWeight.toLocaleString(driverLocale())} {unit}
+                {formatWeight(originWeight)}
               </Text>
             </View>
             <View className="items-center">
@@ -355,7 +361,7 @@ export default function PastTripDetailScreen() {
                 {driverCopy('DELIVERED SCALE')}
               </Text>
               <Text className="text-sm font-mono-bold text-on-surface mt-0.5">
-                {deliveredWeight.toLocaleString(driverLocale())} {unit}
+                {formatWeight(deliveredWeight)}
               </Text>
             </View>
             <View className="items-end">
@@ -365,10 +371,9 @@ export default function PastTripDetailScreen() {
               <Text
                 className={`text-sm font-mono-bold mt-0.5 ${variance === 0 ? 'text-status-confirmed' : 'text-primary'}`}
               >
-                {variance > 0
-                  ? driverCopy('+{value0}', { value0: variance })
-                  : variance}{' '}
-                {unit}
+                {variance === undefined
+                  ? driverCopy('Not recorded')
+                  : `${variance > 0 ? '+' : ''}${formatWeight(variance)}`}
               </Text>
             </View>
           </View>
@@ -472,8 +477,16 @@ export default function PastTripDetailScreen() {
                       </Text>
                       <View className="mt-1">
                         <Badge
-                          label={driverCopy('LOCAL PROOF')}
-                          variant="neutral"
+                          label={driverCopy(
+                            photo.syncStatus === 'confirmed'
+                              ? 'CONFIRMED'
+                              : 'LOCAL',
+                          )}
+                          variant={
+                            photo.syncStatus === 'confirmed'
+                              ? 'confirmed'
+                              : 'pending'
+                          }
                           size="sm"
                         />
                       </View>

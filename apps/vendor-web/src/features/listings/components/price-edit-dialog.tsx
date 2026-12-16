@@ -1,10 +1,8 @@
 'use client';
-
-import React, { useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
-import { DollarSign, Clock, AlertCircle, CheckCircle2 } from 'lucide-react';
-import { ProductListing } from '@/types/product';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { ProductListing } from '@/types/product';
 import { listingService } from '@/services';
+import { listingApiService } from '@/services/api/listing-api.service';
 import { useWorkspace } from '@/features/workspace/workspace-context';
 import {
   Dialog,
@@ -15,217 +13,282 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { rupeesToMinor } from '@/lib/money-adapter';
+import { useListingEditorState } from './listing-editor-state';
+import {
+  useWorkflowError,
+  useWorkflowLocale,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
 
 interface PriceEditDialogProps {
   product: ProductListing;
-  allowance: {
-    usedToday: number;
-    remainingToday: number;
-    limit: number;
-  };
+  allowance: { usedToday: number; remainingToday: number; limit: number };
   onPriceUpdated: () => void;
-  trigger?: React.ReactNode;
+  trigger?: ReactNode;
+  embedded?: boolean;
 }
-
-export function PriceEditDialog({
+export function PriceEditDialog(props: PriceEditDialogProps) {
+  const { activeBusinessId } = useWorkspace();
+  return (
+    <ScopedPriceEditor
+      key={`${activeBusinessId}:${props.product.id}`}
+      {...props}
+    />
+  );
+}
+function ScopedPriceEditor({
   product,
   allowance,
   onPriceUpdated,
   trigger,
+  embedded = false,
 }: PriceEditDialogProps) {
-  const [open, setOpen] = useState(false);
-  const [newPrice, setNewPrice] = useState<number>(
-    product.sellerAskingPricePerUnit,
-  );
+  const workflowLocale = useWorkflowLocale();
+
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const { activeBusinessId } = useWorkspace();
-  const priceMutation = useMutation({
-    mutationFn: (price: number) =>
-      listingService.updateListingPrice(product.id, price, activeBusinessId),
-    throwOnError: false,
-  });
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
-
-  const isLimitReached = allowance.remainingToday <= 0;
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (newPrice <= 0) {
-      setError('Asking price must be greater than zero.');
+  const [open, setOpen] = useState(false),
+    [discard, setDiscard] = useState(false),
+    [newPrice, setNewPrice] = useState(
+      String(product.sellerAskingPricePerUnit),
+    ),
+    [baseline, setBaseline] = useState(product.sellerAskingPricePerUnit),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(''),
+    [success, setSuccess] = useState('');
+  const lock = useRef(false),
+    alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const [needsRefresh, setNeedsRefresh] = useState(false);
+  const dirty = String(baseline) !== newPrice;
+  useListingEditorState('Price', dirty, busy);
+  const close = (next: boolean) => {
+    if (busy) return;
+    if (!next && dirty) {
+      setDiscard(true);
       return;
     }
-    if (newPrice === product.sellerAskingPricePerUnit) {
+    if (next) {
+      setNewPrice(String(product.sellerAskingPricePerUnit));
+      setBaseline(product.sellerAskingPricePerUnit);
+      setSuccess('');
+      setError('');
+    }
+    setOpen(next);
+  };
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (lock.current || needsRefresh) return;
+    setError('');
+    let value: number;
+    try {
+      value = rupeesToMinor(newPrice);
+      if (value <= 0) throw Error('Asking price must be greater than zero.');
+    } catch (reason) {
+      setError(
+        reason instanceof Error ? reason.message : 'Enter a valid price.',
+      );
+      return;
+    }
+    if (Number(newPrice) === baseline) {
       setError('New price must be different from the current asking price.');
       return;
     }
-
-    setError(null);
-    priceMutation.mutate(newPrice, {
-      onSuccess: () => {
-        setSuccess(
-          `Updated asking price to ₹${newPrice.toLocaleString()} / ${product.unit}.`,
+    if (
+      !Number.isFinite(allowance.remainingToday) ||
+      allowance.remainingToday <= 0
+    ) {
+      setError(
+        'No price edits are available. Refresh the allowance before retrying.',
+      );
+      return;
+    }
+    if (activeBusinessId !== product.sellerId) {
+      setError('Select this listing’s Seller business before saving.');
+      return;
+    }
+    lock.current = true;
+    setBusy(true);
+    setSuccess('');
+    try {
+      const saved = await listingService.updateListingPrice(
+        product.id,
+        Number(newPrice),
+        activeBusinessId,
+      );
+      if (!alive.current) return;
+      if (
+        saved.id !== product.id ||
+        saved.sellerId !== activeBusinessId ||
+        saved.sellerAskingPricePerUnit !== Number(newPrice)
+      )
+        throw Error(
+          'Price outcome could not be confirmed. Refresh before retrying.',
         );
-        onPriceUpdated();
-        setTimeout(() => {
-          setOpen(false);
-          setSuccess(null);
-        }, 1500);
-      },
-      onError: (err) =>
-        setError(err.message || 'Failed to update listing asking price.'),
-    });
+      setBaseline(saved.sellerAskingPricePerUnit);
+      setNewPrice(String(saved.sellerAskingPricePerUnit));
+      setSuccess(
+        `Updated asking price to ₹${saved.sellerAskingPricePerUnit.toLocaleString()} / ${product.unit}.`,
+      );
+      onPriceUpdated();
+    } catch (reason) {
+      if (
+        !(reason as { status?: number })?.status ||
+        ((reason as { status?: number }).status ?? 0) >= 500
+      )
+        setNeedsRefresh(true);
+      if (alive.current)
+        setError(
+          reason instanceof Error
+            ? reason.message
+            : 'Price could not be confirmed.',
+        );
+    } finally {
+      lock.current = false;
+      if (alive.current) setBusy(false);
+    }
   };
-
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        {trigger || (
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8 border border-[#D7E4DC] font-mono text-xs font-bold hover:border-[#165B33]"
+  const content = (
+    <div className="space-y-5">
+      <p className="text-sm">
+        {allowance.remainingToday} / {allowance.limit} {vt('m2e54e0c8840a')}
+      </p>
+      <p className="rounded-lg bg-green-50 p-3">
+        {vt('m52e2a1b1cc79')}{' '}
+        <strong>
+          ₹{baseline.toLocaleString(workflowLocale)} / {product.unit}
+        </strong>
+      </p>
+      {allowance.remainingToday <= 0 && (
+        <p role="status" className="text-sm">
+          {vt('m185d25314ee6')}
+        </p>
+      )}
+      <form noValidate onSubmit={submit} className="space-y-4">
+        <label
+          htmlFor={`price-${product.id}`}
+          className="block text-sm font-semibold"
+        >
+          {vt('m1ac65ed646f0')} {product.unit})
+        </label>
+        <Input
+          id={`price-${product.id}`}
+          type="number"
+          min="0"
+          step="0.01"
+          inputMode="decimal"
+          value={newPrice}
+          onChange={(event) => setNewPrice(event.target.value)}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? `price-error-${product.id}` : undefined}
+        />
+        {error && (
+          <p
+            id={`price-error-${product.id}`}
+            role="alert"
+            className="text-sm text-destructive"
           >
-            <DollarSign className="mr-1 h-3.5 w-3.5 text-[#165B33]" />
-            Edit Price
+            {workflowError(error)}
+          </p>
+        )}
+        <p role="status" className="text-sm">
+          {busy
+            ? vt('m4f5dbddf2582')
+            : dirty
+              ? vt('mccb79d980077')
+              : success || vt('m9262935ab05d')}
+        </p>
+        <Button
+          type="submit"
+          disabled={busy || needsRefresh || allowance.remainingToday <= 0}
+        >
+          {busy ? vt('mf8a56837235b') : vt('mcf7c46ea4f06')}
+        </Button>
+        {needsRefresh && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={async () => {
+              if (lock.current) return;
+              lock.current = true;
+              setBusy(true);
+              try {
+                const current = await listingApiService.getListingForManagement(
+                  product.id,
+                  activeBusinessId,
+                );
+                if (!alive.current) return;
+                setBaseline(current.sellerAskingPricePerUnit);
+                setNewPrice(String(current.sellerAskingPricePerUnit));
+                setNeedsRefresh(false);
+                setError('');
+                setSuccess(
+                  'Current server price loaded. Review the allowance before saving again.',
+                );
+                onPriceUpdated();
+              } catch (reason) {
+                if (alive.current)
+                  setError(
+                    reason instanceof Error
+                      ? reason.message
+                      : 'Refresh failed.',
+                  );
+              } finally {
+                lock.current = false;
+                if (alive.current) setBusy(false);
+              }
+            }}
+          >
+            {vt('mae6eccf8dd0f')}
           </Button>
         )}
+      </form>
+    </div>
+  );
+  if (embedded) return content;
+  return (
+    <Dialog open={open} onOpenChange={close}>
+      <DialogTrigger asChild>
+        {trigger || <Button variant="outline">{vt('m21b73bba5d7c')}</Button>}
       </DialogTrigger>
-
-      <DialogContent className="max-w-md border border-[#165B33] bg-[#F6F9F7] p-6">
+      <DialogContent className="max-w-xl">
         <DialogHeader>
-          <DialogTitle className="font-space flex items-center justify-between text-lg font-bold text-[#112218]">
-            <span className="flex items-center gap-2">
-              <DollarSign className="h-5 w-5 text-[#165B33]" />
-              Update Asking Price
-            </span>
-            <Badge
-              variant={isLimitReached ? 'destructive' : 'outline'}
-              className="font-mono text-xs"
-            >
-              {allowance.remainingToday} / {allowance.limit} Edits Left Today
-            </Badge>
+          <DialogTitle>
+            {vt('m5782c5a214a7')} {product.title}
           </DialogTitle>
         </DialogHeader>
-
-        <div className="space-y-4 pt-1">
-          {/* Current listing summary */}
-          <div className="space-y-1 rounded border border-[#D7E4DC] bg-[#F0F5F2] p-3 font-mono text-xs">
-            <div className="flex justify-between">
-              <span className="text-[#526A5B]">Commodity:</span>
-              <strong className="text-[#112218]">{product.title}</strong>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-[#526A5B]">Current Asking Price:</span>
-              <strong className="num-tabular text-sm text-[#104426]">
-                ₹{product.sellerAskingPricePerUnit.toLocaleString()} /{' '}
-                {product.unit}
-              </strong>
-            </div>
-            {product.marketBenchmark && (
-              <div className="flex justify-between border-t border-[#D7E4DC] pt-1">
-                <span className="text-[#526A5B]">APMC Benchmark:</span>
-                <span className="text-[#15803D]">
-                  ₹{product.marketBenchmark.pricePerUnit.toLocaleString()} /{' '}
-                  {product.marketBenchmark.unit}
-                </span>
-              </div>
-            )}
-          </div>
-
-          {/* Feedback messages */}
-          {error && (
-            <Alert variant="destructive">
-              <AlertCircle className="h-4 w-4" />
-              <div>
-                <AlertTitle className="font-mono text-xs font-bold uppercase">
-                  Update Blocked
-                </AlertTitle>
-                <AlertDescription className="text-xs">{error}</AlertDescription>
-              </div>
-            </Alert>
-          )}
-
-          {success && (
-            <Alert
-              variant="success"
-              className="border border-[#15803D] bg-[#F4F9F4]"
+        {discard && (
+          <section className="space-y-3 rounded-lg border bg-amber-50 p-4">
+            <p>{vt('m579c5dabf38c')}</p>
+            <Button onClick={() => setDiscard(false)}>
+              {vt('me76fd2add010')}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setNewPrice(String(baseline));
+                setDiscard(false);
+                setOpen(false);
+              }}
             >
-              <CheckCircle2 className="h-4 w-4 text-[#15803D]" />
-              <div>
-                <AlertTitle className="font-mono text-xs font-bold text-[#15803D] uppercase">
-                  Success
-                </AlertTitle>
-                <AlertDescription className="text-xs text-[#112218]">
-                  {success}
-                </AlertDescription>
-              </div>
-            </Alert>
-          )}
-
-          {/* Daily Limit Warning if limit reached */}
-          {isLimitReached ? (
-            <Alert
-              variant="warning"
-              className="border border-[#D97706] bg-[#FFFBEB]"
-            >
-              <Clock className="h-4 w-4 text-[#D97706]" />
-              <div>
-                <AlertTitle className="font-mono text-xs font-bold text-[#B45309] uppercase">
-                  Daily Manual Price Limit Reached (2/2)
-                </AlertTitle>
-                <AlertDescription className="text-xs text-[#475D50]">
-                  Under PRD rules, vendors are restricted to 2 manual price
-                  updates per IST calendar day to maintain marketplace benchmark
-                  stability. Next update window opens tomorrow at 00:00 IST.
-                </AlertDescription>
-              </div>
-            </Alert>
-          ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="space-y-1">
-                <label className="block font-mono text-xs font-bold text-[#475D50] uppercase">
-                  New Asking Price (₹ per {product.unit})
-                </label>
-                <Input
-                  type="number"
-                  min={1}
-                  value={newPrice}
-                  onChange={(e) => setNewPrice(Number(e.target.value))}
-                  className="border border-[#D7E4DC] font-mono text-base font-bold text-[#112218]"
-                  required
-                />
-              </div>
-
-              <div className="rounded border border-[#D7E4DC] bg-white p-2.5 font-mono text-[11px] text-[#526A5B]">
-                Note: Updating this price consumes 1 of your {allowance.limit}{' '}
-                daily price updates. Counteroffers and RFQ negotiations do not
-                consume this allowance.
-              </div>
-
-              <div className="flex gap-2 pt-2">
-                <Button
-                  type="submit"
-                  className="shadow-stamp flex-1 font-bold"
-                  disabled={priceMutation.isPending || isLimitReached}
-                >
-                  {priceMutation.isPending
-                    ? 'Saving New Price...'
-                    : 'Confirm Price Update'}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setOpen(false)}
-                  disabled={priceMutation.isPending}
-                >
-                  Cancel
-                </Button>
-              </div>
-            </form>
-          )}
-        </div>
+              {vt('mf9bfa3dc7c8f')}
+            </Button>
+          </section>
+        )}
+        <div hidden={discard}>{content}</div>
+        <Button variant="outline" onClick={() => close(false)} disabled={busy}>
+          {vt('m11a6767d5674')}
+        </Button>
       </DialogContent>
     </Dialog>
   );

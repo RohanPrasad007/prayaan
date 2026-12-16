@@ -1,5 +1,7 @@
 # Driver device testing path
 
+Install the standalone test APK from [Prayaan Driver](https://prayaan-driver.vercel.app/driver.html). Confirm the release API is `https://prayaan-api.vercel.app`.
+
 VT has one connected release target. The driver always uses its API adapters;
 `EXPO_PUBLIC_VT_API_BASE_URL` must point to that target's HTTPS API
 origin. A Vercel protection bypass must never be embedded in the mobile app.
@@ -86,8 +88,8 @@ build. Use a physical Android device for final hardware behavior.
 
 ## Expo EAS access and builds
 
-EAS CLI is logged in as `lakshay5280`, and `apps/driver` is linked to the new
-`@lakshay5280/vt-driver` Expo project. `apps/driver/eas.json` defines the
+Sign in with your own Expo account. The Driver workspace is linked to the organization’s
+`@lakshay52800/vt-driver` Expo project. `apps/driver/eas.json` defines the
 `vt-test` profile with the single target API URL. Old demo-KYC flags have no approval effect; independent Admin document/entity approval is required.
 Run
 `npx eas-cli@latest build --platform android --profile vt-test` from
@@ -105,7 +107,7 @@ enables `developmentClient`, and includes `expo-dev-client`. Run
 `apps/driver` with the same live API settings (PowerShell):
 
 ```powershell
-$env:EXPO_PUBLIC_VT_API_BASE_URL = 'https://vt-api-git-staging-akuma-lakshays-projects.vercel.app'
+$env:EXPO_PUBLIC_VT_API_BASE_URL = 'https://prayaan-api.vercel.app'
 npx expo start --dev-client
 ```
 

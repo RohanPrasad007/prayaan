@@ -9,7 +9,7 @@ import { useAuth } from '@/features/auth/auth-context';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Field, FieldError, FieldLabel } from '@vt/ui/components/field';
+import { Field, FieldError, FieldLabel } from '@/i18n/field';
 import {
   weightService,
   signedRupees,
@@ -17,6 +17,11 @@ import {
   type WeightSnapshot,
   type WeightAgreement,
 } from './service';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
 
 type Props = {
   consignmentId: string;
@@ -37,6 +42,11 @@ export function ConsignmentWeight(props: Props) {
   );
 }
 function WeightPanel({ viewer, ...props }: Props & { viewer: string }) {
+  const workflowError = useWorkflowError();
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const [notice, setNotice] = useState(''),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
@@ -97,17 +107,13 @@ function WeightPanel({ viewer, ...props }: Props & { viewer: string }) {
   };
   return (
     <section
-      aria-label="Weight measurements and agreements"
+      aria-label={vt('mc1398d81715d')}
       className="mt-4 flex flex-col gap-4 rounded border p-4"
     >
-      <h3 className="font-semibold">Weight measurements and agreements</h3>
-      <p>
-        Compare ordered → loaded separately from loaded → unloaded. Driver
-        reports are not certified scale readings. Operational Fleet review and
-        commercial agreement are separate.
-      </p>
+      <h3 className="font-semibold">{vt('mc1398d81715d')}</h3>
+      <p>{vt('m6a974f7ebecf')}</p>
       {!allowed ? (
-        <p>Sign in and select this transaction’s Buyer or Seller business.</p>
+        <p>{vt('mf26b1635f07e')}</p>
       ) : (
         <>
           <Button
@@ -117,14 +123,14 @@ function WeightPanel({ viewer, ...props }: Props & { viewer: string }) {
               void query.refetch();
             }}
           >
-            Refresh weight records
+            {vt('m2f1e31737e9d')}
           </Button>
           {query.isPending ? (
-            <p role="status">Loading measurements and policy history…</p>
+            <p role="status">{vt('m5b924d2b7478')}</p>
           ) : query.isError ? (
             <p role="alert">
-              Weight records unavailable. {query.error.message} Refresh before
-              acting.
+              {vt('mbd365f0ceec4')} {workflowError(query.error.message)}{' '}
+              {vt('m0f0c929910e3')}
             </p>
           ) : query.data ? (
             <WeightDetails
@@ -134,8 +140,8 @@ function WeightPanel({ viewer, ...props }: Props & { viewer: string }) {
               act={act}
             />
           ) : null}
-          {error && <p role="alert">{error}</p>}
-          {notice && <p role="status">{notice}</p>}
+          {error && <p role="alert">{workflowError(error)}</p>}
+          {notice && <p role="status">{workflowText(notice)}</p>}
         </>
       )}
     </section>
@@ -148,6 +154,8 @@ function WeightDetails({
   act,
   ...props
 }: Props & { data: WeightSnapshot; busy: boolean; act: Act }) {
+  const vt = useWorkflowMessages();
+
   const ownSide =
     props.businessId === props.buyerBusinessId
       ? 'buyer_approved_by'
@@ -158,38 +166,40 @@ function WeightDetails({
   );
   return (
     <>
-      <h4 className="font-semibold">Tolerance policy versions</h4>
-      {!data.activePolicyId && (
-        <p>
-          No jointly approved active tolerance. There is no default acceptance
-          percentage; nonzero unconfigured variance requires review.
-        </p>
-      )}
+      <h4 className="font-semibold">{vt('m5dfeec36009a')}</h4>
+      {!data.activePolicyId && <p>{vt('m7cb6102ae3f9')}</p>}
       {data.policies.map((p) => (
         <article
           key={p.id}
           className="flex flex-col gap-2 rounded border p-3"
-          aria-label={`Policy version ${p.version}`}
+          aria-label={vt('mfa52cda83ae6', { v0: p.version })}
         >
           <p>
-            Policy v{p.version} · {p.status} · Commodity {p.commodity_id}
+            {vt('m06eebad52f0b')}
+            {p.version} · {p.status} {vt('m551ab4888414')} {p.commodity_id}
           </p>
           <p>
-            Ordered → loaded: {(p.ordered_to_loaded_bp / 100).toFixed(2)}% ·
-            Loaded → unloaded: {(p.loaded_to_unloaded_bp / 100).toFixed(2)}%
+            {vt('m6be481ab3a25')} {(p.ordered_to_loaded_bp / 100).toFixed(2)}
+            {vt('md14203e9ce63')} {(p.loaded_to_unloaded_bp / 100).toFixed(2)}%
           </p>
           <p>
-            Buyer approval: {p.buyer_approved_by ? 'Recorded' : 'Awaiting'} ·
-            Seller approval: {p.seller_approved_by ? 'Recorded' : 'Awaiting'} ·
-            Proposed {p.proposed_at}
-            {p.accepted_at ? ` · Accepted ${p.accepted_at}` : ''}
+            {vt('m24b6a9da6352')}{' '}
+            {p.buyer_approved_by ? vt('mc7175fa7a0db') : vt('m1f51cd84779f')}{' '}
+            {vt('m214c4b38dff6')}{' '}
+            {p.seller_approved_by ? vt('mc7175fa7a0db') : vt('m1f51cd84779f')}{' '}
+            {vt('mb6abb3b42b34')} {p.proposed_at}
+            {p.accepted_at ? vt('m47cf9b02d2fa', { v0: p.accepted_at }) : ''}
           </p>
           {p.status === 'PENDING' && !p[ownSide] && (
             <ConfirmedAction
               key={`${p.id}:${p.version}:${p.status}:${p.buyer_approved_by}:${p.seller_approved_by}`}
               busy={busy}
-              label={`Approve policy v${p.version}`}
-              description={`I approve policy v${p.version}: ${p.ordered_to_loaded_bp} bp ordered-to-loaded and ${p.loaded_to_unloaded_bp} bp loaded-to-unloaded.`}
+              label={vt('md6782e16a60e', { v0: p.version })}
+              description={vt('m0c4df74e887e', {
+                v0: p.version,
+                v1: p.ordered_to_loaded_bp,
+                v2: p.loaded_to_unloaded_bp,
+              })}
               action={() =>
                 act(() =>
                   weightService.approvePolicy(
@@ -217,102 +227,90 @@ function WeightDetails({
           }
         />
       )}
-      {pending && (
-        <p>
-          A proposal is awaiting the other owner. Resolve it before proposing
-          another version.
-        </p>
-      )}
-      {closed && (
-        <p>
-          Delivered or cancelled cargo cannot receive a new tolerance proposal.
-        </p>
-      )}
-      <h4 className="font-semibold">Recorded measurements and evidence</h4>
-      {!data.measurements.length && (
-        <p>
-          No load or unload recorded. Delivered weight is unknown, not zero.
-        </p>
-      )}
+      {pending && <p>{vt('m9b6eba49b983')}</p>}
+      {closed && <p>{vt('m6f334e27608e')}</p>}
+      <h4 className="font-semibold">{vt('md35b407f33d3')}</h4>
+      {!data.measurements.length && <p>{vt('mb242f5233080')}</p>}
       {!data.measurements.some((e) => e.kind === 'UNLOAD') &&
-        data.measurements.length > 0 && (
-          <p>No unload measurement yet; delivery quantity is not confirmed.</p>
-        )}
+        data.measurements.length > 0 && <p>{vt('m19e428dcad60')}</p>}
       {data.measurements.map((e) => (
         <article
           key={e.id}
-          aria-label={`${e.kind} measurement`}
+          aria-label={vt('mcbbb9432d3a7', { v0: e.kind })}
           className="flex flex-col gap-2 rounded border p-3"
         >
           <p>
             {e.split_drop
-              ? `Unloaded at approved drop ${e.split_drop.sequence + 1}`
+              ? vt('m8ac2621bbd3f', { v0: e.split_drop.sequence + 1 })
               : e.kind === 'LOAD'
-                ? 'Loaded at pickup'
-                : 'Unloaded at destination'}{' '}
-            · {e.status} · {e.created_at} · Measurement revision{' '}
+                ? vt('m0270e7ab49fc')
+                : vt('mcffd1c644591')}{' '}
+            · {e.status} · {e.created_at} {vt('mff39dc79e22b')}{' '}
             {e.correction_revision ?? 1}
           </p>
           <p>
-            Planned weight: {e.planned_weight_kg} kg · Reported net:{' '}
-            {e.actual_weight_kg} kg · Packages planned {e.planned_package_count}
-            , actual {e.actual_package_count}
+            {vt('m4c1602768e45')} {e.planned_weight_kg} {vt('m25cd21828d8f')}{' '}
+            {e.actual_weight_kg} {vt('m9daf14a40b6b')} {e.planned_package_count}
+            {vt('m6c469832892b')} {e.actual_package_count}
           </p>
           {e.weight_assessment ? (
             <>
               <p>
                 {e.split_drop_id
-                  ? 'Approved drop allocation baseline'
+                  ? vt('mf7a73acd81f4')
                   : e.weight_assessment.baseline_kind === 'ORDERED'
-                    ? 'Ordered baseline'
-                    : 'Actual loaded baseline'}
-                : {e.weight_assessment.baseline_weight_kg} kg · Signed variance{' '}
+                    ? vt('m55947c98e472')
+                    : vt('mc9defc585a1f')}
+                : {e.weight_assessment.baseline_weight_kg} {vt('mf529f2499ddf')}{' '}
                 {signedDecimal(e.weight_assessment.delta_weight_kg)} kg /{' '}
                 {signedDecimal(e.weight_assessment.delta_percent)}
                 {e.weight_assessment.delta_percent === null ? '' : '%'} ·{' '}
                 {e.weight_assessment.classification}
               </p>
               <p>
-                Assessment policy{' '}
+                {vt('m6fcb94745c12')}{' '}
                 {e.weight_assessment.policy_id
                   ? `v${e.weight_assessment.policy_version ?? 'unknown'} (${e.weight_assessment.policy_id})`
-                  : 'Unconfigured'}{' '}
-                · Source {e.weight_assessment.measurement_source} · Scale
-                precision{' '}
-                {e.weight_assessment.scale_precision_g ?? 'Unavailable'} g
+                  : vt('m4fc8ba68ea54')}{' '}
+                {vt('madc8d23a9bbc')} {e.weight_assessment.measurement_source}{' '}
+                {vt('m497ae23259a1')}{' '}
+                {e.weight_assessment.scale_precision_g ?? vt('mca1844969742')} g
               </p>
               <p>
-                Gross {e.weight_assessment.gross_weight_kg ?? 'Unavailable'} kg
-                · Tare {e.weight_assessment.tare_weight_kg ?? 'Unavailable'} kg
+                {vt('m0589b626717c')}{' '}
+                {e.weight_assessment.gross_weight_kg ?? vt('mca1844969742')}{' '}
+                {vt('mcd37e4bd0ad6')}{' '}
+                {e.weight_assessment.tare_weight_kg ?? vt('mca1844969742')} kg
               </p>
             </>
           ) : (
-            <p>Assessment unavailable. Do not infer tolerance or acceptance.</p>
+            <p>{vt('m00a790d7f060')}</p>
           )}
           {e.items.map((i) => (
             <p key={i.order_item_id}>
-              Order line {i.order_item_id}: baseline {i.planned_quantity} →
-              reported {i.actual_quantity}
+              {vt('m3a536a7f265b')} {i.order_item_id}
+              {vt('mbe98fd428109')} {i.planned_quantity} {vt('ma6bd4450b0fd')}{' '}
+              {i.actual_quantity}
             </p>
           ))}
           <p>
-            Evidence reference: {e.evidence_id ?? 'Not supplied'}. Driver
-            evidence files retain their Fleet/Driver access restrictions.
+            {vt('mc9d0bcc5319b')} {e.evidence_id ?? vt('m8b427d8a72e0')}
+            {vt('m3653fa057fe1')}
           </p>
-          {e.variance_note && <p>Variance note: {e.variance_note}</p>}
+          {e.variance_note && (
+            <p>
+              {vt('m9a91176022fa')} {e.variance_note}
+            </p>
+          )}
           <p>
-            Measurement reference: {e.id}. A partial unload or Fleet review does
-            not revise the invoice.
+            {vt('mdf4708e72a8f')} {e.id}
+            {vt('mad1514062392')}
           </p>
         </article>
       ))}
-      <h4 className="font-semibold">Commercial adjustment agreements</h4>
-      <p>
-        Signed INR paise is an explicit proposed adjustment. Positive/negative
-        values are preserved exactly. Even a jointly confirmed agreement does
-        not move money or alter the order or payment balance.
-      </p>
-      {!data.agreements.length && <p>No adjustment proposed.</p>}
+      <h4 className="font-semibold">{vt('md252c3ce2328')}</h4>
+      <p>{vt('m9869cd9dec3c')}</p>
+      {!data.agreements.length && <p>{vt('ma4f25a097c5d')}</p>}
       {data.agreements.map((a) => (
         <Agreement
           key={`${a.id}:${a.status}:${a.buyer_approved_by}:${a.seller_approved_by}`}
@@ -367,25 +365,39 @@ function Agreement({
   consignmentId: string;
   ownSide: 'buyer_approved_by' | 'seller_approved_by';
 }) {
+  const vt = useWorkflowMessages();
+
   return (
     <article
       className="flex flex-col gap-2 rounded border p-3"
-      aria-label={`Adjustment version ${a.version}`}
+      aria-label={vt('ma0b7dec7ef57', { v0: a.version })}
     >
       <p>
-        Adjustment v{a.version} · {a.status} · {signedRupees(a.amount_minor)} (
-        {a.amount_minor} paise)
+        {vt('m1e39b9f6f0c4')}
+        {a.version} · {a.status} · {signedRupees(a.amount_minor)} (
+        {a.amount_minor} {vt('mce6172dab9f1')}
       </p>
-      <p>Reason: {a.reason}</p>
-      <p>Measured event: {a.load_event_id}</p>
       <p>
-        Buyer approval: {a.buyer_approved_by ? 'Recorded' : 'Awaiting'} · Seller
-        approval: {a.seller_approved_by ? 'Recorded' : 'Awaiting'}
+        {vt('m3425d1086921')} {a.reason}
+      </p>
+      <p>
+        {vt('m0711de830ea2')} {a.load_event_id}
+      </p>
+      <p>
+        {vt('m24b6a9da6352')}{' '}
+        {a.buyer_approved_by ? vt('mc7175fa7a0db') : vt('m1f51cd84779f')}{' '}
+        {vt('m214c4b38dff6')}{' '}
+        {a.seller_approved_by ? vt('mc7175fa7a0db') : vt('m1f51cd84779f')}
       </p>
       {a.status === 'PROPOSED' && !a[ownSide] && (
         <ConfirmedAction
-          label={`Approve adjustment v${a.version}`}
-          description={`I approve adjustment v${a.version}: ${signedRupees(a.amount_minor)} (${a.amount_minor} paise), ${a.reason}.`}
+          label={vt('m3cd97e616c41', { v0: a.version })}
+          description={vt('m0f1e9aa6ca08', {
+            v0: a.version,
+            v1: signedRupees(a.amount_minor),
+            v2: a.amount_minor,
+            v3: a.reason,
+          })}
           busy={busy}
           action={() =>
             act(() =>
@@ -404,16 +416,16 @@ function Agreement({
           }
         />
       )}
-      <h5 className="font-semibold">Agreement audit</h5>
+      <h5 className="font-semibold">{vt('m87d2beadd9e3')}</h5>
       {a.events.length ? (
         a.events.map((e, i) => (
           <p key={i}>
-            {e.kind} · {e.created_at} · Business {e.business_id}
+            {e.kind} · {e.created_at} {vt('m4337ba5e397c')} {e.business_id}
             {e.note ? ` · ${e.note}` : ''}
           </p>
         ))
       ) : (
-        <p>No audit events returned.</p>
+        <p>{vt('m9808c7e594e2')}</p>
       )}
     </article>
   );
@@ -504,6 +516,8 @@ function PolicyForm({
     loadedToUnloadedBp: number;
   }) => Promise<void>;
 }) {
+  const vt = useWorkflowMessages();
+
   const id = useId();
   const f = useForm<z.infer<typeof tolerance>>({
     resolver: zodResolver(tolerance),
@@ -511,7 +525,7 @@ function PolicyForm({
   });
   return (
     <FormShell
-      title="Propose tolerance policy"
+      title={vt('me982516ca49d')}
       busy={busy}
       onSubmit={(e) => {
         void f.handleSubmit((v) =>
@@ -522,14 +536,9 @@ function PolicyForm({
         )(e);
       }}
     >
-      <p>
-        No default: enter explicitly agreed basis points; 100 bp = 1%. You
-        approve your business’s side; the other owner must approve this version.
-      </p>
+      <p>{vt('mf881b102cbb0')}</p>
       <Field>
-        <FieldLabel htmlFor={`${id}-ordered`}>
-          Ordered-to-loaded basis points
-        </FieldLabel>
+        <FieldLabel htmlFor={`${id}-ordered`}>{vt('md50f5f303ff3')}</FieldLabel>
         <Input
           id={`${id}-ordered`}
           {...f.register('orderedToLoadedBp')}
@@ -539,7 +548,7 @@ function PolicyForm({
       </Field>
       <Field>
         <FieldLabel htmlFor={`${id}-unloaded`}>
-          Loaded-to-unloaded basis points
+          {vt('me30630bbaeb6')}
         </FieldLabel>
         <Input
           id={`${id}-unloaded`}
@@ -560,13 +569,15 @@ function AdjustmentForm({
   eventLabel: string;
   submit: (v: z.infer<typeof adjustment>) => Promise<void>;
 }) {
+  const vt = useWorkflowMessages();
+
   const f = useForm<z.infer<typeof adjustment>>({
     resolver: zodResolver(adjustment),
     defaultValues: { amountMinor: '', reason: '' },
   });
   return (
     <FormShell
-      title={`Propose adjustment for ${eventLabel}`}
+      title={vt('mcc191208b928', { v0: eventLabel })}
       busy={busy}
       onSubmit={(e) => {
         void f.handleSubmit(submit)(e);
@@ -574,14 +585,14 @@ function AdjustmentForm({
     >
       <Field>
         <label>
-          Signed INR paise
+          {vt('mc80b88b776fa')}
           <Input {...f.register('amountMinor')} disabled={busy} />
         </label>
         <FieldError errors={[f.formState.errors.amountMinor]} />
       </Field>
       <Field>
         <label>
-          Adjustment reason
+          {vt('mef2f04d44d70')}
           <Textarea
             {...f.register('reason')}
             maxLength={1000}
@@ -600,13 +611,15 @@ function DisputeForm({
   busy: boolean;
   submit: (note: string) => Promise<void>;
 }) {
+  const vt = useWorkflowMessages();
+
   const f = useForm<z.infer<typeof dispute>>({
     resolver: zodResolver(dispute),
     defaultValues: { note: '' },
   });
   return (
     <FormShell
-      title="Dispute adjustment"
+      title={vt('ma0f9840ec594')}
       busy={busy}
       onSubmit={(e) => {
         void f.handleSubmit((v) => submit(v.note))(e);
@@ -614,7 +627,7 @@ function DisputeForm({
     >
       <Field>
         <label>
-          Dispute reason
+          {vt('m0ab1f277814e')}
           <Textarea {...f.register('note')} maxLength={1000} disabled={busy} />
         </label>
         <FieldError errors={[f.formState.errors.note]} />

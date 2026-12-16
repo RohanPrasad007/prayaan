@@ -12,6 +12,7 @@ import type {
   VendorLotPackingProfile,
 } from '@vt/api-contract';
 import { vtFetch } from '@/lib/api-client';
+import { useListingEditorState } from '@/features/listings/components/listing-editor-state';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@vt/ui/components/checkbox';
@@ -23,11 +24,17 @@ import {
   FieldLabel,
   FieldLegend,
   FieldSet,
-} from '@vt/ui/components/field';
+} from '@/i18n/field';
 import {
   NativeSelect,
   NativeSelectOption,
 } from '@vt/ui/components/native-select';
+import {
+  useWorkflowError,
+  useWorkflowLocale,
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
 
 const positiveDecimal = z
   .string()
@@ -116,6 +123,13 @@ function ScopedListingPackingFields({
   disabled?: boolean;
   linkedProfiles?: readonly VendorLotPackingProfile[];
 }) {
+  const workflowLocale = useWorkflowLocale();
+
+  const workflowError = useWorkflowError();
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const id = useId(),
     client = useQueryClient(),
     lock = useRef(false),
@@ -147,6 +161,7 @@ function ScopedListingPackingFields({
     resolver: zodResolver(profileSchema),
     defaultValues: profileDefaults,
   });
+  useListingEditorState('Packing profile', form.formState.isDirty, creating);
   const profiles = (query.data ?? []).filter(
     (p) => p.sale_unit_code === unit && p.seller_business_id === businessId,
   );
@@ -386,33 +401,26 @@ function ScopedListingPackingFields({
   };
   return (
     <FieldSet className="w-full min-w-0 shrink-0" disabled={busy}>
-      <FieldLegend>Packing Profiles &amp; Pack Size</FieldLegend>
+      <FieldLegend>{vt('me5b806254d93')}</FieldLegend>
       <FieldDescription>
-        Attach 1–20 profiles matching {unit || 'the listing sale unit'} and
-        choose one default. Enter actual outer dimensions and gross weight,
-        including packaging. Partial packs consume a whole package.
+        {vt('m453c647a2c81')} {unit || vt('m507e47e53c58')}{' '}
+        {vt('md85bb4b7a00f')}
       </FieldDescription>
-      {!unit && <p role="status">Select a sale unit first.</p>}
-      {query.isLoading && <p role="status">Loading your packing profiles…</p>}
+      {!unit && <p role="status">{vt('m9c83e50f9f6a')}</p>}
+      {query.isLoading && <p role="status">{vt('m5364a3e12bc2')}</p>}
       {query.isError && (
         <p role="alert">
-          Could not load packing profiles: {query.error.message}
+          {vt('m0bfe5cd067d1')} {workflowError(query.error.message)}
         </p>
       )}
-      {unavailable && (
-        <p role="alert">
-          A selected profile is missing or changed. Review its linked and
-          library versions below and explicitly choose a usable version before
-          saving.
-        </p>
-      )}
+      {unavailable && <p role="alert">{vt('md06a6a8e3a57')}</p>}
       <Button
         type="button"
         variant="outline"
         disabled={creating || !businessId || !unit}
         onClick={() => void query.refetch()}
       >
-        Refresh packing profiles
+        {vt('m05e4d436de38')}
       </Button>
       {/* These fields use vertical layout, not container queries. Avoid size
           containment dropping child layout boxes inside the listing dialog. */}
@@ -438,28 +446,33 @@ function ScopedListingPackingFields({
                   onCheckedChange={(checked) => toggle(p, checked === true)}
                 />
                 <FieldLabel htmlFor={`${id}-${p.id}`}>
-                  {p.name} · version {p.current_version} · {p.units_per_pack}{' '}
-                  {unit}
+                  {p.name} {vt('m01ed56b70902')} {p.current_version} ·{' '}
+                  {p.units_per_pack} {unit}
                   /pack
                 </FieldLabel>
               </div>
               <p>
-                Library version {p.current_version}:{' '}
-                {String(p.length_mm ?? 'unknown')} ×{' '}
-                {String(p.width_mm ?? 'unknown')} ×{' '}
-                {String(p.height_mm ?? 'unknown')} mm ·{' '}
-                {String(p.gross_weight_grams ?? 'unknown')} g gross/pack.
+                {vt('md62beb4cf8af')} {p.current_version}:{' '}
+                {String(p.length_mm ?? vt('mb23a6a8439c0'))} ×{' '}
+                {String(p.width_mm ?? vt('mb23a6a8439c0'))} ×{' '}
+                {String(p.height_mm ?? vt('mb23a6a8439c0'))}{' '}
+                {vt('medbf5a92da32')}{' '}
+                {String(p.gross_weight_grams ?? vt('mb23a6a8439c0'))}{' '}
+                {vt('m81b0032aaf70')}
                 {selected &&
-                  ` Selected for this listing: version ${selected.profileVersion}${selected.isDefault ? ' (default)' : ''}.`}
+                  vt('mf1159a78adc7', {
+                    v0: selected.profileVersion,
+                    v1: selected.isDefault ? vt('m12fd6081e435') : '',
+                  })}
               </p>
               {linked?.declaration && (
                 <p>
-                  Currently linked declaration:{' '}
-                  {linked.declaration.unitsPerPack} {linked.saleUnitCode}/pack ·{' '}
-                  {linked.declaration.lengthMm} × {linked.declaration.widthMm} ×{' '}
-                  {linked.declaration.heightMm} mm ·{' '}
-                  {linked.declaration.grossWeightGrams} g gross/pack. Older
-                  pinned versions remain valid unless archived or invalid.
+                  {vt('m775a88eaec43')} {linked.declaration.unitsPerPack}{' '}
+                  {linked.saleUnitCode}
+                  {vt('m744c2b63f88b')} {linked.declaration.lengthMm} ×{' '}
+                  {linked.declaration.widthMm} × {linked.declaration.heightMm}{' '}
+                  {vt('medbf5a92da32')} {linked.declaration.grossWeightGrams}{' '}
+                  {vt('m2c9b39b25ab2')}
                 </p>
               )}
               {selected && selected.profileVersion !== p.current_version && (
@@ -480,7 +493,8 @@ function ScopedListingPackingFields({
                     );
                   }}
                 >
-                  Use version {p.current_version} for this listing
+                  {vt('m686673484fee')} {p.current_version}{' '}
+                  {vt('me0759ce9481e')}
                 </Button>
               )}
               <div className="flex flex-wrap gap-2">
@@ -490,7 +504,7 @@ function ScopedListingPackingFields({
                   disabled={busy}
                   onClick={() => revise(p)}
                 >
-                  Revise {p.name}
+                  {vt('mf1323f09f63c')} {p.name}
                 </Button>
                 <Button
                   type="button"
@@ -501,7 +515,7 @@ function ScopedListingPackingFields({
                     setMessage('');
                   }}
                 >
-                  Archive {p.name}
+                  {vt('m66f4804ee23d')} {p.name}
                 </Button>
               </div>
             </Field>
@@ -519,12 +533,12 @@ function ScopedListingPackingFields({
                 onChange(value.filter((p) => p.profileId !== v.profileId))
               }
             >
-              Remove unavailable profile {v.profileId}
+              {vt('m48de22893b8b')} {v.profileId}
             </Button>
           ))}
         <Field>
           <FieldLabel htmlFor={`${id}-default`}>
-            Default packing profile
+            {vt('m190c71c303aa')}
           </FieldLabel>
           <NativeSelect
             id={`${id}-default`}
@@ -539,11 +553,13 @@ function ScopedListingPackingFields({
               )
             }
           >
-            <NativeSelectOption value="">Choose a default</NativeSelectOption>
+            <NativeSelectOption value="">
+              {vt('m65ec067b6553')}
+            </NativeSelectOption>
             {value.map((v) => (
               <NativeSelectOption key={v.profileId} value={v.profileId}>
                 {profiles.find((p) => p.id === v.profileId)?.name ??
-                  'Unavailable profile'}
+                  vt('m4b6c12e9dd3c')}
               </NativeSelectOption>
             ))}
           </NativeSelect>
@@ -551,7 +567,8 @@ function ScopedListingPackingFields({
       </FieldGroup>
       <Field>
         <FieldLabel htmlFor={`${id}-preview-quantity`}>
-          Preview quantity ({unit})
+          {vt('mce2af688732a')}
+          {unit})
         </FieldLabel>
         <Input
           id={`${id}-preview-quantity`}
@@ -560,40 +577,38 @@ function ScopedListingPackingFields({
           onChange={(event) => setPreviewQuantity(event.target.value)}
           disabled={busy}
         />
-        <FieldDescription>
-          Optional display estimate for the selected default version. This does
-          not change stock, accepted terms or cargo readiness; checkout
-          validates the actual order.
-        </FieldDescription>
+        <FieldDescription>{vt('m8b4af4b16aa6')}</FieldDescription>
         {previewPacks !== null && physical && (
           <p role="status">
-            Version {defaultLink?.profileVersion}:{' '}
-            {previewPacks.toLocaleString('en-IN')} outer packages ·{' '}
+            {vt('mdd167905de0d')} {defaultLink?.profileVersion}:{' '}
+            {previewPacks.toLocaleString(workflowLocale)} {vt('m1d912a79ec92')}{' '}
             {(
               (previewPacks *
                 physical.length *
                 physical.width *
                 physical.height) /
               1e9
-            ).toLocaleString('en-IN', { maximumFractionDigits: 4 })}{' '}
+            ).toLocaleString(workflowLocale, { maximumFractionDigits: 4 })}{' '}
             m³ ·{' '}
-            {((previewPacks * physical.grams) / 1000).toLocaleString('en-IN', {
-              maximumFractionDigits: 3,
-            })}{' '}
-            kg gross allowance. Contents: {physical.units} {unit}/pack.
+            {((previewPacks * physical.grams) / 1000).toLocaleString(
+              workflowLocale,
+              {
+                maximumFractionDigits: 3,
+              },
+            )}{' '}
+            {vt('m51cf37186518')} {physical.units} {unit}/pack.
           </p>
         )}
       </Field>
       {archiving && (
         <div
           role="group"
-          aria-label="Archive packing profile confirmation"
+          aria-label={vt('me2f9a4329b60')}
           className="rounded border p-3"
         >
           <p>
-            Archive {archiving.name}? It will be unavailable for new selections
-            and bookings. Existing booked snapshots remain historical; review
-            affected listing defaults before publishing.
+            {vt('m66f4804ee23d')} {archiving.name}
+            {vt('m046ca62c0646')}
           </p>
           <Button
             type="button"
@@ -636,7 +651,7 @@ function ScopedListingPackingFields({
               }
             }}
           >
-            Confirm archive profile
+            {vt('m23c1f4d4de19')}
           </Button>
           <Button
             type="button"
@@ -644,7 +659,7 @@ function ScopedListingPackingFields({
             disabled={busy}
             onClick={() => setArchiving(null)}
           >
-            Cancel archive
+            {vt('m71d23ee4f079')}
           </Button>
         </div>
       )}
@@ -659,26 +674,23 @@ function ScopedListingPackingFields({
       >
         <summary>
           {editing
-            ? `Revise ${editing.name} · version ${editing.current_version}`
-            : 'Create a packing profile for this listing'}
+            ? vt('mf5b6ae268f03', {
+                v0: editing.name,
+                v1: editing.current_version,
+              })
+            : vt('m8a8b7e47c835')}
         </summary>
         {editing && (
           <p>
-            Sale unit {unit} is fixed. Saving appends an immutable revision; it
-            does not replace listing links or booked plans.
+            {vt('ma1c3b985e8c5')} {unit} {vt('m6fd3c859b09a')}
           </p>
         )}
         <p>
-          Sale unit: {unit || 'choose a sale unit'}. Units per pack means that
-          many {unit || 'sale units'} inside one outer package; KG and BAG are
-          different agreements.
+          {vt('m8a0fdc5434e0')} {unit || vt('md291c99d79f6')}
+          {vt('m8b52d42010b9')} {unit || vt('mca4994af0bf9')}{' '}
+          {vt('me28772050f19')}
         </p>
-        {staleEdit && (
-          <p role="alert">
-            Profile changed while editing. Cancel and reopen the current profile
-            before saving.
-          </p>
-        )}
+        {staleEdit && <p role="alert">{vt('mb63ce4b4175e')}</p>}
         <FieldGroup className="[container-type:normal] py-3">
           {(
             [
@@ -695,7 +707,9 @@ function ScopedListingPackingFields({
               key={name}
               data-invalid={Boolean(form.formState.errors[name])}
             >
-              <FieldLabel htmlFor={`${id}-${name}`}>{label}</FieldLabel>
+              <FieldLabel htmlFor={`${id}-${name}`}>
+                {workflowText(label)}
+              </FieldLabel>
               <Input
                 id={`${id}-${name}`}
                 disabled={busy}
@@ -709,13 +723,14 @@ function ScopedListingPackingFields({
                 name,
               ) && (
                 <FieldDescription>
-                  Enter {measurements.dimensionUnit}; use 80 cm for 800 mm, not
-                  800 cm.
+                  {vt('mdc8659db6d41')} {measurements.dimensionUnit}
+                  {vt('m512948c5417a')}
                 </FieldDescription>
               )}
               {name === 'grossWeight' && (
                 <FieldDescription>
-                  Enter {measurements.weightUnit}, including packaging.
+                  {vt('mdc8659db6d41')} {measurements.weightUnit}
+                  {vt('m38d37223945d')}
                 </FieldDescription>
               )}
               {form.formState.errors[name] && (
@@ -724,7 +739,9 @@ function ScopedListingPackingFields({
             </Field>
           ))}
           <Field>
-            <FieldLabel htmlFor={`${id}-dimensions`}>Dimension unit</FieldLabel>
+            <FieldLabel htmlFor={`${id}-dimensions`}>
+              {vt('maff9adbb8849')}
+            </FieldLabel>
             <NativeSelect
               id={`${id}-dimensions`}
               disabled={busy}
@@ -739,22 +756,22 @@ function ScopedListingPackingFields({
           </Field>
           {normalized.every((v) => Number.isFinite(v) && v > 0) && (
             <p role="status">
-              Review normalized outer size: {normalized.join(' × ')} mm (
-              {normalized.map((v) => v / 10).join(' × ')} cm). Per-pack volume:{' '}
-              {volume.toLocaleString('en-IN', { maximumFractionDigits: 6 })} m³.
-              Declared contents: {measurements.unitsPerPack || 'unknown'} {unit}
+              {vt('mb23f307d7cfe')} {normalized.join(' × ')}{' '}
+              {vt('m5af70fcc6a56')}
+              {normalized.map((v) => v / 10).join(' × ')} {vt('mc09bfc3a309e')}{' '}
+              {volume.toLocaleString(workflowLocale, {
+                maximumFractionDigits: 6,
+              })}{' '}
+              {vt('m216158118088')}{' '}
+              {measurements.unitsPerPack || vt('mb23a6a8439c0')} {unit}
               /pack.
             </p>
           )}
-          {suspicious && (
-            <p role="alert">
-              Check dimension units: at least one side is 3 metres or longer.
-              Confirm the real outer size before saving; VT will not correct or
-              divide it automatically.
-            </p>
-          )}
+          {suspicious && <p role="alert">{vt('mf9d630b654dc')}</p>}
           <Field>
-            <FieldLabel htmlFor={`${id}-weight-unit`}>Weight unit</FieldLabel>
+            <FieldLabel htmlFor={`${id}-weight-unit`}>
+              {vt('md9f321f3b33b')}
+            </FieldLabel>
             <NativeSelect
               id={`${id}-weight-unit`}
               disabled={busy}
@@ -775,12 +792,12 @@ function ScopedListingPackingFields({
               onCheckedChange={(v) => form.setValue('stackable', v === true)}
             />
             <FieldLabel htmlFor={`${id}-stackable`}>
-              Outer packs can be stacked safely
+              {vt('md1d7fca021bb')}
             </FieldLabel>
           </Field>
           <Field>
             <FieldLabel htmlFor={`${id}-max-stack`}>
-              Maximum stack height (optional, selected dimension unit)
+              {vt('m285a5a7c3d17')}
             </FieldLabel>
             <Input
               id={`${id}-max-stack`}
@@ -801,10 +818,10 @@ function ScopedListingPackingFields({
             onClick={() => void create()}
           >
             {creating
-              ? 'Saving profile…'
+              ? vt('md2f3fb4c0975')
               : editing
-                ? 'Save new profile version'
-                : 'Create packing profile'}
+                ? vt('mf8e72704d0ba')
+                : vt('m6ac27562cab7')}
           </Button>
           {editing && (
             <Button
@@ -817,12 +834,12 @@ function ScopedListingPackingFields({
                 setMessage('');
               }}
             >
-              Cancel profile revision
+              {vt('m26021235812e')}
             </Button>
           )}
         </FieldGroup>
       </details>
-      {message && <p role="status">{message}</p>}
+      {message && <p role="status">{workflowText(message)}</p>}
     </FieldSet>
   );
 }

@@ -26,6 +26,10 @@ import { Badge } from '@/components/ui/badge';
 import { BRAND_CONFIG } from '@/config/brand';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/features/auth/auth-context';
+import {
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
 
 interface MobileNavProps {
   isOpen: boolean;
@@ -52,6 +56,10 @@ export function MobileNav({
   onClose,
   unreadCount = 0,
 }: MobileNavProps) {
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const pathname = usePathname();
   const { user, signOut } = useAuth();
   const accountName =
@@ -59,7 +67,7 @@ export function MobileNav({
     user?.business?.name ||
     user?.contactPerson ||
     user?.email ||
-    'Vendor Account';
+    vt('m3f65c0eebb70');
   const initials =
     accountName
       .split(/\s+/)
@@ -95,14 +103,14 @@ export function MobileNav({
                     {BRAND_CONFIG.name}
                   </span>
                   <span className="font-mono text-[10px] text-muted-foreground uppercase">
-                    Vendor Logistics
+                    {vt('m5940a109dee6')}
                   </span>
                 </div>
               </Link>
 
               <DialogPrimitive.Close className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
                 <X className="h-5 w-5" />
-                <span className="sr-only">Close navigation</span>
+                <span className="sr-only">{vt('m99904db30de4')}</span>
               </DialogPrimitive.Close>
             </div>
 
@@ -113,15 +121,16 @@ export function MobileNav({
               </div>
               <div className="min-w-0 flex-1">
                 <h4 className="font-space truncate text-xs font-bold text-foreground">
-                  Vendor · {accountName}
+                  {vt('m4927a723a28f')} {accountName}
                 </h4>
                 <div className="mt-0.5 flex items-center gap-1.5">
                   <Badge variant="secondary" className="px-1 py-0 text-[9px]">
-                    Vendor
+                    {vt('mf8aa82b42d07')}
                   </Badge>
                   {user?.isVerified && (
                     <span className="flex items-center font-mono text-[10px] font-bold text-[#15803D]">
-                      <ShieldCheck className="mr-0.5 h-3 w-3" /> Verified
+                      <ShieldCheck className="mr-0.5 h-3 w-3" />{' '}
+                      {vt('m4f7838402f37')}
                     </span>
                   )}
                 </div>
@@ -155,7 +164,7 @@ export function MobileNav({
                           isActive ? 'text-primary' : 'text-muted-foreground',
                         )}
                       />
-                      <span>{item.label}</span>
+                      <span>{workflowText(item.label)}</span>
                     </div>
 
                     {item.label === 'Notifications' && unreadCount > 0 ? (
@@ -179,13 +188,15 @@ export function MobileNav({
                     await signOut();
                     onClose();
                   } catch {
-                    toast.error('Sign out failed. Please try again.');
+                    toast.error(
+                      workflowText('Sign out failed. Please try again.'),
+                    );
                   }
                 }}
                 className="flex w-full cursor-pointer items-center gap-3 rounded px-3 py-2 text-sm font-bold text-[#DC2626] transition-colors hover:bg-[#FEF2F2]"
               >
                 <LogOut className="h-4 w-4 text-[#DC2626]" />
-                <span>Sign Out</span>
+                <span>{vt('m0b184bc5d534')}</span>
               </button>
             </div>
           </div>
@@ -193,10 +204,10 @@ export function MobileNav({
           {/* Footer Demo Disclaimer */}
           <div className="space-y-2 border-t border-border pt-4 text-center">
             <Badge variant="demo" className="text-[10px]">
-              DEMO — NO REAL MONEY MOVED
+              {vt('m860643e6512a')}
             </Badge>
             <p className="font-mono text-[10px] text-muted-foreground">
-              {BRAND_CONFIG.name} B2B Vendor Platform v0.4
+              {BRAND_CONFIG.name} {vt('m23dc8f56a689')}
             </p>
           </div>
         </DialogPrimitive.Content>

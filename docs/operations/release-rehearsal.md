@@ -127,7 +127,7 @@ release or a backup restore.
 
 On 2026-11-30, the driver app passed typecheck, 110 unit tests, Expo Doctor
 (20/20), and a local static web export. EAS CLI was not logged in at that time;
-it is now linked to `@lakshay5280/vt-driver`. Android and iOS Simulator EAS
+it is now linked to `@lakshay52800/vt-driver`. Android and iOS Simulator EAS
 builds finished; the Android APK installed and launched on an Android 17
 emulator. A real email OTP sign-in then opened the authenticated driver
 dashboard with mock mode disabled. Trip actions, offline behavior, and physical

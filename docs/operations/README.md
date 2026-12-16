@@ -15,6 +15,7 @@ See the [11 December whole-folder consistency audit](documentation-audit-2026-12
 ## Runbooks
 
 - [Fresh hosting plan](HOSTING_PLAN.md)
+- [Fresh hosting release record — 16 December 2026](fresh-hosting-2026-12-16.md)
 - [Reference catalogue](reference-catalogue.md)
 - [Release and migration rehearsal](release-rehearsal.md)
 - [Full codebase and Trello audit, 6 December 2026](full-project-audit-2026-12-06.md)

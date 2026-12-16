@@ -1,3 +1,4 @@
+import { MeasurementCorrectionReview } from '@/src/components/trip/MeasurementCorrectionReview';
 import { recheckSavedPickup } from '@/src/services/api/recheckSavedPickup';
 import { Text, TextInput } from '@/src/i18n/NativeText';
 import {
@@ -115,6 +116,7 @@ function QuantityForm() {
   const [recheckEventId, setRecheckEventId] = useState<string | null>(null);
 
   // Form State
+  const [showScaleDetails, setShowScaleDetails] = useState(false);
   const [grossWeight, setGrossWeight] = useState('');
   const [tareWeight, setTareWeight] = useState('');
   const [assessment, setAssessment] = useState<string>(
@@ -131,6 +133,7 @@ function QuantityForm() {
   const [cargoBayUri, setCargoBayUri] = useState<string | null>(null);
   const [slipPhotoConfirmed, setSlipPhotoConfirmed] = useState(false);
   const [bayPhotoConfirmed, setBayPhotoConfirmed] = useState(false);
+  const [evidenceError, setEvidenceError] = useState('');
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
@@ -146,6 +149,7 @@ function QuantityForm() {
     setRecheckEventId(null);
     setMeasuredWeight('');
     setMeasuredPackages('');
+    setShowScaleDetails(false);
     setGrossWeight('');
     setTareWeight('');
     try {
@@ -255,6 +259,10 @@ function QuantityForm() {
               }).differences,
             ),
           );
+        setShowScaleDetails(
+          existingQty.grossWeightKg !== undefined ||
+            existingQty.tareWeightKg !== undefined,
+        );
         setGrossWeight(
           existingQty.grossWeightKg === undefined
             ? ''
@@ -435,7 +443,7 @@ function QuantityForm() {
         driverCopy(
           'Weighbridge scale slip photo is mandatory per shipment instructions. Please photograph or attach the certified weighbridge slip before confirming pickup loading.',
         ),
-        [{ text: 'Attach Weighbridge Slip', style: 'cancel' }],
+        [{ text: driverCopy('Attach Weighbridge Slip'), style: 'cancel' }],
       );
       return;
     }
@@ -456,6 +464,7 @@ function QuantityForm() {
       if (submitLock.current || !isCurrent()) return;
       submitLock.current = true;
       setIsSubmitting(true);
+      setEvidenceError('');
       try {
         const now = new Date().toISOString();
         // 1. Save mandatory weighbridge slip photo first to obtain verified evidence record
@@ -471,7 +480,10 @@ function QuantityForm() {
             localUri: weighbridgeSlipUri!,
             capturedAt: now,
           });
-          if (!slipRes.success) throw new Error(slipRes.error.message);
+          if (!slipRes.success) {
+            setEvidenceError(driverError(slipRes.error));
+            throw new Error(slipRes.error.message);
+          }
           slipEvidenceId = slipRes.data.evidenceId;
           assertCurrent();
           setSlipPhotoConfirmed(slipRes.data.syncStatus === 'confirmed');
@@ -487,7 +499,10 @@ function QuantityForm() {
             localUri: cargoBayUri,
             capturedAt: now,
           });
-          if (!photo.success) throw new Error(photo.error.message);
+          if (!photo.success) {
+            setEvidenceError(driverError(photo.error));
+            throw new Error(photo.error.message);
+          }
           assertCurrent();
           setBayPhotoConfirmed(photo.data.syncStatus === 'confirmed');
         }
@@ -598,7 +613,7 @@ function QuantityForm() {
         { value0: comparison.summary },
       ),
       [
-        { text: 'Back to edit', style: 'cancel' },
+        { text: driverCopy('Back to edit'), style: 'cancel' },
         {
           text: editingPickup ? 'Save correction' : 'Confirm & record pickup',
           onPress: () => void submitConfirmed(),
@@ -655,9 +670,9 @@ function QuantityForm() {
             'You can request departure after all pickup checks pass. Fleet can review the recorded variance when the trip is underway. Departure does not approve the measurement or change payment. Contact Fleet if uncertain.',
           ),
           [
-            { text: 'Stay at pickup', style: 'cancel' },
+            { text: driverCopy('Stay at pickup'), style: 'cancel' },
             {
-              text: 'Request departure with review pending',
+              text: driverCopy('Request departure with review pending'),
               onPress: () => {
                 void handleRequestDeparture(true);
               },
@@ -679,7 +694,7 @@ function QuantityForm() {
           : 'The server confirmed trip start. Loading measurements are recorded.',
         [
           {
-            text: 'View active trip',
+            text: driverCopy('View active trip'),
             onPress: () =>
               router.replace({
                 pathname: '/(app)/trip/active',
@@ -704,7 +719,9 @@ function QuantityForm() {
     return (
       <ScreenWrapper>
         <Header
-          title={driverCopy('Quantity & Evidence')}
+          title={driverCopy(
+            editingPickup ? 'Edit saved measurement' : 'Quantity & Evidence',
+          )}
           showBack
           onBack={() => router.back()}
         />
@@ -721,7 +738,9 @@ function QuantityForm() {
     return (
       <ScreenWrapper>
         <Header
-          title={driverCopy('Quantity & Evidence')}
+          title={driverCopy(
+            editingPickup ? 'Edit saved measurement' : 'Quantity & Evidence',
+          )}
           showBack
           onBack={() => router.back()}
         />
@@ -743,6 +762,26 @@ function QuantityForm() {
     (primaryItem && ['KG', 'MT'].includes(primaryItem.unit.toUpperCase())
       ? weightKg(primaryItem.expectedQuantity, primaryItem.unit)
       : 0);
+  const plannedPackages = shipment.packageCount ?? primaryItem?.packageCount;
+  let preview: ReturnType<typeof measurementReview> | undefined;
+  try {
+    if (/^\d+$/.test(measuredPackages.trim())) {
+      preview = measurementReview({
+        manifest: itemManifest!,
+        stage: 'pickup',
+        items: measurementItems(itemManifest, itemCounts),
+        weightKg: measuredKg(measuredWeight, grossWeight, tareWeight)
+          .actualWeightKg,
+        baselineWeightKg: isProfileAllowance(shipment.cargoMeasurementSource)
+          ? undefined
+          : shipment.weightKg,
+        packages: Number(measuredPackages),
+        baselinePackages: plannedPackages,
+      });
+    }
+  } catch {
+    /* Keep incomplete input editable; submit explains validation. */
+  }
   const unit = 'KG';
   const currentWeightNum = parseFloat(measuredWeight) || 0;
   const variance = currentWeightNum - plannedWeight;
@@ -756,8 +795,10 @@ function QuantityForm() {
       scrollable={false}
       header={
         <Header
-          title={driverCopy('Quantity & Evidence')}
-          subtitle={trip.tripId}
+          title={driverCopy(
+            editingPickup ? 'Edit saved measurement' : 'Quantity & Evidence',
+          )}
+          subtitle={itemManifest?.consignmentRef || shipment.orderReference}
           showBack
           onBack={() => router.back()}
           rightAction={
@@ -774,7 +815,13 @@ function QuantityForm() {
     >
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingBottom: 50 }}
+        contentContainerStyle={{
+          paddingBottom: 50,
+          width: '100%',
+          maxWidth: 720,
+          alignSelf: 'center',
+        }}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
         {/* 1. Cab Safety Interlock Banner */}
@@ -821,14 +868,14 @@ function QuantityForm() {
                 {plannedWeight.toLocaleString(driverLocale())} {unit}
               </Text>
             </View>
-            {primaryItem?.packageCount ? (
+            {plannedPackages !== undefined ? (
               <View className="items-end">
                 <Text className="text-[10px] font-mono text-on-surface-variant uppercase">
                   {driverCopy('PLANNED PACKAGES')}
                 </Text>
                 <Text className="text-sm font-space-bold text-on-surface mt-0.5">
-                  {driverCopy('{value0} BAGS', {
-                    value0: primaryItem.packageCount,
+                  {driverCopy('{value0} outer packages', {
+                    value0: plannedPackages,
                   })}
                 </Text>
               </View>
@@ -839,8 +886,7 @@ function QuantityForm() {
         {/* 3. Measured Scale Quantity Card */}
         <Card
           level={1}
-          subtitle={driverCopy('SCALE INPUT')}
-          title={driverCopy('Measured Weighbridge Quantity')}
+          title={driverCopy('1. Actual scale weight')}
           className="mb-3"
         >
           <Text className="text-xs font-work text-on-surface-variant mb-2">
@@ -878,14 +924,24 @@ function QuantityForm() {
               'Enter the cargo weight loaded for this order, not the whole truck weight. Planned values are references, not measurements. Profile allowances reserve full outer-package capacity, including partial packs; they are not a measured shortage baseline.',
             )}
           </Text>
-          <WeightMeasurementFields
-            gross={grossWeight}
-            tare={tareWeight}
-            onGross={setGrossWeight}
-            onTare={setTareWeight}
-            disabled={isCompleted || measurementLocked}
+          <Button
+            title={driverCopy('Optional scale details')}
+            accessibilityState={{ expanded: showScaleDetails }}
+            variant="outline"
+            onPress={() => setShowScaleDetails(!showScaleDetails)}
           />
-          <Text accessibilityLiveRegion="polite">{assessment}</Text>
+          {showScaleDetails ? (
+            <WeightMeasurementFields
+              gross={grossWeight}
+              tare={tareWeight}
+              onGross={setGrossWeight}
+              onTare={setTareWeight}
+              disabled={isCompleted || measurementLocked}
+            />
+          ) : null}
+          {hasConfirmedLoad ? (
+            <Text accessibilityLiveRegion="polite">{assessment}</Text>
+          ) : null}
           {savedReview ? (
             <Text accessibilityRole="alert" className="text-red-700">
               {savedReview}
@@ -913,7 +969,18 @@ function QuantityForm() {
                 </View>
               </View>
             )}
+        </Card>
 
+        <Card
+          level={1}
+          title={driverCopy('2. Purchased item quantities')}
+          className="mb-3"
+        >
+          <Text className="text-sm font-work text-on-surface-variant mb-3">
+            {driverCopy(
+              'Use the purchased unit shown for each item. This is separate from outer packages and scale weight.',
+            )}
+          </Text>
           <LoadItemFields
             manifest={itemManifest}
             counts={itemCounts}
@@ -923,10 +990,29 @@ function QuantityForm() {
             stage="pickup"
             disabled={isCompleted || measurementLocked || isSubmitting}
           />
+        </Card>
+
+        <Card
+          level={1}
+          title={driverCopy('3. Outer packages')}
+          className="mb-3"
+        >
+          <Text className="text-sm font-work text-on-surface-variant mb-3">
+            {driverCopy(
+              'Count the bags, cartons or other outer packs loaded. Do not enter kilograms here.',
+            )}
+          </Text>
+          {plannedPackages !== undefined && (
+            <Text className="text-sm font-work text-on-surface-variant mb-2">
+              {driverCopy('Expected: {value0} outer packages', {
+                value0: plannedPackages,
+              })}
+            </Text>
+          )}
           {/* Package Count Input */}
           <View>
             <Text className="text-[10px] font-mono-bold text-on-surface-variant uppercase mb-1">
-              {driverCopy('ACTUAL PACKAGE COUNT (BAGS / UNITS)')}
+              {driverCopy('Actual outer package count')}
             </Text>
             <TextInput
               accessibilityLabel={driverCopy('Actual loaded package count')}
@@ -934,7 +1020,7 @@ function QuantityForm() {
               onChangeText={setMeasuredPackages}
               keyboardType="numeric"
               editable={!isCompleted && !measurementLocked}
-              placeholder={driverCopy('e.g. 848')}
+              placeholder={driverCopy('Enter actual quantity')}
               placeholderTextColor="#A8A29E"
               className="bg-surface-lowest border border-outline rounded p-2.5 text-sm font-mono text-on-surface"
             />
@@ -946,6 +1032,22 @@ function QuantityForm() {
           {driverCopy('SUPPORTING PHOTO EVIDENCE')}
         </Text>
 
+        {evidenceError ? (
+          <View
+            accessibilityRole="alert"
+            className="p-3 rounded-xl border border-status-blocked mb-3"
+          >
+            <Text className="font-space-bold">
+              {driverCopy('Photo upload failed')}
+            </Text>
+            <Text className="font-work">{evidenceError}</Text>
+            <Text className="font-work">
+              {driverCopy(
+                'Your inputs are retained. Retry recording when connected.',
+              )}
+            </Text>
+          </View>
+        ) : null}
         {/* Photo Card 1: Weighbridge Slip (Mandatory) */}
         <Card level={weighbridgeSlipUri ? 2 : 1} className="mb-3">
           <View className="flex-row items-center justify-between pb-2 border-b border-outline/50 mb-2">
@@ -1108,8 +1210,39 @@ function QuantityForm() {
           )}
         </Card>
 
+        {(weighbridgeSlipUri && !slipPhotoConfirmed) ||
+        (cargoBayUri && !bayPhotoConfirmed) ? (
+          <Text
+            accessibilityLiveRegion="polite"
+            className="text-sm font-work text-on-surface-variant mb-3"
+          >
+            {driverCopy(
+              'Attached on this device. Recording uploads photos; server confirmation is still required.',
+            )}
+          </Text>
+        ) : null}
         {/* 5. Gating & Submit Action Card */}
         <Card level={2} className="mb-4">
+          {preview && (!hasConfirmedLoad || editingPickup) ? (
+            <View className="gap-2 pb-3 mb-3 border-b border-outline">
+              <Text className="font-space-bold text-base">
+                {driverCopy('Check before saving')}
+              </Text>
+              <Text
+                accessibilityLiveRegion="polite"
+                className="font-work text-sm"
+              >
+                {preview.summary}
+              </Text>
+              <Text className="font-work text-sm text-on-surface-variant">
+                {driverCopy(
+                  preview.differences.length
+                    ? 'Differences shown above may require review. Check typing and units.'
+                    : 'Item and package counts match their references. The server checks the remaining requirements.',
+                )}
+              </Text>
+            </View>
+          ) : null}
           {!isApproved ? (
             <View className="bg-status-pending-bg p-3 rounded border border-status-pending mb-3">
               <Text className="text-xs font-space-bold text-primary">
@@ -1182,28 +1315,19 @@ function QuantityForm() {
                       'Correct the actual values. Your previous measurement, PIN and photos are retained in history.',
                     )}
                   </Text>
-                  <Text className="text-sm font-space-bold text-on-surface">
-                    {driverCopy('Pickup correction reason')}
-                  </Text>
-                  <TextInput
-                    className="rounded-xl border border-outline bg-surface-low p-3 text-base font-work text-on-surface"
-                    style={{ minHeight: 96, textAlignVertical: 'top' }}
-                    multiline
-                    maxLength={1000}
-                    accessibilityHint={driverCopy(
-                      'Enter a correction reason of 5–1,000 characters.',
-                    )}
-                    accessibilityLabel={driverCopy('Pickup correction reason')}
-                    placeholder={driverCopy('Pickup correction reason')}
-                    value={correctionReason}
-                    onChangeText={setCorrectionReason}
-                    editable={!isSubmitting}
-                  />
-                  <Text className="text-xs font-work text-on-surface-variant">
-                    {driverCopy(
-                      'Enter a correction reason of 5–1,000 characters.',
-                    )}
-                  </Text>
+                  {savedLoad && (
+                    <MeasurementCorrectionReview
+                      saved={savedLoad}
+                      manifest={itemManifest}
+                      counts={itemCounts}
+                      weight={measuredWeight}
+                      packages={measuredPackages}
+                      reason={correctionReason}
+                      onReason={setCorrectionReason}
+                      reasonLabel={driverCopy('Pickup correction reason')}
+                      disabled={isSubmitting}
+                    />
+                  )}
                   <Button
                     title={driverCopy('CANCEL CORRECTION')}
                     variant="outline"

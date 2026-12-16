@@ -14,7 +14,7 @@ import { negotiationService } from '@/services';
 import { vendorPublicEnv } from '@/env/client';
 import { useAuth } from '@/features/auth/auth-context';
 import { useWorkspace } from '@/features/workspace/workspace-context';
-import { Field, FieldError, FieldLabel } from '@vt/ui/components/field';
+import { Field, FieldError, FieldLabel } from '@/i18n/field';
 import { TradeMandiReference } from '@/features/catalogue/components/trade-mandi-reference';
 import {
   Dialog,
@@ -34,6 +34,11 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
+import { useReferenceLabel } from '@/i18n/reference-label';
 
 interface CreateRFQDialogProps {
   onRFQCreated: () => void;
@@ -103,6 +108,11 @@ export function CreateRFQDialog({
   onRFQCreated,
   trigger,
 }: CreateRFQDialogProps) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+  const referenceLabel = useReferenceLabel();
+
   const [open, setOpen] = useState(false);
   const [gate, setGate] = useState<GateAddress>({ city: '', address: '' });
   const [error, setError] = useState<string | null>(null);
@@ -191,7 +201,7 @@ export function CreateRFQDialog({
         {trigger || (
           <Button className="shadow-stamp h-9 text-xs font-bold sm:text-sm">
             <Plus className="mr-1.5 h-4 w-4" />
-            Create Request for Quote (RFQ)
+            {vt('m27d772c249ea')}
           </Button>
         )}
       </DialogTrigger>
@@ -199,16 +209,18 @@ export function CreateRFQDialog({
         <DialogHeader>
           <DialogTitle className="font-space flex items-center gap-2 text-lg font-bold text-[#112218]">
             <FileText className="h-5 w-5 text-[#165B33]" />
-            Publish Wholesale Request for Quotation
+            {vt('m77f7c21c3ba1')}
           </DialogTitle>
         </DialogHeader>
         {error && (
           <Alert variant="destructive">
             <AlertCircle className="h-4 w-4" />
             <AlertTitle className="text-xs font-bold uppercase">
-              Publishing failed
+              {vt('md5ef405fbdcf')}
             </AlertTitle>
-            <AlertDescription className="text-xs">{error}</AlertDescription>
+            <AlertDescription className="text-xs">
+              {workflowError(error)}
+            </AlertDescription>
           </Alert>
         )}
         {success && (
@@ -226,12 +238,12 @@ export function CreateRFQDialog({
           <div className="grid grid-cols-2 gap-3">
             <Field data-invalid={Boolean(fieldError.commodity)}>
               <FieldLabel htmlFor="rfq-commodity" className={labelClass}>
-                Commodity
+                {vt('m54fb8a1d0578')}
               </FieldLabel>
               <Input
                 id="rfq-commodity"
                 {...form.register('commodity')}
-                placeholder="e.g. Wheat"
+                placeholder={vt('md9f389186d76')}
                 maxLength={180}
                 aria-invalid={Boolean(fieldError.commodity)}
                 className={fieldClass}
@@ -240,12 +252,12 @@ export function CreateRFQDialog({
             </Field>
             <Field data-invalid={Boolean(fieldError.variety)}>
               <FieldLabel htmlFor="rfq-variety" className={labelClass}>
-                Variety / Grade
+                {vt('m02a6783f6a2f')}
               </FieldLabel>
               <Input
                 id="rfq-variety"
                 {...form.register('variety')}
-                placeholder="e.g. Swarna Sub-1"
+                placeholder={vt('m2ff627ad248c')}
                 aria-invalid={Boolean(fieldError.variety)}
                 className={fieldClass}
               />
@@ -255,7 +267,7 @@ export function CreateRFQDialog({
           <div className="grid grid-cols-2 gap-3">
             <Field data-invalid={Boolean(fieldError.targetQuantity)}>
               <FieldLabel htmlFor="rfq-quantity" className={labelClass}>
-                Target Volume
+                {vt('ma078f49ae566')}
               </FieldLabel>
               <Input
                 id="rfq-quantity"
@@ -270,7 +282,7 @@ export function CreateRFQDialog({
             </Field>
             <Field data-invalid={Boolean(fieldError.unit)}>
               <FieldLabel htmlFor="rfq-unit" className={labelClass}>
-                Standardized Unit
+                {vt('mf7d2e18e4b02')}
               </FieldLabel>
               <Controller
                 name="unit"
@@ -282,12 +294,12 @@ export function CreateRFQDialog({
                       aria-invalid={Boolean(fieldError.unit)}
                       className={fieldClass}
                     >
-                      <SelectValue placeholder="Select unit" />
+                      <SelectValue placeholder={vt('ma8dd0beccaa6')} />
                     </SelectTrigger>
                     <SelectContent>
                       {API_RFQ_UNITS.map((unit) => (
                         <SelectItem key={unit} value={unit}>
-                          {unit}
+                          {referenceLabel(unit)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -299,21 +311,21 @@ export function CreateRFQDialog({
           </div>
           <Field data-invalid={Boolean(fieldError.deliveryDestination)}>
             <FieldLabel htmlFor="rfq-destination" className={labelClass}>
-              Delivery Destination Hub
+              {vt('mf2732c7b959b')}
             </FieldLabel>
             <Input
               id="rfq-destination"
               {...form.register('deliveryDestination', {
                 onChange: () => setGate({ ...gate, pin: undefined }),
               })}
-              placeholder="e.g. Bhubaneswar Warehouse Hub"
+              placeholder={vt('m130014235033')}
               aria-invalid={Boolean(fieldError.deliveryDestination)}
               className={fieldClass}
             />
             <FieldError>{fieldError.deliveryDestination?.message}</FieldError>
           </Field>
           <label className="block text-sm">
-            Delivery gate city
+            {vt('m72576bacba01')}
             <Input
               value={gate.city}
               onChange={(e) =>
@@ -337,7 +349,7 @@ export function CreateRFQDialog({
           <div className="grid grid-cols-2 gap-3">
             <Field data-invalid={Boolean(fieldError.submissionDeadline)}>
               <FieldLabel htmlFor="rfq-deadline" className={labelClass}>
-                Quotation Submission Deadline
+                {vt('m83ef2b59c588')}
               </FieldLabel>
               <Input
                 id="rfq-deadline"
@@ -350,7 +362,7 @@ export function CreateRFQDialog({
             </Field>
             <Field data-invalid={Boolean(fieldError.targetFulfillmentDate)}>
               <FieldLabel htmlFor="rfq-fulfillment" className={labelClass}>
-                Target Fulfillment Date
+                {vt('mc97cfb5bc2b8')}
               </FieldLabel>
               <Input
                 id="rfq-fulfillment"
@@ -366,13 +378,13 @@ export function CreateRFQDialog({
           </div>
           <Field data-invalid={Boolean(fieldError.preferredTerms)}>
             <FieldLabel htmlFor="rfq-terms" className={labelClass}>
-              Quality Specs &amp; Preferred Terms
+              {vt('mc331ffcc4cc3')}
             </FieldLabel>
             <Textarea
               id="rfq-terms"
               rows={2}
               {...form.register('preferredTerms')}
-              placeholder="Moisture, packaging, delivery requirements"
+              placeholder={vt('m92b9fa78583a')}
               aria-invalid={Boolean(fieldError.preferredTerms)}
               className={fieldClass}
             />
@@ -385,7 +397,7 @@ export function CreateRFQDialog({
               disabled={submitting}
               className="shadow-stamp flex-1 font-bold"
             >
-              {submitting ? 'Publishing RFQ...' : 'Publish RFQ to Market'}
+              {submitting ? vt('me7a65ca7c332') : vt('mb1e4e1e04313')}
             </Button>
             <Button
               type="button"
@@ -393,7 +405,7 @@ export function CreateRFQDialog({
               onClick={() => setOpen(false)}
               disabled={submitting}
             >
-              Cancel
+              {vt('m19766ed6ccb2')}
             </Button>
           </div>
         </form>

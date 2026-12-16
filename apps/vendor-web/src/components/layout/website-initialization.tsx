@@ -5,8 +5,11 @@ import { useAuth } from '@/features/auth/auth-context';
 import { AlertCircle, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { BRAND_CONFIG } from '@/config/brand';
+import { useWorkflowMessages } from '@/i18n/workflow-messages';
 
 export function WebsiteInitialization() {
+  const vt = useWorkflowMessages();
+
   const { status, refreshSession } = useAuth();
   const [timedOut, setTimedOut] = useState(false);
 
@@ -37,7 +40,7 @@ export function WebsiteInitialization() {
             {BRAND_CONFIG.name}
           </h3>
           <p className="font-mono text-xs text-muted-foreground">
-            Resolving vendor session...
+            {vt('m9e0e75fd29cd')}
           </p>
         </div>
 
@@ -49,7 +52,7 @@ export function WebsiteInitialization() {
           <div className="space-y-3 pt-2">
             <div className="flex items-center gap-2 rounded-lg border border-[#FCD34D] bg-[#FFFBEB] p-3 text-left font-mono text-xs text-[#92400E]">
               <AlertCircle className="h-4 w-4 shrink-0 text-[#D97706]" />
-              <span>Session resolution taking longer than expected.</span>
+              <span>{vt('m4a01876b5d70')}</span>
             </div>
             <Button
               size="sm"
@@ -61,7 +64,7 @@ export function WebsiteInitialization() {
               className="w-full font-bold"
             >
               <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
-              Retry Session Check
+              {vt('m6bce22937a45')}
             </Button>
           </div>
         )}

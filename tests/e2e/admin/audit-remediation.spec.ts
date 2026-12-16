@@ -406,8 +406,11 @@ test('failed business filter hides old rows and keeps a shareable URL with expli
   await page.getByLabel('Business ID').fill(business);
   await expect(page).toHaveURL(new RegExp(`businessId=${business}`));
   await expect(
-    page.getByRole('alert').filter({ hasText: 'New filter failed' }),
-  ).toContainText('New filter failed');
+    page.getByRole('alert').filter({ hasText: 'Case queue unavailable' }),
+  ).toContainText('Case queue unavailable');
+  await expect(
+    page.getByText('New filter failed', { exact: true }),
+  ).toHaveCount(0);
   await expect(
     page.getByRole('link', { name: 'Business A support' }),
   ).toHaveCount(0);
@@ -494,7 +497,9 @@ test('linked record workspace and operations retain human references without imp
 }) => {
   await fixture(page);
   await page.goto('/operations');
-  await expect(page.getByText('PROVIDER UNAVAILABLE')).toBeVisible();
+  await expect(
+    page.getByText('PROVIDER_UNAVAILABLE', { exact: true }),
+  ).toBeVisible();
   await page.getByRole('link', { name: 'Open affected record' }).click();
   await expect(page.getByRole('heading', { name: 'CARGO-A' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'ORDER-A' })).toBeVisible();

@@ -15,7 +15,7 @@ remain authoritative.
 | Demo freight prerequisite | Implemented | `POST /api/v1/orders/:orderId/payments/demo` accepts `autoAcceptDemoFreight:true` for an advance. Missing estimates use an explicit illustrative 100 km at ₹20/km per consignment. It is not a carrier quote. The normal rate-card, estimate, and accept-freight flow remains available.                                  |
 | Current subscription      | Implemented | `GET /api/v1/subscriptions/current?businessId=...` returns active demo plan status and the two-per-IST-day price-change quota.                                                                                                                                                                                            |
 
-The supplied `https://vt-seven.vercel.app` and local
+The supplied `retired preview` and local
 `http://localhost:5173` origins are explicitly allowed in the revised API.
 Both `WEB_ORIGIN` and `WEB_ORIGINS` refer to other **calling frontend** origins.
 The API's `BETTER_AUTH_URL` origin is also accepted by CORS and Better Auth.

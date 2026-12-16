@@ -6,6 +6,7 @@ import {
 } from '@/repositories';
 import { ServiceResult } from './types';
 import { apiAuthRepository } from '@/api/repositories/apiAuth.repository';
+import { authDiagnostic } from '@/lib/auth-diagnostic';
 
 /**
  * Authentication & Session Management Service (PRD 0.16)
@@ -88,6 +89,7 @@ export class AuthService {
       return {
         success: false,
         error: err.message || 'Failed to dispatch verification code.',
+        code: authDiagnostic(err),
         timestamp: now,
       };
     }
@@ -144,6 +146,7 @@ export class AuthService {
       return {
         success: false,
         error: err.message || 'Invalid or expired verification code.',
+        code: authDiagnostic(err),
         timestamp: now,
       };
     }

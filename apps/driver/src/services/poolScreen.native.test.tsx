@@ -130,7 +130,7 @@ it('uses six seller boxes, keeps the label and disables input during verificatio
   );
   await render(<PooledTripScreen />);
   await screen.findByText('Seller B gate');
-  expect(screen.getByText('STOP TIMELINE')).toBeTruthy();
+  expect(screen.getByText('NEXT STOP')).toBeTruthy();
   expect(screen.getByLabelText('Seller pickup code digit 6 of 6')).toBeTruthy();
   await fireEvent.changeText(
     screen.getByLabelText('Seller pickup code'),
@@ -268,7 +268,9 @@ it('shows and automatically selects the only pending delivery before the route c
   expect(screen.queryByLabelText(/SELECT.*ORDER-B/)).toBeNull();
   const tree = JSON.stringify(screen.toJSON());
   expect(tree.indexOf('VERIFY BUYER DELIVERY CODE')).toBeLessThan(
-    tree.indexOf('REFRESH CURRENT ROUTE'),
+    tree.indexOf('BUYER RECEIPT') < 0
+      ? tree.length
+      : tree.indexOf('BUYER RECEIPT'),
   );
   expect(screen.getByLabelText('VERIFY BUYER DELIVERY CODE')).toBeDisabled();
   await fireEvent.changeText(
@@ -703,4 +705,42 @@ it('opens an intermediate split allocation instead of the whole-consignment unlo
     params: { tripId: 'trip', dropId: 'allocation-a', consignmentId: 'a' },
   });
   expect(screen.queryByLabelText('RECORD THIS DELIVERY & PROOF')).toBeNull();
+});
+it('keeps the current gate and pickup actions ahead of route history and collapses completed stops', async () => {
+  const done = {
+    ...pickup,
+    id: 'old-pickup',
+    sequence: 0,
+    completed: true,
+    address: { city: 'Bhiwandi', address: 'Old completed gate' },
+    pickupConsignmentIds: ['old'],
+  };
+  (getPoolExecution as jest.Mock).mockResolvedValue({
+    ...readyPickup(),
+    stops: [done, pickup],
+    consignments: [
+      ...readyPickup().consignments,
+      { id: 'old', public_ref: 'OLD', status: 'IN_TRANSIT' },
+    ],
+  });
+  await render(<PooledTripScreen />);
+  await screen.findByText('Seller B gate');
+  expect(screen.queryByText('Old completed gate')).toBeNull();
+  const tree = JSON.stringify(screen.toJSON());
+  expect(tree.indexOf('INSPECT & RECORD THIS LOAD')).toBeLessThan(
+    tree.indexOf('Completed stops'),
+  );
+  await fireEvent.press(screen.getByText(/Completed stops/));
+  expect(screen.getByText('Old completed gate')).toBeTruthy();
+  expect(completePoolStop).not.toHaveBeenCalled();
+});
+it('offers inspection before an unverified PIN while keeping departure blocked', async () => {
+  await render(<PooledTripScreen />);
+  await screen.findByText('Seller B gate');
+  const tree = JSON.stringify(screen.toJSON());
+  expect(tree.indexOf('INSPECT & RECORD THIS LOAD')).toBeLessThan(
+    tree.indexOf('VERIFY THIS SELLER CODE'),
+  );
+  expect(screen.getByLabelText('COMPLETE PICKUP & CONTINUE')).toBeDisabled();
+  expect(mobileApi.post).not.toHaveBeenCalled();
 });

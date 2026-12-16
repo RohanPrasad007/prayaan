@@ -1,7 +1,12 @@
+'use client';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@/lib/navigation';
 import { httpClient } from '@/api/client/httpClient';
+import {
+  useWorkflowLocale,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
 
 type Invitation = {
   id: string;
@@ -39,6 +44,10 @@ function InvitationInbox({
   businessId: string;
   userId: string;
 }) {
+  const workflowLocale = useWorkflowLocale();
+
+  const vt = useWorkflowMessages();
+
   const [offset, setOffset] = useState(0);
   const query = useQuery({
     queryKey: ['fleet', 'pool-invitations', userId, businessId, offset],
@@ -56,40 +65,26 @@ function InvitationInbox({
     ) ?? [];
   return (
     <section
-      aria-label="Automatic pickup invitations"
+      aria-label={vt('m09d4e2dc9de1')}
       className="space-y-3 rounded-xl border border-slate-200 bg-white p-5"
     >
       <div className="flex items-center justify-between gap-3">
-        <h2 className="font-semibold">Suggested pickups for your trucks</h2>
+        <h2 className="font-semibold">{vt('m019e350333de')}</h2>
         <button
           type="button"
           disabled={query.isFetching}
           onClick={() => void query.refetch()}
         >
-          Refresh suggestions
+          {vt('m1e4d3096cccb')}
         </button>
       </div>
-      <p className="text-sm text-slate-600">
-        Road-checked suggestions, ranked by approach distance within this
-        business. Matching checks trucks incrementally. These invitations
-        reserve no capacity; obtain a fresh preview and review physical fit
-        before assigning.
-      </p>
-      {query.isPending && <p role="status">Checking current invitations...</p>}
+      <p className="text-sm text-slate-600">{vt('m87778e93bce4')}</p>
+      {query.isPending && <p role="status">{vt('me4ea1112cac5')}</p>}
       {query.isError ? (
-        <p role="alert">
-          Suggestions could not be refreshed. Use Refresh suggestions before
-          opening an invitation.
-        </p>
+        <p role="alert">{vt('m2cd77d91dccf')}</p>
       ) : (
         <>
-          {query.isSuccess && !rows.length && (
-            <p>
-              No current qualified invitations. Candidates may still be
-              checking, expired, unavailable or outside the current road, timing
-              and capacity policy. Manual pooling remains available below.
-            </p>
-          )}
+          {query.isSuccess && !rows.length && <p>{vt('m780b65017a30')}</p>}
           <ul className="space-y-3">
             {rows.map((i) => (
               <li key={i.id} className="space-y-1 rounded border p-3">
@@ -97,33 +92,38 @@ function InvitationInbox({
                   {i.registration_number} · {i.cargo_ref}
                 </h3>
                 <p>
-                  {i.pickup_city || 'Booked pickup'} to{' '}
-                  {i.delivery_city || 'Booked delivery'} · Trip {i.trip_ref}
+                  {i.pickup_city || vt('mf2056e866136')} {vt('m663ea1bfffe5')}{' '}
+                  {i.delivery_city || vt('m13362ee8c9cf')} {vt('ma9680e06be89')}{' '}
+                  {i.trip_ref}
                 </p>
                 <p className="text-sm">
-                  Road approach{' '}
-                  {(Number(i.approach_distance_m) / 1000).toFixed(1)} km · Extra
-                  driving {(Number(i.extra_distance_m) / 1000).toFixed(1)} km /{' '}
-                  {Math.ceil(Number(i.extra_duration_seconds) / 60)} minutes
+                  {vt('m57693b153600')}{' '}
+                  {(Number(i.approach_distance_m) / 1000).toFixed(1)}{' '}
+                  {vt('m7bded26ca1f3')}{' '}
+                  {(Number(i.extra_distance_m) / 1000).toFixed(1)} km /{' '}
+                  {Math.ceil(Number(i.extra_duration_seconds) / 60)}{' '}
+                  {vt('m90e63d85fa1a')}
                 </p>
                 <p className="text-sm">
-                  Remaining capacity:{' '}
-                  {Number(i.remaining_weight_kg).toLocaleString()} kg /{' '}
-                  {Number(i.remaining_volume_m3).toFixed(2)} m³. Checked{' '}
-                  {new Date(i.qualified_at).toLocaleTimeString()}; expires{' '}
-                  {new Date(i.expires_at).toLocaleTimeString()}.
+                  {vt('m4e8ccf795315')}{' '}
+                  {Number(i.remaining_weight_kg).toLocaleString(workflowLocale)}{' '}
+                  kg / {Number(i.remaining_volume_m3).toFixed(2)}{' '}
+                  {vt('m413b9f01d1a8')}{' '}
+                  {new Date(i.qualified_at).toLocaleTimeString(workflowLocale)}
+                  {vt('mfcbec64060f2')}{' '}
+                  {new Date(i.expires_at).toLocaleTimeString(workflowLocale)}.
                 </p>
                 <Link
                   to={`/transport-requests?poolRequestId=${encodeURIComponent(i.request_id)}&poolTripId=${encodeURIComponent(i.trip_id)}`}
                 >
-                  Review this truck and pickup
+                  {vt('mbb8491d641f7')}
                 </Link>
               </li>
             ))}
           </ul>
           {!!query.data?.outcomes.length && (
             <details>
-              <summary>Recent checks for this business</summary>
+              <summary>{vt('mfb5cabe15621')}</summary>
               <ul>
                 {query.data.outcomes.map((o) => (
                   <li key={o.outcome}>
@@ -131,11 +131,7 @@ function InvitationInbox({
                   </li>
                 ))}
               </ul>
-              <p>
-                These are recent checks, not a guarantee that all trucks have
-                been evaluated. A new GPS fix or cargo update can change the
-                outcome.
-              </p>
+              <p>{vt('mcf06ecd73c26')}</p>
             </details>
           )}
           {(offset > 0 || query.data?.hasMore) && (
@@ -145,14 +141,14 @@ function InvitationInbox({
                 disabled={!offset || query.isFetching}
                 onClick={() => setOffset(Math.max(0, offset - 20))}
               >
-                Previous suggestions
+                {vt('m6b5c24d1aec3')}
               </button>
               <button
                 type="button"
                 disabled={!query.data?.hasMore || query.isFetching}
                 onClick={() => setOffset(query.data!.nextOffset!)}
               >
-                More suggestions
+                {vt('mf9048bbaf8ad')}
               </button>
             </div>
           )}

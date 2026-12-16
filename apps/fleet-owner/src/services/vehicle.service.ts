@@ -479,7 +479,9 @@ export class VehicleService {
    * - A vehicle with a conflicting active assignment is not falsely shown as free.
    * - Summary matches the fleet list.
    */
-  async getLiveAvailabilitySummary(): Promise<{
+  async getLiveAvailabilitySummary(
+    preloadedAssignments?: import('@/models').DriverAssignment[],
+  ): Promise<{
     total: number;
     available: number;
     onAssignment: number;
@@ -494,13 +496,15 @@ export class VehicleService {
   }> {
     const vehicles = await this.listVehicles();
     const currentWorkspaceId = ownerRepository.getCurrentWorkspaceId();
-    const allAssignments = await this.assignmentRepo.getAll();
+    const allAssignments =
+      preloadedAssignments ?? (await this.assignmentRepo.getAll());
     const activeAssignments = allAssignments.filter(
       (a) =>
         (!a.ownerBusinessId || a.ownerBusinessId === currentWorkspaceId) &&
         a.status !== 'COMPLETED' &&
         a.category !== 'COMPLETED' &&
-        a.status !== 'CANCELLED',
+        a.status !== 'CANCELLED' &&
+        a.status !== 'REASSIGNED',
     );
 
     const activeVehicleIds = new Set(

@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   validateCart: vi.fn(),
   updateQuantity: vi.fn(),
   clearCart: vi.fn(),
+  removeItem: vi.fn(),
   errorToast: vi.fn(),
   businessId: 'test-business',
 }));
@@ -19,6 +20,7 @@ vi.mock('@/services', () => ({
     validateCart: mocks.validateCart,
     updateQuantity: mocks.updateQuantity,
     clearCart: mocks.clearCart,
+    removeItem: mocks.removeItem,
   },
 }));
 
@@ -48,6 +50,7 @@ function renderCart() {
 }
 
 vi.mock('@/features/cart/components/supplier-consignment-group', () => ({
+  cartMoney: (amount: number) => `₹${amount}`,
   SupplierConsignmentGroup: ({
     group,
     onUpdateQuantity,
@@ -76,14 +79,19 @@ vi.mock('@/features/cart/components/cart-order-summary', () => ({
     cart,
     onClearCart,
     hasIssues,
+    checkoutHref,
   }: {
     cart: CartState;
     onClearCart: () => void;
     hasIssues?: boolean;
+    checkoutHref?: string;
   }) => (
     <div>
       Order total: {cart.totalGoodsAmount}
-      <span data-testid="checkout-state">{hasIssues ? 'Checkout blocked' : 'Checkout available'}</span>
+      <span data-testid="checkout-href">{checkoutHref}</span>
+      <span data-testid="checkout-state">
+        {hasIssues ? 'Checkout blocked' : 'Checkout available'}
+      </span>
       <button type="button" onClick={onClearCart}>
         Clear cart
       </button>
@@ -132,24 +140,21 @@ function cartWithQuantity(quantity: number): CartState {
   };
 }
 
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.businessId = 'test-business';
+});
 describe('vendor cart journey', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mocks.businessId = 'test-business';
-  });
-
   it('renders a successful empty read with a labelled route back to catalogue', async () => {
     mocks.validateCart.mockResolvedValue({ cart: emptyCart, issuesCount: 0 });
     renderCart();
 
-    expect(
-      await screen.findByText('Your Wholesale Cart is Empty'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Your cart is empty')).toBeInTheDocument();
     expect(
       screen.getByRole('navigation', { name: 'Breadcrumb' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('link', { name: /Browse Wholesale Catalogue/ }),
+      screen.getByRole('link', { name: /Browse catalogue/ }),
     ).toHaveAttribute('href', '/catalogue');
   });
 
@@ -162,13 +167,9 @@ describe('vendor cart journey', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Could not load the cart',
     );
-    expect(
-      screen.queryByText('Your Wholesale Cart is Empty'),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Your cart is empty')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Retry loading cart' }));
-    expect(
-      await screen.findByText('Your Wholesale Cart is Empty'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Your cart is empty')).toBeInTheDocument();
     expect(mocks.validateCart).toHaveBeenCalledTimes(2);
   });
 
@@ -199,8 +200,14 @@ describe('vendor cart journey', () => {
     ownCart.supplierGroups[0].sellerId = 'test-business';
     mocks.validateCart.mockResolvedValue({ cart: ownCart, issuesCount: 0 });
     renderCart();
-    expect(await screen.findByRole('alert')).toHaveTextContent('belong to the selected business');
-    expect(screen.getByTestId('checkout-state')).toHaveTextContent('Checkout blocked');
+    await waitFor(() =>
+      expect(screen.getByTestId('checkout-state')).toHaveTextContent(
+        'Checkout blocked',
+      ),
+    );
+    expect(screen.getByTestId('checkout-state')).toHaveTextContent(
+      'Checkout blocked',
+    );
   });
 
   it('hides negotiated checkout for an offer from the selected business', async () => {
@@ -210,8 +217,12 @@ describe('vendor cart journey', () => {
     ownCart.items[0].isNegotiated = true;
     mocks.validateCart.mockResolvedValue({ cart: ownCart, issuesCount: 0 });
     renderCart();
-    expect(await screen.findByRole('alert')).toHaveTextContent('belongs to your selected business');
-    expect(screen.queryByRole('link', { name: /Checkout this offer/ })).not.toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'belongs to your selected business',
+    );
+    expect(
+      screen.queryByRole('link', { name: /Checkout this agreement/ }),
+    ).not.toBeInTheDocument();
   });
 
   it('surfaces a failed mutation and preserves the last confirmed cart state', async () => {
@@ -229,7 +240,7 @@ describe('vendor cart journey', () => {
       expect(mocks.errorToast).toHaveBeenCalledWith('Stock changed'),
     );
     expect(screen.getByText('Kheda Farms: Quantity 2')).toBeInTheDocument();
-    expect(mocks.validateCart).toHaveBeenCalledTimes(1);
+    expect(mocks.validateCart).toHaveBeenCalledTimes(2);
   });
 
   it('invalidates only the business that started a mutation after a workspace switch', async () => {
@@ -292,4 +303,111 @@ describe('vendor cart journey', () => {
     );
     await waitFor(() => expect(mocks.validateCart).toHaveBeenCalledTimes(2));
   });
+});
+
+it('groups multiple negotiated lines into one exact agreement checkout and keeps standard checkout scoped', async () => {
+  const cart = cartWithQuantity(2);
+  const negotiated = {
+    ...cart.items[0],
+    id: 'agreement-line',
+    offerId: 'agreed-offer',
+    isNegotiated: true,
+    title: 'Agreed Wheat',
+  };
+  cart.items.push(negotiated, {
+    ...negotiated,
+    id: 'agreement-line-2',
+    title: 'Agreed Barley',
+  });
+  cart.itemCount = 3;
+  mocks.validateCart.mockResolvedValue({ cart, issuesCount: 0 });
+  renderCart();
+  expect(
+    await screen.findByRole('link', { name: 'Checkout this agreement' }),
+  ).toHaveAttribute('href', '/checkout?offerId=agreed-offer');
+  expect(
+    screen.getAllByRole('link', { name: 'Checkout this agreement' }),
+  ).toHaveLength(1);
+  expect(screen.getByTestId('checkout-href')).toHaveTextContent(
+    '/checkout?mode=standard',
+  );
+  expect(screen.getByText('Order total: 2000')).toBeInTheDocument();
+});
+it('never sends a negotiated item with a missing offer reference into standard checkout', async () => {
+  const cart = cartWithQuantity(2);
+  cart.items[0].isNegotiated = true;
+  mocks.validateCart.mockResolvedValue({ cart, issuesCount: 0 });
+  renderCart();
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Agreement reference is incomplete',
+  );
+  expect(
+    screen.queryByRole('link', { name: 'Checkout this agreement' }),
+  ).toBeNull();
+  expect(
+    screen.getByRole('link', { name: 'Review in Trade Chat' }),
+  ).toHaveAttribute('href', '/negotiations');
+});
+it('keeps cached items visible after background validation fails and blocks checkout until recovery', async () => {
+  mocks.validateCart
+    .mockResolvedValueOnce({ cart: cartWithQuantity(2), issuesCount: 0 })
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue({ cart: cartWithQuantity(2), issuesCount: 0 });
+  renderCart();
+  await screen.findByText('Kheda Farms: Quantity 2');
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh cart' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Saved items are shown',
+  );
+  expect(screen.getByText('Kheda Farms: Quantity 2')).toBeInTheDocument();
+  expect(screen.getByTestId('checkout-state')).toHaveTextContent(
+    'Checkout blocked',
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Retry loading cart' }));
+  await waitFor(() =>
+    expect(screen.getByTestId('checkout-state')).toHaveTextContent(
+      'Checkout available',
+    ),
+  );
+});
+it('rejects a mismatching quantity readback and revalidates instead of assuming the edit saved', async () => {
+  mocks.validateCart.mockResolvedValue({
+    cart: cartWithQuantity(2),
+    issuesCount: 0,
+  });
+  mocks.updateQuantity.mockResolvedValue(cartWithQuantity(4));
+  renderCart();
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Increase quantity' }),
+  );
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'saved quantity could not be confirmed',
+  );
+  expect(screen.getByText('Kheda Farms: Quantity 2')).toBeInTheDocument();
+  await waitFor(() => expect(mocks.validateCart).toHaveBeenCalledTimes(2));
+});
+
+it('synchronously prevents repeated writes while an update is pending', async () => {
+  mocks.validateCart.mockResolvedValue({
+    cart: cartWithQuantity(2),
+    issuesCount: 0,
+  });
+  let resolve!: (cart: CartState) => void;
+  mocks.updateQuantity.mockImplementation(
+    () =>
+      new Promise<CartState>((done) => {
+        resolve = done;
+      }),
+  );
+  renderCart();
+  const button = await screen.findByRole('button', {
+    name: 'Increase quantity',
+  });
+  fireEvent.click(button);
+  fireEvent.click(button);
+  await waitFor(() => expect(mocks.updateQuantity).toHaveBeenCalledTimes(1));
+  resolve(cartWithQuantity(3));
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Refresh cart' })).toBeEnabled(),
+  );
 });

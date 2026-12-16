@@ -1,9 +1,11 @@
+'use client';
 import React from 'react';
 import { Badge } from './Badge';
 import {
   StatusDescriptor,
   UNKNOWN_STATUS_DESCRIPTOR,
 } from '../../models/statuses';
+import { useWorkflowPresentation } from '@/i18n/workflow-messages';
 
 export interface StatusBadgeProps {
   status?: string | null;
@@ -18,6 +20,8 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
   resolver,
   className,
 }) => {
+  const workflowText = useWorkflowPresentation();
+
   // Resolve metadata safely: either passed directly, via resolver, or fallback
   const meta: StatusDescriptor =
     descriptor ?? (resolver ? resolver(status) : UNKNOWN_STATUS_DESCRIPTOR);
@@ -26,9 +30,9 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
     <Badge
       variant={meta.variant}
       className={className}
-      title={meta.description || meta.label}
+      title={workflowText(meta.description || meta.label)}
     >
-      {meta.badgeText}
+      {workflowText(meta.badgeText)}
     </Badge>
   );
 };

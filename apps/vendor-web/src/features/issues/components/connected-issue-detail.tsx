@@ -10,12 +10,23 @@ import { useWorkspace } from '@/features/workspace/workspace-context';
 import { vendorQueryKeys } from '@/features/query/keys';
 import { isValidUuid } from '@/lib/api-client';
 import { orderDisputeApiService } from '@/services/api/order-dispute-api.service';
+import {
+  useWorkflowError,
+  useWorkflowLocale,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
 
 export function ConnectedIssueDetail({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const workflowError = useWorkflowError();
+
+  const workflowLocale = useWorkflowLocale();
+
+  const vt = useWorkflowMessages();
+
   const { id } = use(params);
   const { user, status } = useAuth();
   const { activeBusinessId } = useWorkspace();
@@ -51,11 +62,11 @@ export function ConnectedIssueDetail({
   if (!businessId)
     return (
       <p role="alert" className="p-8">
-        Select an active business to view this order issue.
+        {vt('m6ff5b6b2a3d9')}
       </p>
     );
   if (detail.isPending && detail.isFetching)
-    return <p className="p-8">Loading order issue…</p>;
+    return <p className="p-8">{vt('maccca50b9bbf')}</p>;
   const notFound =
     detail.error &&
     typeof detail.error === 'object' &&
@@ -64,14 +75,16 @@ export function ConnectedIssueDetail({
   if (notFound)
     return (
       <p className="p-8">
-        Order issue not found. <Link href="/issues">View all issues</Link>
+        {vt('md0c0b3744f9d')} <Link href="/issues">{vt('m86e7262935e1')}</Link>
       </p>
     );
   if (detail.isError)
     return (
       <p role="alert" className="p-8">
-        Could not load order issue.{' '}
-        <Button onClick={() => void detail.refetch()}>Retry</Button>
+        {vt('m125d2f759bac')}{' '}
+        <Button onClick={() => void detail.refetch()}>
+          {vt('m942087cc2d41')}
+        </Button>
       </p>
     );
   if (!detail.data) return null;
@@ -82,8 +95,7 @@ export function ConnectedIssueDetail({
   ) {
     return (
       <p className="p-8">
-        Order issue not found for this business.{' '}
-        <Link href="/issues">View all issues</Link>
+        {vt('m7cf00dd013f7')} <Link href="/issues">{vt('m86e7262935e1')}</Link>
       </p>
     );
   }
@@ -92,7 +104,7 @@ export function ConnectedIssueDetail({
     <main className="container mx-auto max-w-4xl space-y-6 px-4 py-8">
       <nav className="text-sm">
         <Link href="/issues" className="text-[#104426] hover:underline">
-          ← All order issues
+          {vt('m1d615ccbe7c0')}
         </Link>
       </nav>
       <header className="space-y-2 rounded-lg border border-[#D7E4DC] bg-white p-5">
@@ -105,7 +117,7 @@ export function ConnectedIssueDetail({
         </h1>
         <p className="text-sm text-[#475D50]">{issue.description}</p>
         <p className="text-xs text-[#475D50]">
-          Order:{' '}
+          {vt('m40d6ecf00dc3')}{' '}
           <Link
             href={`/orders/${issue.order_id}`}
             className="text-[#104426] hover:underline"
@@ -114,18 +126,18 @@ export function ConnectedIssueDetail({
           </Link>
         </p>
         <p className="text-xs text-[#475D50]">
-          Requested outcome: {issue.desired_outcome.replaceAll('_', ' ')}. This
-          record does not change payment or settlement.
+          {vt('ma86e469f5f96')} {issue.desired_outcome.replaceAll('_', ' ')}
+          {vt('maa1c5aded8c0')}
         </p>
         <p className="text-xs text-[#475D50]">
-          Initial triage target:{' '}
-          {new Date(issue.triage_due_at).toLocaleString('en-IN')}.
+          {vt('m84be4b5db071')}{' '}
+          {new Date(issue.triage_due_at).toLocaleString(workflowLocale)}.
         </p>
       </header>
-      <section aria-label="Issue discussion" className="space-y-3">
-        <h2 className="font-space text-lg font-bold">Discussion</h2>
+      <section aria-label={vt('md411c720ab41')} className="space-y-3">
+        <h2 className="font-space text-lg font-bold">{vt('m5eb6cf647d2c')}</h2>
         {issue.updates.length === 0 && (
-          <p className="text-sm text-[#475D50]">No replies yet.</p>
+          <p className="text-sm text-[#475D50]">{vt('mfdd235bc4b58')}</p>
         )}
         <ol className="space-y-2">
           {issue.updates.map((update) => (
@@ -135,9 +147,9 @@ export function ConnectedIssueDetail({
             >
               <p className="text-xs text-[#526A5B]">
                 {update.author_business_id === businessId
-                  ? 'Your business'
-                  : 'Other party'}{' '}
-                · {new Date(update.created_at).toLocaleString('en-IN')}
+                  ? vt('m380895020556')
+                  : vt('mc8a7f6870636')}{' '}
+                · {new Date(update.created_at).toLocaleString(workflowLocale)}
               </p>
               <p className="mt-1 text-sm whitespace-pre-wrap text-[#112218]">
                 {update.message}
@@ -152,7 +164,7 @@ export function ConnectedIssueDetail({
           className="space-y-3 rounded-lg border border-[#D7E4DC] bg-white p-5"
         >
           <label className="block text-sm font-medium">
-            Reply
+            {vt('mc253f451bdd5')}
             <Textarea
               className="mt-1"
               value={message}
@@ -165,15 +177,15 @@ export function ConnectedIssueDetail({
           {reply.isError && (
             <p role="alert" className="text-sm text-red-700">
               {reply.error instanceof Error
-                ? reply.error.message
-                : 'Could not send reply.'}
+                ? workflowError(reply.error)
+                : vt('mc1f649b78750')}
             </p>
           )}
           <Button
             type="submit"
             disabled={reply.isPending || message.trim().length < 2}
           >
-            {reply.isPending ? 'Sending…' : 'Send reply'}
+            {reply.isPending ? vt('mb8ed5279e897') : vt('m625aafc3a9bd')}
           </Button>
         </form>
       )}

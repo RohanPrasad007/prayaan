@@ -1,8 +1,10 @@
+'use client';
 import React from 'react';
 import { Card } from '../Card';
 import { Button } from '../Button';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { useWorkflowPresentation } from '@/i18n/workflow-messages';
 
 export interface SuccessStateProps {
   title?: string;
@@ -19,6 +21,8 @@ export const SuccessState: React.FC<SuccessStateProps> = ({
   onAction,
   className,
 }) => {
+  const workflowText = useWorkflowPresentation();
+
   return (
     <Card
       className={twMerge(
@@ -31,11 +35,11 @@ export const SuccessState: React.FC<SuccessStateProps> = ({
       <div>
         <h2 className="m-0 mb-1 flex items-start gap-1.5 font-archivo text-[14px] font-extrabold text-ink">
           <span className="shrink-0 font-mono font-bold text-sage">✓</span>
-          <span>{title}</span>
+          <span>{workflowText(title)}</span>
         </h2>
         {description && (
           <p className="m-0 font-archivo text-[12px] leading-relaxed font-medium text-ink-muted">
-            {description}
+            {workflowText(description)}
           </p>
         )}
       </div>
@@ -43,7 +47,7 @@ export const SuccessState: React.FC<SuccessStateProps> = ({
       {actionLabel && onAction && (
         <div className="mt-auto pt-3">
           <Button variant="secondary" size="sm" onClick={onAction}>
-            {actionLabel}
+            {workflowText(actionLabel)}
           </Button>
         </div>
       )}

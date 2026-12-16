@@ -14,6 +14,7 @@ import { getPickupReadiness, recordPickupArrival } from './api/pickupReadiness';
 const mockReplace = jest.fn(),
   mockVerify = jest.fn();
 let mockTripStatus = 'assigned';
+let mockCargo: any[] = [{ id: 'cargo' }];
 let mockDriver = { driverId: 'driver', kycStatus: 'approved' };
 jest.mock(
   'lucide-react-native',
@@ -47,7 +48,7 @@ jest.mock('@/src/services/loadExplicitTrip', () => ({
     origin: { city: 'Mumbai' },
     destination: { city: 'Pune' },
     milestones: [],
-    consignments: [{ id: 'cargo' }],
+    consignments: mockCargo,
   }),
 }));
 jest.mock('@/src/repositories', () => ({
@@ -118,6 +119,7 @@ const readiness = {
 beforeEach(() => {
   jest.clearAllMocks();
   mockTripStatus = 'assigned';
+  mockCargo = [{ id: 'cargo' }];
   mockDriver = { driverId: 'driver', kycStatus: 'approved' };
   (getPickupReadiness as jest.Mock).mockResolvedValue(readiness);
   mockVerify.mockResolvedValue({ success: true, data: {} });
@@ -398,4 +400,51 @@ it('keeps the same authorized pickup request and route while rendering Hindi gui
   } finally {
     await languageAct(() => languageStore.setState({ language: 'en' }));
   }
+});
+it('shows the selected Sachin gate rather than the original Mumbai endpoint', async () => {
+  mockCargo = [
+    {
+      id: 'other',
+      publicRef: 'CON-MUMBAI',
+      origin: { city: 'Mumbai', address: 'Mumbai origin gate' },
+    },
+    {
+      id: 'cargo',
+      publicRef: 'CON-SACHIN',
+      origin: { city: 'Sachin', address: 'Selected Sachin gate' },
+    },
+  ];
+  await render(<PickupArrivalScreen />);
+  await screen.findByLabelText('Seller code');
+  expect(screen.getAllByText('Selected Sachin gate').length).toBeGreaterThan(0);
+  expect(screen.queryByText('Mumbai origin gate')).toBeNull();
+  expect(screen.getByRole('radio', { checked: true })).toHaveTextContent(
+    'CON-SACHIN',
+  );
+});
+it('does not substitute a trip endpoint when a selected pooled gate is missing', async () => {
+  mockCargo = [
+    { id: 'other', origin: { city: 'Mumbai', address: 'Mumbai origin gate' } },
+    { id: 'cargo' },
+  ];
+  await render(<PickupArrivalScreen />);
+  await screen.findByLabelText('Seller code');
+  expect(screen.getAllByText('Address unavailable').length).toBeGreaterThan(0);
+  expect(screen.queryByText('Mumbai origin gate')).toBeNull();
+});
+it('explains independent arrival and inspection without claiming loading authorization', async () => {
+  await render(<PickupArrivalScreen />);
+  await screen.findByLabelText('Seller code');
+  expect(
+    screen.getByText(
+      'Arrival and inspection are available before the Seller PIN. Loading requires verified handover and current pickup checks.',
+    ),
+  ).toBeTruthy();
+  expect(
+    screen.queryByText(
+      /Verify the seller code below to continue to inspection/,
+    ),
+  ).toBeNull();
+  expect(screen.getByLabelText('VIEW PRE-LOAD INSPECTION')).toBeEnabled();
+  expect(mockVerify).not.toHaveBeenCalled();
 });

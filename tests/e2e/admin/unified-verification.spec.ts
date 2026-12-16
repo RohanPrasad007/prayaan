@@ -223,6 +223,126 @@ async function final(page: Page, kind: 'DRIVER' | 'VEHICLE') {
     })
     .click();
 }
+test('workspace checklist navigates exact documents and retains a draft without a decision write', async ({
+  page,
+}) => {
+  const state = await setup(page, 'VEHICLE');
+  const checklist = page.getByRole('navigation', {
+    name: 'Document checklist',
+    exact: true,
+  });
+  await expect(checklist.getByRole('button')).toHaveCount(4);
+  await checklist
+    .getByRole('button', { name: /^Registration certificate/ })
+    .click();
+  const first = page.locator(`#document-${state.docs[0].id}`);
+  await expect(first).toBeFocused();
+  await expect(first.getByAltText('Submitted document evidence')).toBeVisible();
+  await first
+    .getByLabel('Decision reason', { exact: true })
+    .fill('Retained independent review draft');
+  await checklist.getByRole('button', { name: /^Fitness certificate/ }).click();
+  await expect(page.locator(`#document-${state.docs[1].id}`)).toBeFocused();
+  await checklist
+    .getByRole('button', { name: /^Registration certificate/ })
+    .click();
+  await expect(
+    first.getByLabel('Decision reason', { exact: true }),
+  ).toHaveValue('Retained independent review draft');
+  await expect(
+    checklist.getByRole('button', { name: /^Registration certificate/ }),
+  ).toHaveAttribute('aria-current', 'step');
+  await expect(
+    page.getByText(
+      'Approval is paused. Resolve the current document or eligibility blockers shown above.',
+      { exact: true },
+    ),
+  ).toBeVisible();
+  expect(state.writes).toBe(0);
+});
+test('final action explains missing reason and confirmation after current saved reviews', async ({
+  page,
+}) => {
+  const state = await setup(page, 'DRIVER');
+  for (const doc of state.docs)
+    doc.reviews.push({ decision: 'MANUALLY_REVIEWED' });
+  await page
+    .getByRole('button', { name: 'Reload current status', exact: true })
+    .click();
+  await expect(
+    page.getByText('Documents complete · awaiting final Admin approval', {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      'Enter a decision reason of 5–1000 characters to continue.',
+      { exact: true },
+    ),
+  ).toBeVisible();
+  const group = page.getByRole('group', {
+    name: 'Final Driver decision',
+    exact: true,
+  });
+  await group
+    .getByLabel('Decision reason')
+    .fill('Independent current requirements checked');
+  await expect(
+    page.getByText(
+      'Confirm the independent review before submitting the final decision.',
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Approve Driver', exact: true }),
+  ).toBeDisabled();
+  await group.getByRole('checkbox').check();
+  await expect(
+    page.getByRole('button', { name: 'Approve Driver', exact: true }),
+  ).toBeEnabled();
+  expect(state.writes).toBe(0);
+});
+test('workspace preview and checklist fit desktop/mobile with keyboard focus and accessible final guidance', async ({
+  page,
+}) => {
+  await setup(page, 'VEHICLE');
+  for (const [name, width, height] of [
+    ['desktop', 1440, 1000],
+    ['mobile', 390, 844],
+    ['small-mobile', 320, 740],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto(`/verifications/VEHICLE/${subject}`);
+    const checklist = page.getByRole('navigation', {
+      name: 'Document checklist',
+      exact: true,
+    });
+    await checklist
+      .getByRole('button', { name: /^Registration certificate/ })
+      .click();
+    await expect(
+      page
+        .getByRole('region')
+        .first()
+        .getByAltText('Submitted document evidence'),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({
+      path: `docs/testing/ux/admin-entity-workspace/after-${name}.png`,
+      fullPage: true,
+    });
+  }
+  const axe = await new AxeBuilder({ page }).include('#admin-main').analyze();
+  expect(
+    axe.violations.filter(
+      (v) => v.impact === 'serious' || v.impact === 'critical',
+    ),
+  ).toEqual([]);
+});
 for (const kind of ['VEHICLE', 'DRIVER'] as const)
   test(`${kind}: same independent Admin reviews every document in-place then explicitly approves`, async ({
     page,
@@ -402,6 +522,7 @@ for (const kind of ['VEHICLE', 'DRIVER'] as const)
         name: `Open ${kind === 'DRIVER' ? 'Driver' : 'vehicle'} review`,
       }),
     ).toBeVisible();
+    await page.getByText('Inspect current documents', { exact: true }).click();
     const target = state.docs[1];
     const shortcut = page.getByRole('link', {
       name:
@@ -456,7 +577,7 @@ for (const kind of ['VEHICLE', 'DRIVER'] as const)
     failed = true;
     await page.getByRole('button', { name: 'Refresh queue' }).click();
     await expect(page.getByRole('main').getByRole('alert')).toContainText(
-      'Controlled queue unavailable',
+      'Queue unavailable',
     );
     await expect(
       page.getByRole('link', { name: /^Open (vehicle|Driver) review$/ }),
@@ -478,6 +599,59 @@ for (const kind of ['VEHICLE', 'DRIVER'] as const)
       ),
     ).toBe(true);
   });
+for (const kind of ['VEHICLE', 'DRIVER'] as const)
+  test(`${kind} document queue opens its exact preview and returns to the same filters without writes`, async ({
+    page,
+  }) => {
+    const state = await setup(page, kind);
+    const target = state.docs[1];
+    const documentKind =
+      kind === 'VEHICLE' ? 'VEHICLE_DOCUMENT' : 'DRIVER_ASSET';
+    await page.route('**/api/v1/platform/document-review-queue?*', (route) =>
+      route.fulfill(
+        json({
+          data: [
+            {
+              kind: documentKind,
+              id: target.id,
+              subject_id: subject,
+              subject_label: 'Controlled subject',
+              subject_ref: 'CONTROLLED',
+              business_name: 'Controlled Fleet',
+              owner_business_id: subject,
+              document_type: target.documentType,
+              uploaded_at: '2026-12-11T10:00:00Z',
+              latest_decision: null,
+              reviewed_at: null,
+              review_expires_on: null,
+            },
+          ],
+          nextOffset: null,
+        }),
+      ),
+    );
+    const back = `/document-reviews?kind=${documentKind}&status=ALL&offset=25`;
+    await page.goto(back);
+    const link = page.getByRole('link', { name: / · Controlled subject/ });
+    await link.focus();
+    await page.keyboard.press('Enter');
+    const section = page.locator(`#document-${target.id}`);
+    await expect(section).toBeFocused();
+    await expect(
+      section.getByAltText('Submitted document evidence'),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: /^Hide document ·/ }),
+    ).toHaveCount(1);
+    await page
+      .getByRole('link', { name: 'Return to verification queue' })
+      .click();
+    await expect(page.getByLabel('Submission type')).toHaveValue(documentKind);
+    await expect(page.getByLabel('Review status')).toHaveValue('ALL');
+    await expect(page.getByText('Page 2', { exact: true })).toBeVisible();
+    expect(state.writes).toBe(0);
+  });
+
 test('foreign, invalid or replaced document links never open a different private preview and external return targets are ignored', async ({
   page,
 }) => {

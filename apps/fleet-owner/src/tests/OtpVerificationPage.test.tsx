@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { screen, fireEvent, act } from '@testing-library/react';
+import { renderFleetLanguage as render } from './render-fleet-language';
 import { MemoryRouter } from 'react-router';
 import { OtpVerificationPage } from '@/app/(auth)/verify-otp/view';
 import { localStore } from '@/data';

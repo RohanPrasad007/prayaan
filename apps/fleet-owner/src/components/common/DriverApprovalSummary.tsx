@@ -1,3 +1,4 @@
+'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { httpClient } from '@/api/client/httpClient';
@@ -13,6 +14,8 @@ import {
 import { useDocumentReviewRefresh } from '@/hooks/useDocumentReviewRefresh';
 import { Button } from '@/components';
 import { DocumentDecision } from './DocumentDecision';
+import { useWorkflowMessages } from '@/i18n/workflow-messages';
+
 const schema = z.object({
   driverId: z.string(),
   kycStatus: z.string(),
@@ -27,6 +30,8 @@ const schema = z.object({
 });
 type Review = z.infer<typeof schema>;
 export function DriverApprovalSummary({ id }: { id: string }) {
+  const vt = useWorkflowMessages();
+
   const [record, setRecord] = useState<Review | null>(null),
     [feedback, setFeedback] = useState<ReviewFeedback | null>(null);
   const live = useRef(false),
@@ -96,45 +101,43 @@ export function DriverApprovalSummary({ id }: { id: string }) {
   const refresh = useDocumentReviewRefresh(load, !approved);
   return (
     <section
-      aria-label="Driver approval status"
+      aria-label={vt('m61544f2eea8f')}
       className="my-4 space-y-3 rounded border border-line p-4"
     >
-      <h2 className="font-bold" role="status">
-        {!record
-          ? 'Current Driver review unavailable'
-          : approved
-            ? 'Driver approved'
-            : record.kycStatus === 'REJECTED'
-              ? 'Driver rejected · action required'
-              : complete
-                ? 'Documents complete · Awaiting Admin approval'
-                : 'Awaiting Admin document review'}
-      </h2>
+      <div role="status">
+        <h2 className="font-bold">
+          {!record
+            ? vt('m5a851ea545ac')
+            : approved
+              ? vt('mc069402e0a78')
+              : record.kycStatus === 'REJECTED'
+                ? vt('m3c6e4ce8613e')
+                : complete
+                  ? vt('m1db456d60c68')
+                  : vt('m338f3e5bca83')}
+        </h2>
+      </div>
       <p className="text-sm">
-        {complete && !approved
-          ? 'Documents are reviewed. An Admin must explicitly approve this Driver.'
-          : 'The Driver submits or replaces requested documents; Admin reviews and final approval stay separate.'}
+        {complete && !approved ? vt('mc63bbd6417d3') : vt('mcb64dbbb2c82')}
       </p>
       {record?.kycStatus === 'REJECTED' && (
         <p className="break-words whitespace-pre-wrap">
           {feedback?.decision === 'REJECT'
             ? feedback.reason
-            : 'Rejection reason unavailable. Refresh to check.'}
+            : vt('mf7246b966749')}
         </p>
       )}
       <Button
         onClick={() => void refresh.refresh(true)}
         disabled={refresh.refreshing}
       >
-        Refresh Driver review status
+        {vt('mfd83899c724b')}
       </Button>
-      <p className="text-xs">
-        Automatic checks are limited. Refresh to check again.
-      </p>
+      <p className="text-xs">{vt('mb2b3d6639d07')}</p>
       {refresh.error && <p role="alert">{refresh.error}</p>}
       <details>
         <summary className="cursor-pointer font-semibold">
-          Document review details
+          {vt('m06009a179391')}
         </summary>
         <div className="mt-3 space-y-3">
           {latest.length ? (
@@ -142,19 +145,16 @@ export function DriverApprovalSummary({ id }: { id: string }) {
               <div key={doc.assetId}>
                 <p className="font-semibold">
                   {doc.documentType === 'AADHAAR_FRONT'
-                    ? 'Aadhaar front'
+                    ? vt('ma7dfa6e4171d')
                     : doc.documentType === 'AADHAAR_BACK'
-                      ? 'Aadhaar back (optional)'
-                      : 'Driving licence'}
+                      ? vt('m1cb4d88108e6')
+                      : vt('m8f25a3bff2d2')}
                 </p>
                 <DocumentDecision state={doc.reviewState} />
               </div>
             ))
           ) : (
-            <p>
-              No current submitted evidence to display. Ask the Driver to finish
-              the upload.
-            </p>
+            <p>{vt('mbf59eb6c81f1')}</p>
           )}
         </div>
       </details>

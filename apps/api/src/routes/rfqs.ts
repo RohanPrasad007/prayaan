@@ -596,6 +596,7 @@ router.post(
         );
       return {
         buyerBusinessId: rfq.buyer_business_id as string,
+        awardedBidId: rfq.awarded_bid_id as string,
         items: items.rows.map((r) => ({
           lotId: r.lot_id as string,
           quantity: Number(r.quantity),
@@ -607,6 +608,7 @@ router.post(
           preflight.buyerBusinessId,
           preflight.items,
           input.destination,
+          preflight.awardedBidId,
         )
       : null;
     const order = await transaction(async (client) => {
@@ -764,8 +766,9 @@ router.post(
             line.lot.supply_mode,
           ],
         );
+        // Serialize reserve writers without upgrading independent FK KEY SHARE locks.
         const current = await client.query(
-          'select * from app.product_lots where id=$1 for update',
+          'select * from app.product_lots where id=$1 for no key update',
           [line.lot.id],
         );
         const locked = current.rows[0];

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
+import { renderFleetLanguage as render } from './render-fleet-language';
 import { MemoryRouter } from 'react-router';
 import { LoginPage } from '@/app/(auth)/login/view';
 import { authService } from '@/services';
@@ -164,6 +165,7 @@ describe('LoginPage Component', () => {
     vi.spyOn(authService, 'sendVerificationCode').mockResolvedValueOnce({
       success: false,
       error: 'Rate limit exceeded. Please wait a few moments.',
+      code: 'RATE_LIMIT_EXCEEDED',
       timestamp: new Date().toISOString(),
     });
 
@@ -180,10 +182,49 @@ describe('LoginPage Component', () => {
     fireEvent.submit(button.closest('form')!);
 
     await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent(
-        /rate limit exceeded/i,
-      );
+      expect(screen.getByRole('alert')).toHaveTextContent(/too many requests/i);
     });
     expect(mockNavigate).not.toHaveBeenCalled();
+  });
+});
+
+describe('demo email on the normal Fleet login form', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it('signs in fleet@judge.prayaan.invalid without requesting an OTP', async () => {
+    const replace = vi.fn();
+    const actualWindow = window;
+    vi.stubGlobal(
+      'window',
+      new Proxy(actualWindow, {
+        get(target, key) {
+          return key === 'location'
+            ? { replace }
+            : Reflect.get(target, key, target);
+        },
+      }),
+    );
+    const fetcher = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(
+          JSON.stringify({ user: { id: 'judge-demo:owned' }, synthetic: true }),
+        ),
+      );
+    vi.stubGlobal('fetch', fetcher);
+    const send = vi.spyOn(authService, 'sendVerificationCode');
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+    fireEvent.change(screen.getByPlaceholderText('name@example.com'), {
+      target: { value: 'fleet@judge.prayaan.invalid' },
+    });
+    const button = screen.getByRole('button', { name: 'Continue' });
+    fireEvent.submit(button.closest('form')!);
+    fireEvent.submit(button.closest('form')!);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/dashboard'));
+    expect(send).not.toHaveBeenCalled();
+    expect(fetcher).toHaveBeenCalledOnce();
   });
 });

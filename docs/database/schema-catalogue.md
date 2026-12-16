@@ -1,5 +1,13 @@
 # Database schema catalogue
 
+Migration `20261214020100_recipient_presentation_language.sql` adds
+`app.profiles.preferred_language`, constrained to `en`, `hi` or `kn`, defaulting
+to English. Existing actor RLS and grants remain unchanged. It passed isolated
+recipient authorization/push tests and is applied to the verified canonical
+`vt-staging` (`aqziacloliklfqxvtzjj`) in `tester`; the repository ledger is current
+through 201. Only the authenticated active profile can change its email/push
+preference through `PATCH /api/v1/me/language`.
+
 Migration198 adds `app.fleet_stop_proof_media(uuid)` for [Fleet split progress](../architecture/fleet-split-progress.md). It returns ready media references only for the owning Fleet’s linked stop proof/resolved loading, retains Driver-only raw evidence RLS, fixes the SECURITY DEFINER search path, revokes PUBLIC execution and grants only the restricted runtime role.
 
 [Explicit vehicle holds and booking conversion](../architecture/capacity-hold-booking.md) now provide a Fleet-owned 15-minute reservation, expiry/release/current-state recovery and atomic conversion to a vehicle-protected planned trip. Reading an invitation reserves nothing; Driver assignment and payment remain separate. Shared rollout and independent QA are recorded in the linked verification record.

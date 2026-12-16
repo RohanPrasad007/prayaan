@@ -33,7 +33,8 @@ for (const app of [
             const headers = {
               'access-control-allow-origin': origin,
               'access-control-allow-credentials': 'true',
-              'access-control-allow-headers': 'content-type,x-vt-app',
+              'access-control-allow-headers':
+                'content-type,x-vt-app,x-vt-language',
               'access-control-allow-methods': 'GET,OPTIONS',
               'access-control-expose-headers': 'Retry-After,X-Retry-After',
             };

@@ -1,16 +1,23 @@
 'use client';
+import { useWorkflowPresentation } from '@/i18n/workflow-messages';
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { negotiationService, orderService } from '@/services';
 import type { NegotiatedItem, NegotiationThread } from '@/types/negotiation';
 import { useAuth } from '@/features/auth/auth-context';
 import { useWorkspace } from '@/features/workspace/workspace-context';
 import { vendorQueryKeys } from '@/features/query/keys';
 import { subscribeToOfferChanges } from '../offer-realtime';
+import {
+  currentProposer,
+  tradeGuidance,
+  revisionLabel,
+} from '../trade-guidance';
 import { quantityUnits } from '@/lib/sale-units';
 import { checkoutMoney } from '@/features/checkout/price-format';
 import { NegotiatedOrderCheckout } from '@/features/checkout/components/negotiated-order-checkout';
@@ -25,14 +32,18 @@ import {
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/dialog';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
 
 export function TradeChatMessenger() {
+  const vt = useWorkflowMessages();
+
   const { status, user } = useAuth(),
     { activeBusinessId } = useWorkspace();
   if (status !== 'authenticated' || !user?.id || !activeBusinessId)
-    return (
-      <p>Sign in and select a Vendor business to view trade conversations.</p>
-    );
+    return <p>{vt('m7e079e3f45b6')}</p>;
   return (
     <ScopedMessenger
       key={`${user.id}:${activeBusinessId}`}
@@ -48,11 +59,22 @@ function ScopedMessenger({
   viewer: string;
   businessId: string;
 }) {
-  const [selected, setSelected] = useState(''),
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
+  const requestedOffer = useSearchParams().get('offer') ?? '';
+  const [selected, setSelected] = useState(requestedOffer),
     [search, setSearch] = useState(''),
     [filter, setFilter] = useState('all'),
-    [showConversation, setShowConversation] = useState(false),
+    [showConversation, setShowConversation] = useState(Boolean(requestedOffer)),
     [drafts, setDrafts] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (requestedOffer) {
+      setSelected(requestedOffer);
+      setShowConversation(true);
+    }
+  }, [requestedOffer]);
   const frame = useRef<HTMLDivElement>(null);
   const [frameHeight, setFrameHeight] = useState<number>();
   useEffect(() => {
@@ -109,6 +131,10 @@ function ScopedMessenger({
   });
   const threads = query.data?.threads ?? [],
     chosen = selected ? threads.find((t) => t.id === selected) : threads[0];
+  // Pin the first selection once; inbox reordering must not replace an open draft.
+  useEffect(() => {
+    if (!selected && chosen) setSelected(chosen.id);
+  }, [selected, chosen]);
   const visible = threads.filter(
     (t) =>
       `${t.productTitle} ${t.buyerName} ${t.sellerName} ${t.products?.map((p) => p.title).join(' ')}`
@@ -127,24 +153,24 @@ function ScopedMessenger({
       className="flex h-[calc(100dvh-12rem)] min-h-0 min-w-0 overflow-hidden rounded-xl border border-[#D7E4DC] bg-[#F0F5F2] shadow-sm"
     >
       <aside
-        aria-label="Trade conversations"
+        aria-label={vt('mf3ec58cbf1c5')}
         className={`${showConversation ? 'hidden md:flex' : 'flex'} min-h-0 w-full shrink-0 flex-col border-[#D7E4DC] bg-white md:w-72 md:border-r lg:w-80`}
       >
         <div className="shrink-0 space-y-2 border-b border-[#D7E4DC] p-3">
           <h1 className="text-base font-semibold text-[#104426]">
-            Trade conversations
+            {vt('mf3ec58cbf1c5')}
           </h1>
           <label htmlFor="trade-search" className="sr-only">
-            Search conversations
+            {vt('m8abdf3b226e7')}
           </label>
           <Input
             id="trade-search"
-            placeholder="Search people or products"
+            placeholder={vt('ma2c797872403')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
           <label htmlFor="trade-filter" className="sr-only">
-            Conversation status
+            {vt('made62c7be102')}
           </label>
           <select
             id="trade-filter"
@@ -152,34 +178,51 @@ function ScopedMessenger({
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
           >
-            <option value="all">All conversations</option>
-            <option value="negotiating">Negotiating</option>
-            <option value="locked">Accepted</option>
+            <option value="all">{vt('mecf200f4c2e5')}</option>
+            <option value="negotiating">{vt('m20760fecb284')}</option>
+            <option value="locked">{vt('ma00fb0c50741')}</option>
           </select>
         </div>
         <div
           className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain p-2"
           role="region"
-          aria-label="Conversation list"
+          aria-label={vt('m0187f74d3419')}
           tabIndex={0}
         >
           {query.isError ? (
             <div role="alert" className="space-y-2 p-2 text-sm">
-              Could not load trade conversations. {query.error.message}
+              {vt('m82125e10adc0')} {workflowError(query.error.message)}
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => void query.refetch()}
               >
-                Retry conversations
+                {vt('m8cfee63efc05')}
               </Button>
             </div>
           ) : query.isPending ? (
             <p role="status" className="p-3 text-sm">
-              Loading discussions…
+              {vt('me5e80c354d4e')}
             </p>
           ) : !visible.length ? (
-            <p className="p-3 text-sm">No discussions match criteria.</p>
+            <div className="space-y-2 p-3 text-sm">
+              <p>
+                {threads.length ? vt('mf337dbaa2727') : vt('m349e8668ef4c')}
+              </p>
+              {threads.length ? (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setSearch('');
+                    setFilter('all');
+                  }}
+                >
+                  {vt('m7179ea0035fc')}{' '}
+                </Button>
+              ) : (
+                <p className="text-xs text-[#526A5B]">{vt('m0b0aaf6eab25')} </p>
+              )}
+            </div>
           ) : (
             visible.map((t) => (
               <button
@@ -207,7 +250,7 @@ function ScopedMessenger({
                 </span>
                 {t.products && t.products.length > 1 && (
                   <span className="text-xs">
-                    +{t.products.length - 1} products{' '}
+                    +{t.products.length - 1} {vt('m0a3e27b8ca81')}{' '}
                   </span>
                 )}
                 <span className="text-xs">{tradeStatusLabel(t.status)}</span>
@@ -223,14 +266,13 @@ function ScopedMessenger({
         </div>
         {query.data && !query.data.ordersAvailable && (
           <div role="alert" className="shrink-0 border-t p-3 text-xs">
-            Optional order status could not be loaded. Payment and conversion
-            must use a fresh server read.
+            {vt('m21c268c49ecb')}
             <Button
               type="button"
               variant="outline"
               onClick={() => void query.refetch()}
             >
-              Retry order status
+              {vt('m84f5ab9f387c')}
             </Button>
           </div>
         )}
@@ -239,7 +281,7 @@ function ScopedMessenger({
         id="selected-trade-panel"
         className={`${showConversation ? 'flex' : 'hidden md:flex'} min-h-0 min-w-0 flex-1 flex-col`}
       >
-        {chosen && !query.isError ? (
+        {chosen ? (
           <Conversation
             key={chosen.id}
             summary={chosen}
@@ -258,17 +300,13 @@ function ScopedMessenger({
           />
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-sm">
-            <p>
-              {selected
-                ? 'This conversation is no longer available. Choose another discussion.'
-                : 'Select a conversation.'}
-            </p>
+            <p>{selected ? vt('m084a6dc0dfc4') : vt('mc79d762cdf0f')}</p>
             <Button
               type="button"
               className="md:hidden"
               onClick={() => setShowConversation(false)}
             >
-              Back to conversations
+              {vt('md456fc756644')}
             </Button>
           </div>
         )}
@@ -322,6 +360,11 @@ function Conversation({
   onTextChange: (value: string) => void;
   onBack: () => void;
 }) {
+  const workflowText = useWorkflowPresentation();
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const router = useRouter(),
     client = useQueryClient(),
     alive = useRef({ active: true }),
@@ -398,8 +441,7 @@ function Conversation({
   }, [summary.id, viewer, businessId, client]);
   const thread = query.isError ? summary : (query.data ?? summary);
   const fresh = Boolean(query.data && !query.isError && !query.isFetching),
-    items = thread.currentItems ?? [],
-    latest = thread.offers.at(-1);
+    items = thread.currentItems ?? [];
   const open =
     ['open', 'countered'].includes(thread.status) &&
     (!thread.validUntil || Date.parse(thread.validUntil) > Date.now());
@@ -411,8 +453,13 @@ function Conversation({
       : undefined;
   const version = thread.version,
     known = Number.isInteger(version) && Boolean(version);
-  const proposer = thread.proposerBusinessId ?? latest?.senderId;
-  const canRespond = open && proposer !== businessId,
+  const proposer = currentProposer(thread);
+  const guidance = tradeGuidance(thread, businessId);
+  const draftRef = useRef(text);
+  useEffect(() => {
+    draftRef.current = text;
+  }, [text]);
+  const canRespond = open && Boolean(proposer) && proposer !== businessId,
     canWithdraw =
       ['open', 'countered', 'draft'].includes(thread.status) &&
       proposer === businessId;
@@ -422,7 +469,9 @@ function Conversation({
     thread.status === 'accepted' || thread.status === 'converted_to_order';
   const messageLog = useRef<HTMLDivElement>(null);
   const nearBottom = useRef(true);
-  const lastMessage = useRef<string | undefined>(undefined);
+  const lastMessage = useRef<{ initialized: boolean; id?: string }>({
+    initialized: false,
+  });
   const newestMessage = thread.messages?.at(-1)?.id;
   const jumpToLatest = useCallback(() => {
     const log = messageLog.current;
@@ -431,11 +480,17 @@ function Conversation({
     setNewMessages(false);
   }, []);
   useEffect(() => {
-    if (newestMessage === lastMessage.current) return;
-    if (nearBottom.current || lastMessage.current === undefined) jumpToLatest();
-    else setNewMessages(true);
-    lastMessage.current = newestMessage;
-  }, [newestMessage, jumpToLatest]);
+    if (!query.data) return;
+    const previous = lastMessage.current;
+    if (!previous.initialized) {
+      if (nearBottom.current && !draftRef.current.trim()) jumpToLatest();
+      else if (newestMessage) setNewMessages(true);
+    } else if (newestMessage !== previous.id) {
+      if (nearBottom.current && !draftRef.current.trim()) jumpToLatest();
+      else setNewMessages(true);
+    }
+    lastMessage.current = { initialized: true, id: newestMessage };
+  }, [newestMessage, jumpToLatest, query.data]);
   const canMessage =
     accepted ||
     open ||
@@ -494,7 +549,7 @@ function Conversation({
   };
   return (
     <section
-      aria-label="Selected trade conversation"
+      aria-label={vt('mf76221c75718')}
       className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#F0F5F2]"
     >
       <header className="flex shrink-0 items-start justify-between gap-2 border-b border-[#D7E4DC] bg-white px-3 py-2">
@@ -506,7 +561,7 @@ function Conversation({
             className="mb-1 h-7 px-1 md:hidden"
             onClick={onBack}
           >
-            ← Conversations
+            {vt('m118107434576')}
           </Button>
           <h2
             id={`conversation-heading-${thread.id}`}
@@ -517,10 +572,13 @@ function Conversation({
               ? thread.sellerName
               : thread.buyerName}
           </h2>
-          <p className="truncate text-xs text-[#526A5B]">
-            {tradeStatusLabel(thread.status)} · Revision{' '}
-            {version ?? 'Unavailable'} ·{' '}
-            {connected ? 'Live updates connected' : 'Polling for updates'}
+          <p className="truncate text-xs font-medium text-[#104426]">
+            {thread.productTitle}
+          </p>
+          <p className="truncate text-xs text-[#526A5B] [@media(max-height:600px)]:hidden">
+            {tradeStatusLabel(thread.status)} {vt('m8d8560f759ff')}{' '}
+            {version ?? vt('mca1844969742')} ·{' '}
+            {connected ? vt('m6a47ca403048') : vt('me1009b2df068')}
           </p>
           <button
             type="button"
@@ -533,28 +591,31 @@ function Conversation({
               }
             }}
           >
-            {accepted ? 'View accepted terms' : 'View current terms'} ·{' '}
-            {currentTotal
+            {accepted ? vt('mc0a8a2f3b522') : vt('mc825c429aafc')} · v
+            {version ?? '?'} ·{' '}
+            {(accepted ? thread.acceptedTermsVersion?.totalMinor : currentTotal)
               ? checkoutMoney(
-                  accepted
-                    ? (thread.acceptedTermsVersion?.totalMinor ?? currentTotal)
-                    : currentTotal,
+                  (accepted
+                    ? thread.acceptedTermsVersion?.totalMinor
+                    : currentTotal)!,
                 )
-              : 'Total unavailable'}
+              : vt('ma7c004fab756')}
           </button>
           {thread.validUntil && (
             <p className="truncate text-xs text-[#526A5B] [@media(max-height:600px)]:hidden">
-              Terms expire: {tradeDate(thread.validUntil)}
+              {vt('m858617740511')} {tradeDate(thread.validUntil)}
             </p>
           )}
-          <div className="flex flex-wrap gap-x-3 text-xs text-[#526A5B] [@media(max-height:600px)]:hidden">
+          <div className="hidden flex-wrap gap-x-3 text-xs text-[#526A5B] md:flex [@media(max-height:600px)]:!hidden">
             {thread.products?.slice(0, 2).map((p) => (
               <p key={p.lotId} className="max-w-full truncate">
                 {p.title} · {p.unit}
               </p>
             ))}
             {(thread.products?.length ?? 0) > 2 && (
-              <span>+{thread.products!.length - 2} more products in terms</span>
+              <span>
+                +{thread.products!.length - 2} {vt('m585127e79647')}
+              </span>
             )}
           </div>
         </div>
@@ -563,12 +624,12 @@ function Conversation({
             type="button"
             size="sm"
             variant="outline"
-            aria-label="Refresh conversation"
+            aria-label={vt('m889bdee49e27')}
             disabled={busy || query.isFetching}
             onClick={() => void refresh()}
           >
-            <span className="hidden sm:inline">Refresh conversation</span>
-            <span className="sm:hidden">Refresh</span>
+            <span className="hidden sm:inline">{vt('m889bdee49e27')}</span>
+            <span className="sm:hidden">{vt('m0e9161011702')}</span>
           </Button>
           <Button
             type="button"
@@ -576,25 +637,36 @@ function Conversation({
             variant="outline"
             onClick={() => setDetails(true)}
           >
-            Trade details
+            {vt('m4ecbba81c545')}
           </Button>
         </div>
       </header>
+      <div
+        className={`shrink-0 border-b px-3 py-2 text-xs ${guidance.needsResponse ? 'border-green-200 bg-green-50' : 'border-[#D7E4DC] bg-white'}`}
+        role="status"
+      >
+        <p className="font-semibold text-[#104426]">
+          {workflowText(guidance.title)}
+        </p>
+        <p className="text-[#526A5B] [@media(max-height:600px)]:hidden">
+          {workflowText(guidance.detail)}
+        </p>
+      </div>
       {query.isError && (
         <p role="alert" className="shrink-0 border-b bg-red-50 p-2 text-xs">
-          Current conversation could not be confirmed. {query.error.message}{' '}
-          Actions are disabled until refresh succeeds.
+          {vt('ma34ca3af682b')} {workflowError(query.error.message)}{' '}
+          {vt('mbb292bf241ad')}
         </p>
       )}
       {error && !counter && !confirmation && (
         <p role="alert" className="shrink-0 border-b bg-red-50 p-2 text-xs">
-          {error}
+          {workflowError(error)}
         </p>
       )}
       <div
         ref={messageLog}
         role="log"
-        aria-label="Trade messages"
+        aria-label={vt('m9e00e9d86561')}
         aria-live="polite"
         tabIndex={0}
         className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-4 sm:px-5"
@@ -606,17 +678,15 @@ function Conversation({
         }}
       >
         <section
-          aria-label={
-            accepted ? 'Accepted commercial terms' : 'Current commercial terms'
-          }
+          aria-label={accepted ? vt('m2380794783fc') : vt('m2fff592f05dd')}
           className="mx-auto max-w-2xl rounded-xl border border-[#D7E4DC] bg-white p-3 text-sm shadow-sm"
         >
           <h3 className="mb-2 font-semibold text-[#104426]">
             {accepted
-              ? 'Terms Locked'
+              ? vt('m7ef5efb81b69')
               : thread.status === 'draft'
-                ? 'Seller draft — not published'
-                : 'Current offer'}
+                ? vt('m4f2ef67a1142')
+                : vt('m5af16a419ee7')}
           </h3>
           <OfferLines
             items={
@@ -627,45 +697,37 @@ function Conversation({
             }
           />
           {accepted && !thread.acceptedTermsVersion?.items?.length && (
-            <p>
-              The exact accepted unit/item snapshot is unavailable. Existing
-              orders remain viewable; a new conversion requires complete
-              authoritative terms.
-            </p>
+            <p>{vt('m975fff6c6924')}</p>
           )}
           {accepted && (
             <p className="mt-2 text-xs text-[#526A5B]">
-              Payment state:{' '}
+              {vt('m7c726cbdb419')}{' '}
               {thread.paymentStatus?.endsWith('_DEMO')
-                ? `Simulated payment: ${thread.paymentStatus
-                    .replace(/_DEMO$/, '')
-                    .toLowerCase()
-                    .replace(/_/g, ' ')}`
+                ? vt('m363755f7a437', {
+                    v0: thread.paymentStatus
+                      .replace(/_DEMO$/, '')
+                      .toLowerCase()
+                      .replace(/_/g, ' '),
+                  })
                 : (thread.paymentStatus?.toLowerCase().replace(/_/g, ' ') ??
-                  'Unavailable')}{' '}
-              · Order state:{' '}
+                  vt('mca1844969742'))}{' '}
+              {vt('mca9a2d3fd8d6')}{' '}
               {thread.orderStatus?.toLowerCase().replace(/_/g, ' ') ??
-                'No linked order'}
+                vt('m0544fc494dea')}
             </p>
           )}
-          {open && (!known || !complete) && (
-            <p>
-              Complete versioned product terms are unavailable. Refresh or
-              create a new offer; no unit price, quantity or tonne unit is
-              inferred.
-            </p>
-          )}
+          {open && (!known || !complete) && <p>{vt('mcdfc2fe072e0')}</p>}
           {!open && !accepted && thread.status !== 'draft' && (
             <p className="mt-2 text-xs">
-              This offer is {tradeStatusLabel(thread.status).toLowerCase()}.
-              Message history remains available; this state does not accept new
-              messages.
+              {vt('mf828a23d428b')}{' '}
+              {tradeStatusLabel(thread.status).toLowerCase()}
+              {vt('m2985e38e2249')}
             </p>
           )}
         </section>
         {!thread.messages?.length && (
           <p className="py-8 text-center text-sm text-[#526A5B]">
-            No messages yet. Discuss the products or delivery details below.
+            {vt('m4e61f31de749')}
           </p>
         )}
         {thread.messages?.map((message) => {
@@ -676,9 +738,14 @@ function Conversation({
               data-sender={own ? 'own' : 'counterparty'}
               className={`w-fit max-w-[90%] rounded-xl border px-3 py-2 text-sm shadow-sm sm:max-w-[80%] ${own ? 'ml-auto border-[#BBDFC6] bg-[#DCFCE7] text-[#104426]' : 'mr-auto border-[#D7E4DC] bg-white text-[#112218]'}`}
             >
+              {message.type === 'commercial_response' && (
+                <p className="mb-1 text-[10px] font-semibold tracking-wide text-[#165B33] uppercase">
+                  {vt('md647120cc0ce')}{' '}
+                </p>
+              )}
               <p className="mb-1 text-xs font-semibold break-words">
                 {message.senderName}
-                {own ? ' · You' : ''}
+                {own ? vt('mad008d841e87') : ''}
               </p>
               <p className="[overflow-wrap:anywhere] break-words whitespace-pre-wrap">
                 {message.text ?? message.content}
@@ -702,12 +769,12 @@ function Conversation({
             className="w-full"
             onClick={jumpToLatest}
           >
-            New messages · Jump to latest
+            {vt('m7147c20be0c0')}
           </Button>
         )}
         <div
           role="group"
-          aria-label="Current trade actions"
+          aria-label={vt('m4e15e909af9b')}
           className="flex flex-wrap items-center gap-2"
         >
           {thread.status === 'draft' && businessId === thread.sellerId && (
@@ -719,7 +786,7 @@ function Conversation({
                 void perform(() => negotiationService.publishOffer(thread.id))
               }
             >
-              Publish offer to buyer
+              {vt('m63ce351fb5c0')}
             </Button>
           )}
           {canRespond && (
@@ -728,36 +795,42 @@ function Conversation({
                 type="button"
                 size="sm"
                 disabled={busy || !fresh || !known || !complete}
+                variant="outline"
+                className="h-11"
                 onClick={() => setCounter(true)}
               >
-                Counter Offer
+                {vt('ma78cfdf4acfc')}{' '}
               </Button>
               <Button
                 type="button"
                 size="sm"
+                className="h-11"
                 disabled={busy || !fresh || !known || !thread.termsAvailable}
                 onClick={() =>
                   setConfirmation({ action: 'accept', version: version! })
                 }
               >
-                Accept &amp; Lock Deal
+                {vt('mc95a7cbbd84d')}{' '}
               </Button>
               <Button
                 type="button"
                 size="sm"
-                variant="outline"
+                variant="ghost"
+                className="h-11"
                 disabled={busy || !fresh || !known}
                 onClick={() =>
                   setConfirmation({ action: 'reject', version: version! })
                 }
               >
-                Reject Offer
+                {vt('mbc5d6655f174')}
               </Button>
             </>
           )}
           {canWithdraw && (
             <>
-              <span className="text-xs text-[#526A5B]">Offer Sent</span>
+              <span className="text-xs text-[#526A5B]">
+                {vt('m90ed001d52fa')}
+              </span>
               <Button
                 type="button"
                 size="sm"
@@ -767,7 +840,7 @@ function Conversation({
                   setConfirmation({ action: 'withdraw', version: version! })
                 }
               >
-                Withdraw Offer
+                {vt('m15c32a1f9f8d')}
               </Button>
             </>
           )}
@@ -779,7 +852,7 @@ function Conversation({
                   size="sm"
                   onClick={() => router.push(`/orders/${thread.orderId}`)}
                 >
-                  View existing order
+                  {vt('m45bf20b33411')}
                 </Button>
               ) : (
                 businessId === thread.buyerId && (
@@ -791,7 +864,7 @@ function Conversation({
                     }
                     onClick={() => setCheckout(true)}
                   >
-                    Proceed to Freight &amp; Cart — confirm delivery gate
+                    {vt('m47265ee16a3f')}{' '}
                   </Button>
                 )
               )}
@@ -801,17 +874,21 @@ function Conversation({
                 variant="outline"
                 onClick={() => setPrint(true)}
               >
-                View commercial terms note
+                {vt('ma40a7b1dd13d')}
               </Button>
             </>
           )}
         </div>
+        <p className="text-[11px] text-[#526A5B] [@media(max-height:600px)]:hidden">
+          {vt('m2ea15acf3519')}{' '}
+        </p>
         <form
-          aria-label="Message composer"
+          aria-label={vt('mda8324e7ac13')}
           className="flex items-end gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            const content = text.trim();
+            const submittedDraft = text;
+            const content = submittedDraft.trim();
             if (!content || !fresh || busy || !canMessage) return;
             void perform(
               () =>
@@ -823,15 +900,17 @@ function Conversation({
                   businessId,
                 ),
               () => {
-                setText('');
-                nearBottom.current = true;
+                if (draftRef.current === submittedDraft) {
+                  setText('');
+                  nearBottom.current = true;
+                }
               },
             );
           }}
         >
           <div className="min-w-0 flex-1">
             <label className="sr-only" htmlFor={`message-${thread.id}`}>
-              Message
+              {vt('m2f77668a9dfb')}
             </label>
             <Textarea
               id={`message-${thread.id}`}
@@ -840,38 +919,41 @@ function Conversation({
               value={text}
               readOnly={!canMessage}
               maxLength={4000}
-              placeholder="Discuss quality, lot dispatch, or logistics terms..."
-              onChange={(event) => setText(event.target.value)}
+              placeholder={vt('m653028f0c3d3')}
+              onChange={(event) => {
+                draftRef.current = event.target.value;
+                setText(event.target.value);
+              }}
             />
           </div>
           <Button
             type="submit"
             className="h-14"
+            aria-label={vt('m93a26b1eaff9')}
             disabled={busy || !fresh || !text.trim() || !canMessage}
           >
-            Send message
+            {vt('m93a26b1eaff9')}
           </Button>
         </form>
       </footer>
       <Dialog open={details} onOpenChange={setDetails}>
         <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Trade details</DialogTitle>
-            <DialogDescription>
-              Revision history and optional references. Reference prices never
-              change your agreed terms.
-            </DialogDescription>
+            <DialogTitle>{vt('m4ecbba81c545')}</DialogTitle>
+            <DialogDescription>{vt('m1a316bc50a9c')}</DialogDescription>
           </DialogHeader>
           <details className="rounded-lg border p-3">
             <summary className="cursor-pointer font-semibold">
-              Terms revision history ({thread.offers.length})
+              {vt('mbe868add823a')}
+              {thread.offers.length})
             </summary>
-            <div aria-label="Terms revision history" className="mt-3 space-y-3">
+            <div aria-label={vt('mdcef2718052d')} className="mt-3 space-y-3">
               {thread.offers.map((offer) => (
                 <article key={offer.id} className="rounded border p-3 text-sm">
                   <h3 className="font-semibold">
-                    Revision {offer.version ?? 'Unavailable'} ·{' '}
-                    {tradeStatusLabel(offer.status)} · {offer.senderName}
+                    {vt('m2e516d68f42f')} {offer.version ?? vt('mca1844969742')}{' '}
+                    · {workflowText(revisionLabel(offer, thread))} ·{' '}
+                    {offer.senderName}
                   </h3>
                   <p className="text-xs text-[#526A5B]">
                     {tradeDate(offer.createdAt)}
@@ -885,15 +967,10 @@ function Conversation({
                   )}
                   {offer.items?.some(
                     (item) => item.unitSource !== 'snapshot',
-                  ) && (
-                    <p>
-                      Older terms do not have a complete recorded sale unit.
-                      Review new terms before accepting.
-                    </p>
-                  )}
+                  ) && <p>{vt('me2c74c0ca267')}</p>}
                 </article>
               ))}
-              {!thread.offers.length && <p>No earlier revisions.</p>}
+              {!thread.offers.length && <p>{vt('m824ac356f17b')}</p>}
             </div>
           </details>
           <details
@@ -901,7 +978,7 @@ function Conversation({
             onToggle={(event) => setMandiOpen(event.currentTarget.open)}
           >
             <summary className="cursor-pointer font-semibold">
-              Mandi price reference · optional
+              {vt('m0ca3fe055fcc')}
             </summary>
             {mandiOpen &&
               (thread.products ?? []).map((product) => (
@@ -915,45 +992,43 @@ function Conversation({
           </details>
           <details className="rounded-lg border p-3 text-sm">
             <summary className="cursor-pointer font-semibold">
-              Payment record and technical details
+              {vt('mfd558d10b2b1')}
             </summary>
             <div className="mt-3 space-y-2 break-words">
               <p>
-                Accepted record:{' '}
+                {vt('m2e203f5f805c')}{' '}
                 {thread.acceptedTermsVersion?.versionId ??
                   thread.acceptedVersionId ??
-                  'Not accepted'}
+                  vt('m8ba391628be0')}
               </p>
               <p>
-                Payment state: {thread.paymentStatus ?? 'Unavailable'} · Order
-                state: {thread.orderStatus ?? 'No linked order'}
+                {vt('m7c726cbdb419')}{' '}
+                {thread.paymentStatus ?? vt('mca1844969742')}{' '}
+                {vt('mca9a2d3fd8d6')}{' '}
+                {thread.orderStatus ?? vt('m0544fc494dea')}
               </p>
               {thread.advancePaymentRecord ? (
                 <p>
                   {thread.advancePaymentRecord.simulated
-                    ? 'Simulated payment receipt'
-                    : 'Recorded payment receipt'}{' '}
+                    ? vt('m21c0f3b40386')
+                    : vt('m90e6f4d3921f')}{' '}
                   · {thread.advancePaymentRecord.status} ·{' '}
-                  {checkoutMoney(thread.advancePaymentRecord.amountMinor)} ·
-                  Reference{' '}
-                  {thread.advancePaymentRecord.reference ?? 'Unavailable'}. This
-                  does not prove bank credit or escrow.
+                  {checkoutMoney(thread.advancePaymentRecord.amountMinor)}{' '}
+                  {vt('m6ffe52325529')}{' '}
+                  {thread.advancePaymentRecord.reference ?? vt('mca1844969742')}
+                  {vt('m6e4390e0d54f')}
                 </p>
               ) : (
-                <p>No confirmed payment receipt is available.</p>
+                <p>{vt('ma862b638d06f')}</p>
               )}
-              <p>
-                Each product keeps its own sale unit, quantity and price.
-                Payment records are server-reported; simulated receipts are not
-                bank settlement, escrow custody or official verification.
-              </p>
+              <p>{vt('md85c2a7e0ac0')}</p>
             </div>
           </details>
         </DialogContent>
       </Dialog>
       {counter && (
         <CounterTerms
-          error={error}
+          error={workflowError(error)}
           key={`${thread.id}:counter`}
           thread={thread}
           businessId={businessId}
@@ -978,23 +1053,17 @@ function Conversation({
           <DialogHeader>
             <DialogTitle>
               {confirmation?.action === 'accept'
-                ? 'Accept & Lock Deal'
+                ? vt('me13fe16b5ef1')
                 : confirmation?.action === 'reject'
-                  ? 'Reject Offer'
-                  : 'Withdraw Offer'}
+                  ? vt('mbc5d6655f174')
+                  : vt('m15c32a1f9f8d')}
             </DialogTitle>
-            <DialogDescription>
-              Review this exact revision. No payment, official verification or
-              bank transfer is made by this action.
-            </DialogDescription>
+            <DialogDescription>{vt('m5908e9c65416')}</DialogDescription>
           </DialogHeader>
           <OfferLines items={items} />
-          {error && <p role="alert">{error}</p>}
+          {error && <p role="alert">{workflowError(error)}</p>}
           {confirmation?.version !== thread.version && (
-            <p role="alert">
-              Terms changed. Close this confirmation and explicitly review the
-              new revision.
-            </p>
+            <p role="alert">{vt('ma58e0f3f4103')}</p>
           )}
           <Button
             type="button"
@@ -1034,10 +1103,10 @@ function Conversation({
             }}
           >
             {confirmation?.action === 'accept'
-              ? 'Accept & Lock Deal'
+              ? vt('me13fe16b5ef1')
               : confirmation?.action === 'reject'
-                ? 'Reject Offer'
-                : 'Withdraw Offer'}
+                ? vt('mbc5d6655f174')
+                : vt('m15c32a1f9f8d')}
           </Button>
         </DialogContent>
       </Dialog>
@@ -1050,26 +1119,21 @@ function Conversation({
       <Dialog open={print} onOpenChange={setPrint}>
         <DialogContent className="max-h-[85dvh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Commercial terms note</DialogTitle>
-            <DialogDescription>
-              Accepted trade record only. This is not an issuer tax invoice,
-              government document, escrow guarantee or payment receipt.
-            </DialogDescription>
+            <DialogTitle>{vt('m444f754865ab')}</DialogTitle>
+            <DialogDescription>{vt('macc800b76d19')}</DialogDescription>
           </DialogHeader>
           <p>
-            Buyer: {thread.buyerName} · Seller: {thread.sellerName} · Accepted
-            version {thread.acceptedTermsVersion?.versionId ?? 'Unavailable'}
+            {vt('mead0a1f8a3d5')} {thread.buyerName} {vt('m8f0a182a7506')}{' '}
+            {thread.sellerName} {vt('m45ead434f573')}{' '}
+            {thread.acceptedTermsVersion?.versionId ?? vt('mca1844969742')}
           </p>
           <OfferLines
             items={thread.acceptedTermsVersion?.items ?? []}
             totalMinor={thread.acceptedTermsVersion?.totalMinor}
           />
-          <p>
-            View the order’s document packet for actual available issuer
-            documents.
-          </p>
+          <p>{vt('me258bf4b86a4')}</p>
           <Button type="button" onClick={() => window.print()}>
-            Print terms note
+            {vt('m7b0328fd67b6')}
           </Button>
         </DialogContent>
       </Dialog>
@@ -1083,10 +1147,12 @@ export function OfferLines({
   items: NegotiatedItem[];
   totalMinor?: string | number;
 }) {
+  const vt = useWorkflowMessages();
+
   return (
     <div className="flex min-w-0 flex-col gap-2 [overflow-wrap:anywhere] break-words">
       {!items.length ? (
-        <p>Exact per-product terms unavailable.</p>
+        <p>{vt('mdaeea427c7bd')}</p>
       ) : (
         items.map((item) => (
           <div key={item.lotId} className="rounded border p-2">
@@ -1094,24 +1160,25 @@ export function OfferLines({
               {item.title} · {item.quantity} {item.unit}
             </p>
             <p>
-              {checkoutMoney(item.unitPriceMinor)} per {item.unit} · Line total{' '}
+              {checkoutMoney(item.unitPriceMinor)} {vt('mb427c3dec904')}{' '}
+              {item.unit} {vt('m4f0bbfe363cf')}{' '}
               {checkoutMoney(item.lineTotalMinor)}
             </p>
             <small>
-              Sale unit:{' '}
+              {vt('m8a0fdc5434e0')}{' '}
               {item.unitSource === 'snapshot'
-                ? 'recorded with this offer'
+                ? vt('me9880e60ff63')
                 : item.unitSource === 'current'
-                  ? 'current listing only; review before accepting'
-                  : 'unavailable'}
+                  ? vt('m9113ae1ea34c')
+                  : vt('mba691ba042bc')}
             </small>
           </div>
         ))
       )}
       {totalMinor !== undefined && /^\d+$/.test(String(totalMinor)) && (
         <p>
-          Goods total: {checkoutMoney(String(totalMinor))}; freight and advance
-          are confirmed separately on the priced order.
+          {vt('me3d442e3d51e')} {checkoutMoney(String(totalMinor))}
+          {vt('m8c9b43a1b3df')}
         </p>
       )}
     </div>
@@ -1169,6 +1236,10 @@ function CounterTerms({
     offer: Parameters<typeof negotiationService.submitOffer>[1],
   ) => Promise<void>;
 }) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const [original] = useState(() => ({
     version: thread.version,
     items: thread.currentItems ?? [],
@@ -1198,15 +1269,11 @@ function CounterTerms({
     >
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Counter every negotiated product</DialogTitle>
-          <DialogDescription>
-            All intended products remain in the response. Sale units are
-            read-only; review current declarations explicitly. This does not
-            reserve stock.
-          </DialogDescription>
+          <DialogTitle>{vt('mb7ab9f923ef7')}</DialogTitle>
+          <DialogDescription>{vt('m13888fddfdd0')}</DialogDescription>
         </DialogHeader>
         <form
-          aria-label="Counteroffer terms"
+          aria-label={vt('m0bfa650e96e3')}
           onSubmit={(e) => {
             if (stale) {
               e.preventDefault();
@@ -1253,7 +1320,7 @@ function CounterTerms({
               </legend>
               <input type="hidden" {...form.register(`items.${index}.lotId`)} />
               <label htmlFor={`counter-qty-${index}`}>
-                Quantity · {item.title} ({item.unit})
+                {vt('m4f403e43a257')} {item.title} ({item.unit})
               </label>
               <Input
                 id={`counter-qty-${index}`}
@@ -1262,7 +1329,7 @@ function CounterTerms({
                 disabled={busy || stale}
               />
               <label htmlFor={`counter-price-${index}`}>
-                Unit price · {item.title} (₹/{item.unit})
+                {vt('m31d88b6b98b1')} {item.title} (₹/{item.unit})
               </label>
               <Input
                 id={`counter-price-${index}`}
@@ -1272,33 +1339,26 @@ function CounterTerms({
               />
               {(form.formState.errors.items?.[index]?.quantity ||
                 form.formState.errors.items?.[index]?.price) && (
-                <p role="alert">
-                  Enter valid quantity and price; no line is dropped.
-                </p>
+                <p role="alert">{vt('m93c389fa79e4')}</p>
               )}
             </fieldset>
           ))}
-          <label htmlFor="counter-notes">Counteroffer note</label>
+          <label htmlFor="counter-notes">{vt('me6dd09970559')}</label>
           <Textarea
             id="counter-notes"
             {...form.register('notes')}
             maxLength={1000}
             disabled={busy || stale}
           />
-          {stale && (
-            <p role="alert">
-              Offer changed while editing. Close, refresh and review the new
-              revision; this draft was not silently rebased.
-            </p>
-          )}
-          {error && <p role="alert">{error}</p>}
+          {stale && <p role="alert">{vt('ma00fe6b2655d')}</p>}
+          {error && <p role="alert">{workflowError(error)}</p>}
           <Button
             type="submit"
             disabled={
               busy || stale || !original.version || !original.items.length
             }
           >
-            Send Counter Terms
+            {vt('m5f5713e09604')}
           </Button>
         </form>
       </DialogContent>

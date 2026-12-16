@@ -1,3 +1,5 @@
+import { tripContact } from '@/src/services/shipmentContact';
+import { MeasurementCorrectionReview } from '@/src/components/trip/MeasurementCorrectionReview';
 import {
   scopeDeliveryTrip,
   deliveryHandoverVerified,
@@ -570,9 +572,9 @@ function DeliveryForm() {
           },
         ),
         [
-          { text: 'Keep editing', style: 'cancel' },
+          { text: driverCopy('Keep editing'), style: 'cancel' },
           {
-            text: 'Save correction',
+            text: driverCopy('Save correction'),
             onPress: async () => {
               if (submitLock.current || !isCurrent()) return;
               submitLock.current = true;
@@ -635,7 +637,7 @@ function DeliveryForm() {
           'The following mandatory delivery inspection checks must be verified before proceeding to receiver OTP verification:\n\n{value0}',
           { value0: missingList },
         ),
-        [{ text: 'Review Checklist', style: 'cancel' }],
+        [{ text: driverCopy('Review Checklist'), style: 'cancel' }],
       );
       return;
     }
@@ -690,7 +692,7 @@ function DeliveryForm() {
           'Consignee delivery protocol requires the following verified photo attachments:\n\n{value0}\n\nPlease photograph all required evidence before continuing.',
           { value0: missingPhotos.join('\n') },
         ),
-        [{ text: 'Attach Photos', style: 'cancel' }],
+        [{ text: driverCopy('Attach Photos'), style: 'cancel' }],
       );
       return;
     }
@@ -754,21 +756,24 @@ function DeliveryForm() {
 
         // 2. Record final delivery quantity with consignment and package count
         assertCurrent();
-        const quantityRes = await evidenceRepository.recordQuantity({
-          tripId: trip.tripId,
-          stage: 'delivery',
-          itemId: trip.shipmentId,
-          consignmentId: trip.shipmentId,
-          packageCount: Number(deliveredPackages),
-          evidenceId: deliveryEvidenceId,
-          measuredQuantity: parsedWeight,
-          grossWeightKg: grossWeight ? Number(grossWeight) : undefined,
-          tareWeightKg: tareWeight ? Number(tareWeight) : undefined,
-          unit: 'KG',
-          items,
-          varianceNote: note,
-          capturedAt: now,
-        });
+        const quantityRes =
+          hasConfirmedUnload && savedUnload
+            ? { success: true as const, data: savedUnload }
+            : await evidenceRepository.recordQuantity({
+                tripId: trip.tripId,
+                stage: 'delivery',
+                itemId: trip.shipmentId,
+                consignmentId: trip.shipmentId,
+                packageCount: Number(deliveredPackages),
+                evidenceId: deliveryEvidenceId,
+                measuredQuantity: parsedWeight,
+                grossWeightKg: grossWeight ? Number(grossWeight) : undefined,
+                tareWeightKg: tareWeight ? Number(tareWeight) : undefined,
+                unit: 'KG',
+                items,
+                varianceNote: note,
+                capturedAt: now,
+              });
         assertCurrent();
         if (!quantityRes.success) throw new Error(quantityRes.error.message);
         setAssessment(weightAssessmentLabel(quantityRes.data.weightAssessment));
@@ -778,6 +783,7 @@ function DeliveryForm() {
           );
         }
         setSavedUnload(quantityRes.data);
+        setHasConfirmedUnload(true);
         if (quantityRes.data.reviewRequired) {
           const message = measurementReviewMessage(comparison.differences);
           setSavedReview(message);
@@ -843,7 +849,7 @@ function DeliveryForm() {
           ),
           [
             {
-              text: 'Proceed to Receiver OTP →',
+              text: driverCopy('Proceed to Receiver OTP →'),
               onPress: () => {
                 router.push({
                   pathname: '/(app)/trip/delivery-otp',
@@ -874,9 +880,9 @@ function DeliveryForm() {
         { value0: comparison.summary },
       ),
       [
-        { text: 'Back to edit', style: 'cancel' },
+        { text: driverCopy('Back to edit'), style: 'cancel' },
         {
-          text: 'Confirm & record delivery',
+          text: driverCopy('Confirm & record delivery'),
           onPress: () => void submitConfirmed(),
         },
       ],
@@ -984,12 +990,21 @@ function DeliveryForm() {
   const isOwner = trip.driverId === driver?.driverId;
   const isDelivered = trip.status === 'delivered';
   const isReady = checklist.status === 'ready_for_verification';
+  const deliveryGate =
+    tripContact(trip, 'destination', trip.shipmentId) ||
+    ((trip.consignments?.length || 0) <= 1 ? trip.destination : undefined);
 
   return (
     <ScreenWrapper>
       <Header
-        title={driverCopy('Delivery Preparation')}
-        subtitle={driverCopy('{value0} • D11', { value0: trip.tripId })}
+        title={driverCopy(
+          isCorrecting ? 'Edit saved measurement' : 'Delivery Preparation',
+        )}
+        subtitle={
+          itemManifest?.consignmentRef ||
+          shipment.publicRef ||
+          shipment.orderReference
+        }
         showBack
         onBack={() => router.back()}
         rightAction={
@@ -1011,23 +1026,61 @@ function DeliveryForm() {
 
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingBottom: 50 }}
+        contentContainerStyle={{
+          paddingBottom: 50,
+          width: '100%',
+          maxWidth: 720,
+          alignSelf: 'center',
+        }}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {/* 1. Status Notice Banner */}
-        <View className="bg-surface-subtle p-3 rounded-lg border border-outline mb-3">
-          <View className="flex-row items-center">
-            <AlertTriangle size={14} color="#B45309" />
-            <Text className="text-[11px] font-mono-bold text-primary ml-1.5 uppercase">
-              {driverCopy('DELIVERY PREPARATION INTERLOCK')}
-            </Text>
-          </View>
-          <Text className="text-xs font-work text-on-surface-variant mt-1 leading-relaxed">
+        <Card
+          level={2}
+          title={driverCopy('Prepare this Buyer delivery')}
+          className="mb-3"
+        >
+          <Text className="text-sm font-work text-on-surface-variant">
             {driverCopy(
-              'Record offloaded quantities and photo evidence. Note: Official delivery completion is locked until the consignee verifies their OTP.',
+              'Quantities → Photos and signed proof → This Buyer’s PIN',
             )}
           </Text>
-        </View>
+          <Text
+            accessibilityLiveRegion="polite"
+            className="text-sm font-work mt-2"
+          >
+            {driverCopy('Required checks: {value0}/{value1}', {
+              value0: checklist.items.filter(
+                (i) => i.isRequired && i.isCompleted,
+              ).length,
+              value1: checklist.items.filter((i) => i.isRequired).length,
+            })}
+          </Text>
+          <Text className="text-sm font-work mt-2">
+            {driverCopy(
+              'Required photos attached: {value0}/2 · Server confirmed: {value1}/2',
+              {
+                value0: Number(!!unloadedCargoUri) + Number(!!signedChallanUri),
+                value1:
+                  Number(
+                    !!unloadedCargoUri &&
+                      uploadedPhotoUris.includes(unloadedCargoUri),
+                  ) +
+                  Number(
+                    !!signedChallanUri &&
+                      uploadedPhotoUris.includes(signedChallanUri),
+                  ),
+              },
+            )}
+          </Text>
+          {hasConfirmedUnload && (
+            <Text className="text-sm font-work mt-2">
+              {driverCopy(
+                'Quantities saved. Continue with the remaining delivery checks; do not record them again.',
+              )}
+            </Text>
+          )}
+        </Card>
 
         {/* 2. Destination Dock & Contact Card */}
         <Card level={2} className="mb-3">
@@ -1036,18 +1089,20 @@ function DeliveryForm() {
               {driverCopy('CONSIGNEE RECEIVING DOCK')}
             </Text>
             <Text className="text-sm font-space-bold text-on-surface mt-0.5">
-              {trip.destination.name}
+              {deliveryGate?.name ||
+                deliveryGate?.city ||
+                driverCopy('Address unavailable')}
             </Text>
             <Text className="text-xs font-work text-on-surface-variant mt-0.5">
-              {trip.destination.addressLine}, {trip.destination.city} -{' '}
-              {trip.destination.pincode}
+              {deliveryGate?.addressLine || driverCopy('Address unavailable')}
             </Text>
           </View>
 
-          <Text>
-            {shipment.publicRef || trip.shipmentId} ·{' '}
-            {shipment.destination?.contactPerson ||
-              trip.destination.contactPerson}
+          <Text className="text-sm font-space-bold mt-3">
+            {shipment.publicRef ||
+              itemManifest?.consignmentRef ||
+              trip.shipmentId}{' '}
+            · {deliveryGate?.contactPerson}
           </Text>
           <TripContactCard
             trip={trip}
@@ -1059,8 +1114,7 @@ function DeliveryForm() {
         {/* 3. Quantity Comparison Review Card */}
         <Card
           level={1}
-          subtitle={driverCopy('CARGO QUANTITY REVIEW')}
-          title={driverCopy('Loaded vs Delivered Reconciliation')}
+          title={driverCopy('1. Delivery quantities')}
           className="mb-3"
         >
           <View className="flex-row items-center justify-between p-2.5 bg-surface-lowest rounded border border-outline mb-3">
@@ -1117,29 +1171,15 @@ function DeliveryForm() {
                       'Correct typing mistakes using the actual cargo delivered. A genuine shortage must remain recorded.',
                     )}
                   </Text>
-                  <TextInput
-                    accessibilityLabel={driverCopy(
-                      'Delivery correction reason',
-                    )}
-                    value={correctionReason}
-                    onChangeText={setCorrectionReason}
-                    editable={!isValidating}
-                    maxLength={1000}
-                    placeholder={driverCopy(
-                      'Reason for correcting the saved measurement',
-                    )}
-                    className="border border-outline rounded p-3"
-                  />
-                  <Button
-                    title={driverCopy('SAVE DELIVERY CORRECTION')}
-                    onPress={handleSaveCorrection}
-                    disabled={isValidating}
-                    loading={isValidating}
-                  />
-                  <Button
-                    title={driverCopy('CANCEL CORRECTION')}
-                    variant="outline"
-                    onPress={loadData}
+                  <MeasurementCorrectionReview
+                    saved={savedUnload}
+                    manifest={itemManifest}
+                    counts={itemCounts}
+                    weight={deliveredWeight}
+                    packages={deliveredPackages}
+                    reason={correctionReason}
+                    onReason={setCorrectionReason}
+                    reasonLabel={driverCopy('Delivery correction reason')}
                     disabled={isValidating}
                   />
                 </View>
@@ -1261,7 +1301,9 @@ function DeliveryForm() {
                   <View className="flex-row items-center flex-1 pr-2">
                     <TouchableOpacity
                       activeOpacity={0.7}
-                      disabled={isDelivered}
+                      disabled={
+                        isDelivered || hasConfirmedUnload || isValidating
+                      }
                       onPress={() => toggleChecklistItem(item.id)}
                       className="mr-2.5"
                     >
@@ -1290,7 +1332,7 @@ function DeliveryForm() {
 
                 <TouchableOpacity
                   activeOpacity={0.7}
-                  disabled={isDelivered}
+                  disabled={isDelivered || hasConfirmedUnload || isValidating}
                   onPress={() => toggleChecklistItem(item.id)}
                   className="pt-2"
                 >
@@ -1365,7 +1407,7 @@ function DeliveryForm() {
 
         {/* 5. Delivery Photo Evidence Section */}
         <Text className="text-xs font-mono-bold text-on-surface-variant uppercase tracking-wider mb-2 px-1">
-          {driverCopy('DELIVERY PHOTO EVIDENCE')}
+          {driverCopy('2. Photos and signed proof')}
         </Text>
 
         {/* Photo 1: Unloaded Cargo at Dock (Mandatory) */}
@@ -1412,7 +1454,7 @@ function DeliveryForm() {
                   size="sm"
                 />
               </View>
-              {!isDelivered && (
+              {!isDelivered && !hasConfirmedUnload && (
                 <TouchableOpacity
                   activeOpacity={0.8}
                   onPress={() => setUnloadedCargoUri(null)}
@@ -1429,7 +1471,7 @@ function DeliveryForm() {
             <View className="flex-row gap-2">
               <TouchableOpacity
                 activeOpacity={0.8}
-                disabled={isDelivered}
+                disabled={isDelivered || hasConfirmedUnload || isValidating}
                 onPress={() => handleCapturePhoto('cargo_delivered', 'camera')}
                 className="flex-1 bg-primary/10 border border-primary/30 p-3 rounded items-center justify-center flex-row"
               >
@@ -1441,7 +1483,7 @@ function DeliveryForm() {
 
               <TouchableOpacity
                 activeOpacity={0.8}
-                disabled={isDelivered}
+                disabled={isDelivered || hasConfirmedUnload || isValidating}
                 onPress={() => handleCapturePhoto('cargo_delivered', 'gallery')}
                 className="flex-1 bg-surface border border-outline p-3 rounded items-center justify-center flex-row"
               >
@@ -1498,7 +1540,7 @@ function DeliveryForm() {
                   size="sm"
                 />
               </View>
-              {!isDelivered && (
+              {!isDelivered && !hasConfirmedUnload && (
                 <TouchableOpacity
                   activeOpacity={0.8}
                   onPress={() => setSignedChallanUri(null)}
@@ -1515,7 +1557,7 @@ function DeliveryForm() {
             <View className="flex-row gap-2">
               <TouchableOpacity
                 activeOpacity={0.8}
-                disabled={isDelivered}
+                disabled={isDelivered || hasConfirmedUnload || isValidating}
                 onPress={() => handleCapturePhoto('document_sign', 'camera')}
                 className="flex-1 bg-primary/10 border border-primary/30 p-3 rounded items-center justify-center flex-row"
               >
@@ -1527,7 +1569,7 @@ function DeliveryForm() {
 
               <TouchableOpacity
                 activeOpacity={0.8}
-                disabled={isDelivered}
+                disabled={isDelivered || hasConfirmedUnload || isValidating}
                 onPress={() => handleCapturePhoto('document_sign', 'gallery')}
                 className="flex-1 bg-surface border border-outline p-3 rounded items-center justify-center flex-row"
               >
@@ -1580,7 +1622,7 @@ function DeliveryForm() {
                   size="sm"
                 />
               </View>
-              {!isDelivered && (
+              {!isDelivered && !hasConfirmedUnload && (
                 <TouchableOpacity
                   activeOpacity={0.8}
                   onPress={() => setDamageProofUri(null)}
@@ -1597,7 +1639,7 @@ function DeliveryForm() {
             <View className="flex-row gap-2">
               <TouchableOpacity
                 activeOpacity={0.8}
-                disabled={isDelivered}
+                disabled={isDelivered || hasConfirmedUnload || isValidating}
                 onPress={() => handleCapturePhoto('cargo_damage', 'camera')}
                 className="flex-1 bg-surface border border-outline p-3 rounded items-center justify-center flex-row"
               >
@@ -1609,7 +1651,7 @@ function DeliveryForm() {
 
               <TouchableOpacity
                 activeOpacity={0.8}
-                disabled={isDelivered}
+                disabled={isDelivered || hasConfirmedUnload || isValidating}
                 onPress={() => handleCapturePhoto('cargo_damage', 'gallery')}
                 className="flex-1 bg-surface border border-outline p-3 rounded items-center justify-center flex-row"
               >
@@ -1675,7 +1717,7 @@ function DeliveryForm() {
                 </View>
               </View>
 
-              {savedReview ? (
+              {!isCorrecting && savedReview ? (
                 <View className="gap-2">
                   <Text>
                     {driverCopy(
@@ -1690,31 +1732,42 @@ function DeliveryForm() {
                   />
                 </View>
               ) : null}
+              {isCorrecting && (
+                <Button
+                  title={driverCopy('CANCEL CORRECTION')}
+                  variant="outline"
+                  onPress={loadData}
+                  disabled={isValidating}
+                />
+              )}
               <Button
                 title={
-                  savedReview
-                    ? driverCopy('AWAITING FLEET MEASUREMENT REVIEW')
-                    : trip.awaitingBuyerConfirmation
-                      ? trip.milestones.some(
-                          (item) =>
-                            item.type === 'delivery_verified' &&
-                            item.syncStatus === 'confirmed',
-                        )
-                        ? driverCopy('VIEW BUYER CONFIRMATION STATUS →')
-                        : driverCopy('CONTINUE TO RECEIVER OTP →')
-                      : driverCopy('VALIDATE & PROCEED TO RECEIVER OTP →')
+                  isCorrecting
+                    ? driverCopy('SAVE DELIVERY CORRECTION')
+                    : savedReview
+                      ? driverCopy('AWAITING FLEET MEASUREMENT REVIEW')
+                      : trip.awaitingBuyerConfirmation
+                        ? trip.milestones.some(
+                            (item) =>
+                              item.type === 'delivery_verified' &&
+                              item.syncStatus === 'confirmed',
+                          )
+                          ? driverCopy('VIEW BUYER CONFIRMATION STATUS →')
+                          : driverCopy('CONTINUE TO RECEIVER OTP →')
+                        : driverCopy('VALIDATE & PROCEED TO RECEIVER OTP →')
                 }
                 variant="primary"
                 size="lg"
                 loading={isValidating}
                 disabled={
-                  !!savedReview ||
-                  isCorrecting ||
+                  (!isCorrecting && !!savedReview) ||
                   isValidating ||
                   !isApproved ||
                   !isOwner
                 }
-                onPress={handleValidateAndProceed}
+                onPress={
+                  isCorrecting ? handleSaveCorrection : handleValidateAndProceed
+                }
               />
             </View>
           )}

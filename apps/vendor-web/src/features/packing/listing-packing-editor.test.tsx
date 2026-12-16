@@ -88,7 +88,12 @@ it('shows the pinned and corrected versions and applies a correction without unc
         : { ...lot, packing_profiles: [pinned] },
     };
   });
-  const { onSaved } = show();
+  const { onSaved, client } = show();
+  await waitFor(() =>
+    expect(client.getQueryData(['seller-packing-library', 'seller-a'])).toEqual(
+      [current],
+    ),
+  );
   await screen.findByRole('button', { name: 'Use version 2 for this listing' });
   expect(screen.getByText(/Currently linked declaration/)).toHaveTextContent(
     '8000 × 5000 × 2500 mm',

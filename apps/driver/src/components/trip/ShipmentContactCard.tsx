@@ -25,7 +25,9 @@ export function ShipmentContactCard({
       : callablePhone(contact?.contactPhone);
   return (
     <View className="p-3 bg-surface rounded border border-outline">
-      <Text className="text-xs font-space-bold text-primary">{label}</Text>
+      <Text className="text-xs font-space-bold text-primary">
+        {driverCopy(label)}
+      </Text>
       <Text className="text-sm font-work text-on-surface">
         {contact?.contactPerson || driverCopy('Name not provided')}
       </Text>
@@ -43,7 +45,7 @@ export function ShipmentContactCard({
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel={driverCopy('Call {value0} {value1}', {
-            value0: label.toLowerCase(),
+            value0: driverCopy(label).toLowerCase(),
             value1: phone,
           })}
           onPress={() => void openContactDialer(contact)}

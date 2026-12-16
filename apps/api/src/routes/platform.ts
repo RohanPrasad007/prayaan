@@ -7,6 +7,7 @@ import platformDocuments from './platform-documents.js';
 import platformWorkspace from './platform-workspace.js';
 import { platformTriageInputSchema } from './platform-schema.js';
 import platformVerifications from './platform-verifications.js';
+import { platformFeedback } from './feedback.js';
 
 const router = Router();
 const kinds = ['SUPPORT', 'DISPUTE', 'INCIDENT'] as const;
@@ -95,6 +96,7 @@ router.use('/platform', (request, response, next) => {
 });
 
 router.use(platformDocuments);
+router.use(platformFeedback);
 router.use(platformVerifications);
 router.use(platformWorkspace);
 

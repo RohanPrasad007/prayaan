@@ -1,6 +1,8 @@
+'use client';
 import { BRAND_CONFIG } from '@/config/brand';
 import Link from 'next/link';
 import type { TransportRequest } from '@/models/transportRequest';
+import { useWorkflowMessages } from '@/i18n/workflow-messages';
 
 const labels = {
   ACCEPTED: 'Accepted freight',
@@ -13,11 +15,13 @@ export function FreightPriceSummary({
 }: {
   request: TransportRequest;
 }) {
+  const vt = useWorkflowMessages();
+
   const status = request.freightStatus ?? 'UNAVAILABLE';
   const usable = status === 'ACCEPTED' || status === 'INDICATIVE';
   return (
     <section
-      aria-label="Recorded freight"
+      aria-label={vt('m6370bd395ee4')}
       className="space-y-3 rounded-card border border-line bg-white p-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -31,28 +35,28 @@ export function FreightPriceSummary({
         className="font-mono text-xl font-bold break-all text-rust"
       >
         {usable
-          ? request.formattedEstimate || 'Amount unavailable'
-          : 'Amount unavailable'}
+          ? request.formattedEstimate || vt('m6ea97c53df00')
+          : vt('m6ea97c53df00')}
       </p>
       <p className="text-sm text-ink-muted">
         {status === 'ACCEPTED'
-          ? 'Recorded accepted freight. This is not confirmation of payment or bank credit.'
+          ? vt('m0c0ce9838804')
           : status === 'INDICATIVE'
-            ? 'Reference only. Buyer acceptance is required; this is not an agreed price.'
+            ? vt('m0878b6a8b81b')
             : status === 'STALE'
-              ? 'The prior price no longer matches current cargo or routing. Refresh and obtain Buyer approval of the current price.'
-              : 'No usable freight amount was returned. Refresh the request before relying on a price.'}
+              ? vt('m3386697fef53')
+              : vt('mb71a0b7b0056')}
       </p>
       {request.freightSource && usable && (
         <p className="font-mono text-xs text-ink-muted">
-          Source: {request.freightSource}
+          {vt('mc707ee4ecc24')} {request.freightSource}
         </p>
       )}
       <Link
         href="/quotes"
         className="inline-flex min-h-11 items-center underline"
       >
-        View {BRAND_CONFIG.name} freight pricing
+        {vt('mdcc839a4015c')} {BRAND_CONFIG.name} {vt('m022802e6003d')}
       </Link>
     </section>
   );

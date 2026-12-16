@@ -1,7 +1,13 @@
+'use client';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { readVehicleFit, fitReason, type FitWindow } from './service';
 import { Button } from '@/components/common/Button';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
+
 export function useVehicleFit(
   requestId: string,
   userId: string,
@@ -42,20 +48,20 @@ export function VehicleFitPanel({
   fit: ReturnType<typeof useVehicleFit>;
   registrations?: Record<string, string>;
 }) {
+  const workflowError = useWorkflowError();
+
+  const vt = useWorkflowMessages();
+
   const [error, setError] = useState('');
   const { query } = fit;
   const data = query.isSuccess && !query.isFetching ? query.data : undefined;
   return (
     <section
-      aria-label="Advisory vehicle fit"
+      aria-label={vt('m334a60f06b66')}
       className="space-y-3 rounded-card border border-line bg-white p-4"
     >
-      <h2 className="font-bold">Vehicle fit preview — no reservation</h2>
-      <p className="text-sm">
-        Weight (kg) and packed volume (m³) are independent limits. Static checks
-        do not prove package orientation, door clearance, stacking or truck
-        access. Final physical review and locked booking are still required.
-      </p>
+      <h2 className="font-bold">{vt('mc6511a580d5c')}</h2>
+      <p className="text-sm">{vt('mafcf5d6c7b69')}</p>
       <form
         className="flex flex-wrap items-end gap-3"
         onSubmit={(event) => {
@@ -92,7 +98,7 @@ export function VehicleFitPanel({
         }}
       >
         <label className="text-sm">
-          Planned start (local time)
+          {vt('mf80120a1ad41')}
           <input
             type="datetime-local"
             name="start"
@@ -100,7 +106,7 @@ export function VehicleFitPanel({
           />
         </label>
         <label className="text-sm">
-          Planned end (local time)
+          {vt('mfd2ced7a0ff3')}
           <input
             type="datetime-local"
             name="end"
@@ -108,55 +114,52 @@ export function VehicleFitPanel({
           />
         </label>
         <Button type="submit" disabled={query.isFetching}>
-          Check fit and window
+          {vt('m23ff82681704')}
         </Button>
       </form>
-      {error && <p role="alert">{error}</p>}
-      {query.isFetching && <p role="status">Checking current vehicle fit…</p>}
+      {error && <p role="alert">{workflowError(error)}</p>}
+      {query.isFetching && <p role="status">{vt('mdebc3ce98c49')}</p>}
       {query.isError && (
         <p role="alert">
           {query.error instanceof Error
-            ? query.error.message
-            : 'Fit preview unavailable.'}{' '}
-          No fit or reservation is confirmed.{' '}
+            ? workflowError(query.error)
+            : vt('m5e231072d229')}{' '}
+          {vt('mbb3956578678')}{' '}
           <button
             type="button"
             className="underline"
             onClick={() => void query.refetch()}
           >
-            Retry fit preview
+            {vt('m2ddb962642bd')}
           </button>
         </p>
       )}
       {data && (
         <>
           <p className="text-sm">
-            Assessed {data.assessedAt} · cargo revision {data.cargoVersion} ·
-            packing revision {data.packingVersion ?? 'not declared'}.{' '}
+            {vt('mb50505c1401f')} {data.assessedAt} {vt('m57254d4963c0')}{' '}
+            {data.cargoVersion} {vt('me15bdb750822')}{' '}
+            {data.packingVersion ?? vt('mafdbd7b988d7')}.{' '}
             {data.window
-              ? `Recorded overlaps checked: ${data.window.plannedStartAt} to ${data.window.plannedEndAt}.`
-              : 'Planning window not checked.'}{' '}
-            Up to 100 roster vehicles; this is not a complete supply guarantee.
-            Saved packing is a physical allowance, not proof of measured weight
-            or actual loading. Physical package count is not a legacy package
-            equivalent; review floor, stacking, orientation and door clearance.
+              ? vt('m87c0edac4e37', {
+                  v0: data.window.plannedStartAt,
+                  v1: data.window.plannedEndAt,
+                })
+              : vt('mc9a863ed61eb')}{' '}
+            {vt('m88a45ec49c70')}
           </p>
-          {!data.candidates.length && (
-            <p>
-              No roster candidates returned. Review Fleet capacity; no
-              substitute vehicle is promised.
-            </p>
-          )}
+          {!data.candidates.length && <p>{vt('mcdad973bec93')}</p>}
           <ul className="space-y-2">
             {data.candidates.map((item) => (
               <li className="rounded border p-3" key={item.vehicleId}>
                 <b>
-                  {registrations[item.vehicleId] ?? `Vehicle ${item.vehicleId}`}
+                  {registrations[item.vehicleId] ??
+                    vt('mae38e11a15da', { v0: item.vehicleId })}
                 </b>
                 <p>
                   {item.staticChecksPassed
-                    ? 'Static checks passed — physical review required.'
-                    : 'Needs information or incompatible.'}
+                    ? vt('m45ebb20ceb14')
+                    : vt('mefb78f8dd16a')}
                 </p>
                 <ul>
                   {item.reasons.map((code) => (
@@ -165,10 +168,10 @@ export function VehicleFitPanel({
                 </ul>
                 <p>
                   {item.windowAssessment === 'NOT_CHECKED'
-                    ? 'Schedule not checked.'
+                    ? vt('m31f20cc97435')
                     : item.windowAssessment === 'RECORDED_CONFLICT'
-                      ? 'Recorded reservation, trip or hold overlaps this window.'
-                      : 'No recorded conflict in this window — availability is not guaranteed.'}
+                      ? vt('m5405f1ca9f93')
+                      : vt('m43fa561c2193')}
                 </p>
               </li>
             ))}

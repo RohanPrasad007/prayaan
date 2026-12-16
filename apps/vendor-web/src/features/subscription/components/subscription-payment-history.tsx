@@ -1,4 +1,5 @@
 'use client';
+import { useWorkflowCounts } from '@vt/i18n/react';
 
 import React from 'react';
 import {
@@ -19,6 +20,10 @@ import {
   TableCell,
 } from '@/components/ui/table';
 import { EmptyState } from '@/components/ui/empty-state';
+import {
+  useWorkflowLocale,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
 
 interface SubscriptionPaymentHistoryProps {
   payments: SubscriptionPaymentRecord[];
@@ -27,10 +32,16 @@ interface SubscriptionPaymentHistoryProps {
 export function SubscriptionPaymentHistory({
   payments,
 }: SubscriptionPaymentHistoryProps) {
+  const workflowCount = useWorkflowCounts();
+
+  const workflowLocale = useWorkflowLocale();
+
+  const vt = useWorkflowMessages();
+
   if (payments.length === 0) {
     return (
       <div className="rounded-lg border border-[#D7E4DC] bg-white p-6 text-center font-mono text-xs text-[#526A5B]">
-        No subscription payments recorded yet.
+        {vt('m53a17af82051')}
       </div>
     );
   }
@@ -40,10 +51,10 @@ export function SubscriptionPaymentHistory({
       <div className="flex items-center justify-between">
         <h3 className="font-space flex items-center gap-2 text-sm font-bold tracking-wide text-[#112218] uppercase">
           <FileText className="h-4 w-4 text-[#165B33]" />
-          Subscription Transaction Ledger (Separate from Orders)
+          {vt('ma589410b9081')}
         </h3>
         <span className="font-mono text-[10px] text-[#526A5B]">
-          {payments.length} Record{payments.length === 1 ? '' : 's'}
+          {workflowCount('records', payments.length)}
         </span>
       </div>
 
@@ -51,19 +62,19 @@ export function SubscriptionPaymentHistory({
         <TableHeader>
           <TableRow>
             <TableHead className="font-mono text-xs font-bold text-[#526A5B] uppercase">
-              Timestamp
+              {vt('m115a2cc92c10')}
             </TableHead>
             <TableHead className="font-mono text-xs font-bold text-[#526A5B] uppercase">
-              Plan &amp; Amount
+              {vt('m1aa20cbd5a39')}
             </TableHead>
             <TableHead className="font-mono text-xs font-bold text-[#526A5B] uppercase">
-              Payment Rail
+              {vt('m0d601e450f3e')}
             </TableHead>
             <TableHead className="font-mono text-xs font-bold text-[#526A5B] uppercase">
-              Status
+              {vt('m920e413c7d41')}
             </TableHead>
             <TableHead className="text-right font-mono text-xs font-bold text-[#526A5B] uppercase">
-              Reference
+              {vt('m71bf90935fc2')}
             </TableHead>
           </TableRow>
         </TableHeader>
@@ -79,7 +90,7 @@ export function SubscriptionPaymentHistory({
                 className="font-mono text-xs transition-colors hover:bg-[#F0F5F2]/60"
               >
                 <TableCell className="text-[#475D50]">
-                  {new Date(p.paidAt).toLocaleString('en-IN', {
+                  {new Date(p.paidAt).toLocaleString(workflowLocale, {
                     dateStyle: 'medium',
                     timeStyle: 'short',
                   })}
@@ -88,10 +99,10 @@ export function SubscriptionPaymentHistory({
                 <TableCell>
                   <div className="space-y-0.5">
                     <span className="block font-bold text-[#112218]">
-                      ₹{p.amount.toLocaleString()}
+                      ₹{p.amount.toLocaleString(workflowLocale)}
                     </span>
                     <span className="text-[10px] text-[#526A5B]">
-                      {p.billingPeriodDays} Days Cycle
+                      {p.billingPeriodDays} {vt('m393ac9855079')}
                     </span>
                   </div>
                 </TableCell>
@@ -115,15 +126,17 @@ export function SubscriptionPaymentHistory({
                   >
                     {isSuccess ? (
                       <span className="flex items-center gap-1 text-[#15803D]">
-                        <CheckCircle2 className="h-3 w-3" /> Success
+                        <CheckCircle2 className="h-3 w-3" />{' '}
+                        {vt('mc88a0b907419')}
                       </span>
                     ) : isFailed ? (
                       <span className="flex items-center gap-1">
-                        <AlertCircle className="h-3 w-3" /> Failed
+                        <AlertCircle className="h-3 w-3" />{' '}
+                        {vt('m031a8f0f659d')}
                       </span>
                     ) : (
                       <span className="flex items-center gap-1 text-[#D97706]">
-                        <Clock className="h-3 w-3" /> Pending
+                        <Clock className="h-3 w-3" /> {vt('m331551b0de41')}
                       </span>
                     )}
                   </Badge>

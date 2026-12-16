@@ -1,3 +1,4 @@
+import { FleetLanguageProvider } from '@/app/language-provider';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -8,20 +9,22 @@ import { apiOwnerRepository } from '@/api/repositories/apiOwner.repository';
 import { ownerService, subscriptionService } from '@/services';
 
 const profileElement = (queryClient: QueryClient) => (
-  <QueryClientProvider client={queryClient}>
-    <AuthContext.Provider
-      value={
-        {
-          session: { userId: 'user-1' },
-          signOut: vi.fn(),
-        } as unknown as AuthContextType
-      }
-    >
-      <MemoryRouter>
-        <ProfilePage />
-      </MemoryRouter>
-    </AuthContext.Provider>
-  </QueryClientProvider>
+  <FleetLanguageProvider>
+    <QueryClientProvider client={queryClient}>
+      <AuthContext.Provider
+        value={
+          {
+            session: { userId: 'user-1' },
+            signOut: vi.fn(),
+          } as unknown as AuthContextType
+        }
+      >
+        <MemoryRouter>
+          <ProfilePage />
+        </MemoryRouter>
+      </AuthContext.Provider>
+    </QueryClientProvider>
+  </FleetLanguageProvider>
 );
 
 const renderProfile = () => {
@@ -64,8 +67,9 @@ describe('connected fleet profile Query', () => {
     renderProfile();
 
     expect(
-      await screen.findByText(/Workspace unavailable/),
+      await screen.findByText('FLEET_PROFILE_UNAVAILABLE'),
     ).toBeInTheDocument();
+    expect(screen.queryByText('Workspace unavailable')).not.toBeInTheDocument();
     expect(screen.queryByText('Confirmed Fleet')).not.toBeInTheDocument();
     fireEvent.click(screen.getByText('Retry'));
     expect(await screen.findByText('Confirmed Fleet')).toBeInTheDocument();
@@ -80,7 +84,11 @@ describe('connected fleet profile Query', () => {
     await queryClient.refetchQueries({
       queryKey: ['fleet', 'profile', 'user-1', 'business-1'],
     });
-    expect(await screen.findByText(/Refresh unavailable/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Previous details are shown/),
+    ).toBeInTheDocument();
+    expect(screen.getByText('FLEET_PROFILE_UNAVAILABLE')).toBeInTheDocument();
+    expect(screen.queryByText('Refresh unavailable')).not.toBeInTheDocument();
     expect(screen.getByText('Confirmed Fleet')).toBeInTheDocument();
   });
 

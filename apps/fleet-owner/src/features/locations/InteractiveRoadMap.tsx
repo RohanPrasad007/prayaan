@@ -1,13 +1,59 @@
 'use client';
+import { mapControlLabels } from '@vt/i18n';
+import { useOptionalVtLanguage } from '@vt/i18n/react';
 import { useEffect, useId, useRef, useState } from 'react';
-import type { Map, LayerGroup } from 'leaflet';
+import type { Map, LayerGroup, Marker } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Button } from '@vt/ui/components/button';
 import { addressLabel } from '@vt/ui/components/address-change-review';
 import type { routeMapModel } from './road-map-model';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
 
 type Model = ReturnType<typeof routeMapModel>;
+function markerLabel(
+  stop: Model['markers'][number],
+  t: ReturnType<typeof useWorkflowMessages>,
+) {
+  const kind =
+    stop.kind === 'PICKUP'
+      ? t('mb685076a6057')
+      : stop.kind === 'DROP'
+        ? t('m52bfe584a5fc')
+        : t('mcae7d57bc067');
+  return `${stop.number}. ${kind}: ${addressLabel(stop.address)}`;
+}
 export function InteractiveRoadMap({ model }: { model: Model }) {
+  const workflowError = useWorkflowError();
+  const { language } = useOptionalVtLanguage();
+
+  const vt = useWorkflowMessages();
+  const markerText = useRef(vt);
+  const renderedMarkers = useRef<
+    Array<{
+      marker: Marker;
+      popup: HTMLElement;
+      stop: Model['markers'][number];
+    }>
+  >([]);
+  useEffect(() => {
+    markerText.current = vt;
+    for (const item of renderedMarkers.current) {
+      const label = markerLabel(item.stop, vt);
+      item.popup.textContent = label;
+      if (item.marker.options) {
+        item.marker.options.title = label;
+        item.marker.options.alt = label;
+      }
+      const element = item.marker.getElement?.();
+      element?.setAttribute('title', label);
+      element?.setAttribute('alt', label);
+      element?.setAttribute('aria-label', label);
+    }
+  }, [vt]);
+
   const helpId = useId();
   const container = useRef<HTMLDivElement>(null);
   const current = useRef<{
@@ -19,6 +65,20 @@ export function InteractiveRoadMap({ model }: { model: Model }) {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   const [tileError, setTileError] = useState(false);
+
+  useEffect(() => {
+    const labels = mapControlLabels[language];
+    const mapElement = container.current;
+    for (const [selector, label] of [
+      ['.leaflet-control-zoom-in', labels.zoomIn],
+      ['.leaflet-control-zoom-out', labels.zoomOut],
+    ] as const) {
+      const control = mapElement?.querySelector(selector);
+      control?.setAttribute('title', label);
+      control?.setAttribute('aria-label', label);
+    }
+  }, [language, ready]);
+
   useEffect(() => {
     modelRef.current = model;
   }, [model]);
@@ -95,6 +155,7 @@ export function InteractiveRoadMap({ model }: { model: Model }) {
     if (!state || !ready) return;
     try {
       state.layers.clearLayers();
+      renderedMarkers.current = [];
       for (const line of model.lines)
         state.L.polyline(line.points, {
           color: '#166534',
@@ -103,10 +164,10 @@ export function InteractiveRoadMap({ model }: { model: Model }) {
           interactive: false,
         }).addTo(state.layers);
       for (const stop of model.markers) {
-        const label = `${stop.number}. ${stop.kind === 'PICKUP' ? 'Pickup' : stop.kind === 'DROP' ? 'Delivery' : 'Stop'}: ${addressLabel(stop.address)}`;
+        const label = markerLabel(stop, markerText.current);
         const popup = document.createElement('p');
         popup.textContent = label;
-        state.L.marker(stop.point, {
+        const marker = state.L.marker(stop.point, {
           title: label,
           alt: label,
           keyboard: true,
@@ -119,6 +180,7 @@ export function InteractiveRoadMap({ model }: { model: Model }) {
         })
           .bindPopup(popup)
           .addTo(state.layers);
+        renderedMarkers.current.push({ marker, popup, stop });
       }
       if (model.bounds.length)
         state.map.fitBounds(state.L.latLngBounds(model.bounds), {
@@ -137,7 +199,7 @@ export function InteractiveRoadMap({ model }: { model: Model }) {
       <div
         ref={container}
         role="region"
-        aria-label="Interactive road route map"
+        aria-label={vt('meba486d76cd1')}
         aria-describedby={helpId}
         className="relative z-0 h-80 min-h-80 w-full rounded border bg-muted sm:h-96"
       />
@@ -148,26 +210,19 @@ export function InteractiveRoadMap({ model }: { model: Model }) {
           disabled={!ready || !model.bounds.length || Boolean(error)}
           onClick={fit}
         >
-          Fit route
+          {vt('mb74cdd3a2552')}
         </Button>
         <p id={helpId} className="text-xs">
-          Drag to pan. Use + / − or the zoom buttons. Pickup markers are green
-          squares; delivery markers are blue circles. The map does not edit the
-          route.
+          {vt('ma3b78b6988c8')}
         </p>
       </div>
-      {!ready && !error && <p role="status">Loading interactive map…</p>}
-      {error && <p role="status">{error}</p>}
-      {tileError && (
-        <p role="status">
-          Street tiles unavailable. Saved road lines and stop details remain
-          available; no missing roads are invented.
-        </p>
-      )}
+      {!ready && !error && <p role="status">{vt('mf4c003920292')}</p>}
+      {error && <p role="status">{workflowError(error)}</p>}
+      {tileError && <p role="status">{vt('m27967c87ab64')}</p>}
       <p className="text-xs">
-        Street map ©{' '}
+        {vt('mb035e46ad27a')}{' '}
         <a className="underline" href="https://www.openstreetmap.org/copyright">
-          OpenStreetMap contributors
+          {vt('m980ca2cea8a8')}
         </a>
         .{' '}
         <a
@@ -176,7 +231,7 @@ export function InteractiveRoadMap({ model }: { model: Model }) {
           target="_blank"
           rel="noreferrer"
         >
-          Report a map issue
+          {vt('m20ca0593116f')}
         </a>
       </p>
     </div>

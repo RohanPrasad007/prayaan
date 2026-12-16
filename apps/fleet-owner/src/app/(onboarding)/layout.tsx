@@ -1,13 +1,17 @@
 'use client';
 
 import { Suspense } from 'react';
-import { ProtectedRoute } from '@/routes/ProtectedRoute';
-import { InitialSessionLoadingScreen } from '@/components/auth';
+import { FleetOnboardingBoundary } from '@/components/auth/FleetOnboardingBoundary';
+import { FleetSessionLoading } from '@/components/auth/FleetSessionLoading';
 
-export default function OnboardingLayout({ children }: { children: React.ReactNode }) {
+export default function OnboardingLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
-    <Suspense fallback={<InitialSessionLoadingScreen />}>
-      <ProtectedRoute requireBusiness={false}>{children}</ProtectedRoute>
+    <Suspense fallback={<FleetSessionLoading />}>
+      <FleetOnboardingBoundary>{children}</FleetOnboardingBoundary>
     </Suspense>
   );
 }

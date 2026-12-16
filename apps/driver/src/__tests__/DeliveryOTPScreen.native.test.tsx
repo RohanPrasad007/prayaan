@@ -14,7 +14,8 @@ import {
   evidenceRepository,
 } from '@/src/repositories';
 const mockReplace = jest.fn();
-const mockRouter = { replace: mockReplace, back: jest.fn() };
+const mockPush = jest.fn();
+const mockRouter = { replace: mockReplace, back: jest.fn(), push: mockPush };
 let mockParams: { tripId: string; consignmentId?: string } = {
   tripId: 'trip',
   consignmentId: 'b',
@@ -228,4 +229,83 @@ it('does not show a delayed old Driver delivery after the session changes', asyn
   expect(shipmentRepository.getShipmentById).not.toHaveBeenCalled();
   expect(screen.queryByText('Buyer B')).toBeNull();
   expect(evidenceRepository.submitDeliveryVerification).not.toHaveBeenCalled();
+});
+
+it('distinguishes proof recovery and opens only the selected delivery evidence', async () => {
+  (
+    evidenceRepository.submitDeliveryVerification as jest.Mock
+  ).mockResolvedValue({
+    success: false,
+    error: {
+      code: 'DELIVERY_PROOF_MISMATCH',
+      message: 'Use the signed proof prepared for this exact delivery.',
+    },
+  });
+  await render(<DeliveryOTP />);
+  await fireEvent.changeText(
+    await screen.findByLabelText('Receiver code'),
+    '123456',
+  );
+  await fireEvent.press(screen.getByText('VERIFY RECEIVER OTP →'));
+  await screen.findByText(
+    'Check this delivery’s saved proof before retrying the PIN.',
+  );
+  await fireEvent.press(screen.getByText('VIEW DELIVERY EVIDENCE SUMMARY'));
+  expect(mockPush).toHaveBeenCalledWith({
+    pathname: '/(app)/trip/evidence',
+    params: { tripId: 'trip', consignmentId: 'b' },
+  });
+  expect(evidenceRepository.submitDeliveryVerification).toHaveBeenCalledTimes(
+    1,
+  );
+});
+
+it('checks a lost-response receipt without resubmitting the PIN', async () => {
+  (
+    evidenceRepository.submitDeliveryVerification as jest.Mock
+  ).mockRejectedValue(new Error('Network response lost'));
+  await render(<DeliveryOTP />);
+  await fireEvent.changeText(
+    await screen.findByLabelText('Receiver code'),
+    '123456',
+  );
+  await fireEvent.press(screen.getByText('VERIFY RECEIVER OTP →'));
+  await screen.findByText(
+    'The outcome may be unconfirmed. Refresh this delivery’s status before retrying.',
+  );
+  (tripRepository.getTripById as jest.Mock).mockResolvedValue({
+    success: true,
+    data: {
+      ...trip,
+      consignments: [{ ...trip.consignments[1], status: 'DELIVERED' }],
+    },
+  });
+  await fireEvent.press(screen.getByText('Check delivery status'));
+  await screen.findByText('Delivery complete');
+  expect(screen.queryByLabelText('Receiver code')).toBeNull();
+  expect(evidenceRepository.submitDeliveryVerification).toHaveBeenCalledTimes(
+    1,
+  );
+});
+
+it('keeps invalid-code recovery specific to this Buyer and does not claim success', async () => {
+  (
+    evidenceRepository.submitDeliveryVerification as jest.Mock
+  ).mockResolvedValue({
+    success: false,
+    error: {
+      code: 'INVALID_DELIVERY_CODE',
+      message: 'Invalid or expired delivery PIN.',
+    },
+  });
+  await render(<DeliveryOTP />);
+  await fireEvent.changeText(
+    await screen.findByLabelText('Receiver code'),
+    '123456',
+  );
+  await fireEvent.press(screen.getByText('VERIFY RECEIVER OTP →'));
+  await screen.findByText(
+    'Ask this Buyer for the current PIN for this exact delivery. Check all six digits.',
+  );
+  expect(screen.queryByText('Delivery complete')).toBeNull();
 });

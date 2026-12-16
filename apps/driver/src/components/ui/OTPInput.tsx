@@ -12,6 +12,7 @@ export interface OTPInputProps {
   timerText?: string;
   error?: string;
   disabled?: boolean;
+  pasteEnabled?: boolean;
   accessibilityLabel?: string;
 }
 
@@ -23,6 +24,7 @@ export function OTPInput({
   timerText,
   error,
   disabled = false,
+  pasteEnabled = false,
   accessibilityLabel,
 }: OTPInputProps) {
   useAppLanguage();
@@ -109,7 +111,7 @@ export function OTPInput({
               onChangeText={(text) => handleChange(text, index)}
               onKeyPress={(e) => handleKeyPress(e, index)}
               keyboardType="number-pad"
-              maxLength={1}
+              maxLength={pasteEnabled ? length : 1}
               selectTextOnFocus
               placeholder="•"
               placeholderTextColor="#7A9184"

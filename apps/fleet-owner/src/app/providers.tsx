@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
 import { AuthProvider } from '@/context';
 import { Toaster } from '@vt/ui/components/sonner';
+import { FleetLanguageProvider } from './language-provider';
 
 const QueryDevtools =
   process.env.NODE_ENV === 'development'
@@ -30,12 +31,14 @@ export function Providers({ children }: { children: React.ReactNode }) {
     queryClient.clear();
   }, [queryClient]);
   return (
-    <QueryClientProvider client={queryClient}>
-      <AuthProvider onSessionBoundary={clearPrivateQueries}>
-        {children}
-      </AuthProvider>
-      <Toaster theme="light" position="top-right" closeButton />
-      {QueryDevtools && <QueryDevtools />}
-    </QueryClientProvider>
+    <FleetLanguageProvider>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider onSessionBoundary={clearPrivateQueries}>
+          {children}
+        </AuthProvider>
+        <Toaster theme="light" position="top-right" closeButton />
+        {QueryDevtools && <QueryDevtools />}
+      </QueryClientProvider>
+    </FleetLanguageProvider>
   );
 }

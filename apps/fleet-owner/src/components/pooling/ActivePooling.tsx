@@ -1,3 +1,4 @@
+'use client';
 import { requiresMutationReconciliation } from '@vt/api-contract/mutation-outcome';
 import { useQuery } from '@tanstack/react-query';
 import { BRAND_CONFIG } from '@/config/brand';
@@ -11,6 +12,16 @@ import { httpClient } from '@/api/client/httpClient';
 import { ApiError } from '@/api/client/apiError';
 import { validatePoolingPreview } from './poolingPreview';
 import { formatFreightMinor } from '@/features/freight/money';
+import { RoadGeometry } from '@/features/locations/RoadGeometry';
+import { roadSegments } from '@/features/locations/road-provenance';
+import { useSelectionMessages } from '@/i18n/selection';
+import {
+  useWorkflowError,
+  useWorkflowLocale,
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
+
 type Preview = {
   tripId: string;
   requestId: string;
@@ -31,7 +42,14 @@ type Preview = {
   }[];
   calculationPolicy?: { serviceMinutesPerStop: number; travelBufferBp: number };
   capacity: { remainingWeightKg: number; remainingVolumeM3: number };
-  stops: { kind: string; address: { city?: string; address?: string } }[];
+  stops: {
+    id?: string;
+    kind: string;
+    address: Record<string, unknown> & { city?: string; address?: string };
+  }[];
+  preservedStopCount?: number;
+  remainingLegs?: Record<string, unknown>[];
+  legs?: Record<string, unknown>[];
   notice: string;
   operation?: PoolOperation;
   readinessUncertain?: boolean;
@@ -65,6 +83,7 @@ type PoolingProps = {
   initialRequestId?: string;
   initialTripId?: string;
   lockSelection?: boolean;
+  suspended?: boolean;
   onAdded?: (tripId: string, assignmentId?: string) => void;
   onBusyChange?: (busy: boolean) => void;
 };
@@ -82,9 +101,19 @@ function PoolingForm({
   initialRequestId = '',
   initialTripId = '',
   lockSelection = false,
+  suspended = false,
   onAdded,
   onBusyChange,
 }: PoolingProps) {
+  const workflowError = useWorkflowError();
+
+  const workflowLocale = useWorkflowLocale();
+
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+  const { t } = useSelectionMessages();
+
   const [operation, setOperation] = useState<PoolOperation>('ADD');
   const [tripOffset, setTripOffset] = useState(0),
     [requestOffset, setRequestOffset] = useState(0);
@@ -255,7 +284,12 @@ function PoolingForm({
     searchPolicy?.metric,
     selectedTrip?.gpsCapturedAt,
     selectedTrip?.gpsAccuracyM,
-    selectedProximity?.status,
+    selectedTrip?.gpsReady,
+    selectedTrip?.accepting_pool_loads,
+    selectedTrip?.blocker,
+    selectedProximity,
+    query.data?.requests.find((r) => r.id === requestId)?.planningEligible,
+    query.data?.requests.find((r) => r.id === requestId)?.hidden,
     query.isError,
   ]);
   const priorDiscoveryFacts = useRef(discoveryFacts);
@@ -271,6 +305,7 @@ function PoolingForm({
     priorDiscoveryFacts.current = discoveryFacts;
   }, [discoveryFacts, claimUncertain]);
   const canCalculate =
+    !suspended &&
     !query.isError &&
     !(operation !== 'ADD' && managed.isError) &&
     !routeStale &&
@@ -307,6 +342,8 @@ function PoolingForm({
   ]);
   const accept = () =>
     run(async () => {
+      if (!claimUncertain && (!canCalculate || routeStale))
+        throw new Error(t('stalePreview'));
       if (operation === 'REMOVE' && note.trim().length < 20)
         throw new Error(
           'Explain why this unpicked load is being released (at least 20 characters).',
@@ -333,6 +370,12 @@ function PoolingForm({
         idempotencyKey: attempt.current.key,
         timeoutMs: 60000,
       });
+      if (!result || result.tripId !== tripId)
+        throw new ApiError({
+          message: t('uncertainResult'),
+          status: 0,
+          isNetworkError: true,
+        });
       if (alive.current) {
         setMessage(
           operation === 'ADD'
@@ -377,47 +420,42 @@ function PoolingForm({
   return (
     <section
       className="space-y-3 rounded-xl border border-[#C9DDD1] bg-white p-5"
-      aria-label="On-route pooling"
+      aria-label={vt('ma39ac2c4490f')}
       id="on-route-pooling"
     >
       <h2 className="text-xl font-bold">
         {lockSelection
-          ? 'Review pooled pickup'
+          ? vt('m007d60d6263a')
           : operation === 'REMOVE'
-            ? 'Release an unpicked load'
+            ? vt('m31740e1bc430')
             : operation === 'REPLAN'
-              ? 'Review the remaining route'
-              : 'Add an on-route pickup'}
+              ? vt('ma79746d546dd')
+              : vt('m572a447ac001')}
       </h2>
       <p className="text-sm">
-        {BRAND_CONFIG.name} calculates the remaining route, capacity and
-        delivery estimates. Review the result and confirm truck access before
-        applying this route action.
+        {BRAND_CONFIG.name} {vt('mdf0953ce4277')}
       </p>
       {operation === 'ADD' && (
         <div
           className="rounded border p-3 text-sm"
-          aria-label="Pickup search policy"
+          aria-label={vt('m9abf21d6fbd9')}
         >
           <p>
-            Pickup search range:{' '}
-            {searchPolicy ? searchPolicy.radiusM / 1000 : 'Checking…'} km ·
-            straight-line distance to the truck or remaining saved road route.
+            {vt('md26fca57a743')}{' '}
+            {searchPolicy ? searchPolicy.radiusM / 1000 : vt('mec963ffc911b')}{' '}
+            {vt('m7fcb8a340349')}
           </p>
-          <p>
-            GPS accuracy requirement: 200 m · fix age limit: 10 minutes. This
-            search range is not a maximum road detour.
-          </p>
+          <p>{vt('m8369f5a3afa0')}</p>
           {selectedTrip && (
             <p>
-              Current fix:{' '}
+              {vt('m7842a32462a8')}{' '}
               {selectedTrip.gpsAgeSeconds != null
-                ? `${selectedTrip.gpsAgeSeconds} seconds old`
-                : 'age unavailable'}{' '}
+                ? vt('m883e5360b975', { v0: selectedTrip.gpsAgeSeconds })
+                : vt('m02f54c6b303d')}{' '}
               ·{' '}
               {selectedTrip.gpsAccuracyM != null
-                ? `${selectedTrip.gpsAccuracyM} m accuracy`
-                : 'accuracy unavailable'}
+                ? vt('mff4d9724d551', { v0: selectedTrip.gpsAccuracyM })
+                : vt('mfecb2e714dee')}
               .
             </p>
           )}
@@ -427,39 +465,38 @@ function PoolingForm({
             disabled={busy || claimUncertain || query.isFetching}
             onClick={() => void query.refetch()}
           >
-            Refresh pickup search
+            {vt('m8db15ee65e94')}
           </button>
-          {!tripId && (
-            <p>
-              Select a travelling truck to filter and rank pickup opportunities.
-            </p>
-          )}
+          {!tripId && <p>{vt('mcad1921e6425')}</p>}
           {searchPolicy?.status === 'PARTIAL_ROUTE' && (
-            <p role="status">
-              Some remaining road geometry is unavailable. Search uses the truck
-              and validated route portions only; missing roads are not invented.
-            </p>
+            <p role="status">{vt('meeb1742b271d')}</p>
           )}
           {selectedProximity && (
             <p>
-              Pickup proximity:{' '}
+              {vt('m3f16abfd3e49')}{' '}
               {selectedProximity.truckDistanceM != null
-                ? `${(selectedProximity.truckDistanceM / 1000).toFixed(2)} km from truck`
-                : 'truck distance unavailable'}
+                ? vt('med5e8c759edd', {
+                    v0: (selectedProximity.truckDistanceM / 1000).toFixed(2),
+                  })
+                : vt('m33e163aca119')}
               ;{' '}
               {selectedProximity.remainingRouteDistanceM != null
-                ? `${(selectedProximity.remainingRouteDistanceM / 1000).toFixed(2)} km from remaining route`
-                : 'remaining route distance unavailable'}
-              . Actual roads and delivery effects are checked in the preview.
+                ? vt('m34b29a1af6bd', {
+                    v0: (
+                      selectedProximity.remainingRouteDistanceM / 1000
+                    ).toFixed(2),
+                  })
+                : vt('mbb626a0af8dc')}
+              {vt('mf9316376643a')}
             </p>
           )}
         </div>
       )}
       {!lockSelection && (
         <label>
-          Route action
+          {vt('m74c8361a4a1c')}
           <select
-            aria-label="Route action"
+            aria-label={vt('m74c8361a4a1c')}
             className="block w-full rounded border p-3"
             disabled={busy || claimUncertain}
             value={operation}
@@ -470,41 +507,25 @@ function PoolingForm({
               invalidate();
             }}
           >
-            <option value="ADD">Add a whole consignment</option>
-            <option value="REPLAN">Replan remaining stops</option>
-            <option value="REMOVE">Release an unpicked load</option>
+            <option value="ADD">{vt('mfa2fa7d96cfd')}</option>
+            <option value="REPLAN">{vt('m6aa8ea9ebb94')}</option>
+            <option value="REMOVE">{vt('m31740e1bc430')}</option>
           </select>
         </label>
       )}
-      {operation === 'REMOVE' && (
-        <p>
-          Release removes only the unpicked load from this trip. This Fleet
-          keeps the accepted carrier commitment and fixed freight. Contact the
-          parties before rescheduling; loaded cargo cannot be released.
-        </p>
-      )}
+      {operation === 'REMOVE' && <p>{vt('m09e029d57468')}</p>}
       {managed.isError && operation !== 'ADD' && (
-        <p role="alert">
-          Could not load assigned cargo. Refresh before changing the route.
-        </p>
+        <p role="alert">{vt('m360bf13e02ec')}</p>
       )}
       {selectedProximity?.status === 'OUTSIDE_RANGE' && (
-        <p role="status">
-          This pickup is outside the selected truck’s straight-line pickup
-          search range. Choose a nearer truck or load; a larger road detour is
-          not automatically approved.
-        </p>
+        <p role="status">{vt('m43eb30272b28')}</p>
       )}
       {selectedProximity?.status === 'UNAVAILABLE' && (
-        <p role="status">
-          Pickup proximity could not be established from available GPS and
-          remaining road geometry. Refresh Driver GPS or replan the remaining
-          route, then refresh pickup search.
-        </p>
+        <p role="status">{vt('ma9e9f6d8329f')}</p>
       )}
       {query.data?.requests.find((r) => r.id === requestId)?.blocker && (
         <p role="status">
-          Planning blocked:{' '}
+          {vt('m30a5d7c9f8e0')}{' '}
           {query.data.requests.find((r) => r.id === requestId)?.blocker?.code} ·{' '}
           {
             query.data.requests.find((r) => r.id === requestId)?.blocker
@@ -528,7 +549,7 @@ function PoolingForm({
                 invalidate();
               }}
             >
-              First trucks
+              {vt('m985d4685c3f6')}
             </button>
             <button
               type="button"
@@ -541,7 +562,7 @@ function PoolingForm({
                 invalidate();
               }}
             >
-              Next trucks
+              {vt('mff2d20d101d0')}
             </button>
             <button
               type="button"
@@ -552,7 +573,7 @@ function PoolingForm({
                 invalidate();
               }}
             >
-              First loads
+              {vt('m28ea2118f38c')}
             </button>
             <button
               type="button"
@@ -565,23 +586,23 @@ function PoolingForm({
                 invalidate();
               }}
             >
-              Next loads
+              {vt('mac1fdceb63b9')}
             </button>
           </div>
         )}
       {query.isError ? (
         <p role="alert">
-          Pooling unavailable:{' '}
+          {vt('mb6836b6ce438')}{' '}
           {query.error instanceof Error
-            ? query.error.message
-            : 'Could not load'}
+            ? workflowError(query.error)
+            : vt('m81bc72e54792')}
           .{' '}
           <button
             type="button"
             className="underline"
             onClick={() => void query.refetch()}
           >
-            Retry pooling
+            {vt('mcf09e4d9130f')}
           </button>
         </p>
       ) : null}
@@ -602,8 +623,8 @@ function PoolingForm({
               onClick={() => void toggle(trip)}
             >
               {trip.accepting_pool_loads
-                ? 'Stop showing this truck new loads'
-                : 'Accept more loads on this truck'}
+                ? vt('m63eccd4b5203')
+                : vt('m9fd1c7263040')}
             </button>
           </div>
         ))}
@@ -611,46 +632,26 @@ function PoolingForm({
         query.isSuccess &&
         !query.data.trips.some(
           (t) => t.id === tripId && t.accepting_pool_loads,
-        ) && (
-          <p role="status">
-            The selected travelling truck is no longer accepting this pickup.
-            Choose another vehicle or review the current trip.
-          </p>
-        )}
-      {query.data && !query.data.trips.length && (
-        <p>
-          No active travelling trip is available on this page. Start a trip and
-          upload a fresh Driver GPS fix, or check the next page.
-        </p>
-      )}
+        ) && <p role="status">{vt('ma75749556baa')}</p>}
+      {query.data && !query.data.trips.length && <p>{vt('mf3b0d3af9b81')}</p>}
       {query.data && !query.data.requests.some((r) => !r.hidden) && (
-        <p>
-          No visible load is available on this page. Check saved Seller packing,
-          accepted Buyer freight, hidden loads, and the next page. Seller
-          readiness is required at pickup, not for planning.
-        </p>
+        <p>{vt('mf6a061c69bcb')}</p>
       )}
       {initialRequestId &&
         requestId === initialRequestId &&
         query.isSuccess &&
         !query.data.requests.some(
           (r) => r.id === initialRequestId && !r.hidden,
-        ) && (
-          <p role="status">
-            The selected request is not available for pooling. It may be
-            assigned, hidden, or awaiting Seller packing or Buyer freight
-            acceptance. Review the request before choosing another load.
-          </p>
-        )}
+        ) && <p role="status">{vt('md2806ca9618e')}</p>}
       {query.data?.trips.find((t) => t.id === tripId)?.blocker && (
         <p role="status">
-          Trip check:{' '}
+          {vt('m2eaaaa9fd567')}{' '}
           {query.data.trips.find((t) => t.id === tripId)?.blocker?.code} ·{' '}
           {
             query.data.trips.find((t) => t.id === tripId)?.blocker
               ?.responsibleRole
           }
-          . Recalculate after resolving it; the server checks current facts.
+          {vt('m0a6b8e89e684')}
         </p>
       )}
       {query.data?.trips.find((t) => t.id === tripId)?.gpsReady === false && (
@@ -658,33 +659,30 @@ function PoolingForm({
           role="status"
           className="rounded border border-amber-300 bg-amber-50 p-3"
         >
-          Last check: this trip has no fresh, accurate uploaded Driver GPS. In
-          the Driver app, open the active trip and refresh GPS on its map.
-          Confirm it uploaded, then check the route again. Matching needs a fix
-          within 10 minutes and accuracy within 200 m.
+          {vt('m06865064d9f4')}
         </p>
       )}
       {lockSelection && (
         <div
           className="rounded border p-3 text-sm"
-          aria-label="Selected pooling assignment"
+          aria-label={vt('m400b091585b5')}
         >
           <p>
-            Truck:{' '}
+            {vt('mc5ce50dc4ff3')}{' '}
             {query.data?.trips.find((t) => t.id === tripId)
-              ?.registration_number || 'Checking selected truck…'}
+              ?.registration_number || vt('mb59597fa391d')}
           </p>
           <p>
-            Existing Driver:{' '}
+            {vt('m75e4e4416c40')}{' '}
             {query.data?.trips.find((t) => t.id === tripId)?.driver_name ||
-              'Checking assigned Driver…'}
+              vt('m6d674c84d283')}
           </p>
           <p>
-            Load:{' '}
+            {vt('mcff13d432bf1')}{' '}
             {query.data?.requests.find((r) => r.id === requestId)?.public_ref ||
-              'Checking selected load…'}
+              vt('mfdfbcb2f9bf0')}
           </p>
-          <p>This pickup uses the existing trip and Driver assignment.</p>
+          <p>{vt('m4599c0912e62')}</p>
         </div>
       )}
       <fieldset
@@ -694,9 +692,9 @@ function PoolingForm({
         {!lockSelection && (
           <>
             <label>
-              Travelling truck
+              {vt('m3626604bd0ee')}
               <select
-                aria-label="Travelling truck"
+                aria-label={vt('m3626604bd0ee')}
                 className="block w-full rounded border p-3"
                 value={tripId}
                 onChange={(e) => {
@@ -708,7 +706,7 @@ function PoolingForm({
                   invalidate();
                 }}
               >
-                <option value="">Select truck</option>
+                <option value="">{vt('m26179fdf7ffd')}</option>
                 {query.data?.trips
                   .filter((t) => operation !== 'ADD' || t.accepting_pool_loads)
                   .map((t) => (
@@ -720,9 +718,9 @@ function PoolingForm({
             </label>
             {operation === 'ADD' ? (
               <label>
-                Planned load
+                {vt('m61df7c5d82ad')}
                 <select
-                  aria-label="Planned load"
+                  aria-label={vt('m61df7c5d82ad')}
                   disabled={!tripId || query.isFetching}
                   className="block w-full rounded border p-3"
                   value={requestId}
@@ -731,7 +729,7 @@ function PoolingForm({
                     invalidate();
                   }}
                 >
-                  <option value="">Select load</option>
+                  <option value="">{vt('m26af28b500e8')}</option>
                   {query.data?.requests
                     .filter((r) => !r.hidden && r.planningEligible !== false)
                     .map((r) => (
@@ -739,14 +737,14 @@ function PoolingForm({
                         {r.public_ref} · {r.origin.city} → {r.destination.city}{' '}
                         · {r.weight_kg} kg / {r.volume_m3} m³ ·{' '}
                         {r.pickupReady
-                          ? 'Ready'
+                          ? vt('m5fa7aac5375c')
                           : r.pickupState === 'DELAYED_AWAITING_READINESS'
-                            ? 'Delayed · Seller readiness pending'
+                            ? vt('m1b6b33193959')
                             : r.target_pickup_at
-                              ? 'Scheduled · Seller readiness pending'
-                              : 'Seller readiness pending'}
+                              ? vt('m6f37a0468ca0')
+                              : vt('mc72fa8d14e3e')}
                         {r.target_pickup_at
-                          ? ` · ${new Date(r.target_pickup_at).toLocaleString()}`
+                          ? ` · ${new Date(r.target_pickup_at).toLocaleString(workflowLocale)}`
                           : ''}
                       </option>
                     ))}
@@ -754,9 +752,9 @@ function PoolingForm({
               </label>
             ) : (
               <label>
-                Assigned load
+                {vt('m1f761b70aee9')}
                 <select
-                  aria-label="Assigned load"
+                  aria-label={vt('m1f761b70aee9')}
                   value={requestId}
                   onChange={(e) => {
                     setRequestId(e.target.value);
@@ -764,7 +762,7 @@ function PoolingForm({
                   }}
                   className="block w-full rounded border p-3"
                 >
-                  <option value="">Select assigned load</option>
+                  <option value="">{vt('m0d1edb2530bd')}</option>
                   {managed.data?.consignments
                     .filter((c) => operation !== 'REMOVE' || c.unpicked)
                     .map((c) => (
@@ -780,25 +778,15 @@ function PoolingForm({
       </fieldset>
       {operation === 'REPLAN' && routeEditor && (
         <section
-          aria-label="Edit remaining stop order"
+          aria-label={vt('m41310799faf0')}
           className="space-y-3 rounded border p-3"
         >
-          <h3 className="font-bold">Remaining stop order</h3>
+          <h3 className="font-bold">{vt('m6a6515bb8762')}</h3>
           <p>
-            {routeEditor.completedStopCount} completed stops are preserved. A
-            begun current stop stays first. Keep approved split-delivery gates
-            together in their booked order.
+            {routeEditor.completedStopCount} {vt('me0d6a9183266')}
           </p>
-          <p>
-            Booked gates, cargo and fixed prices stay unchanged. Changed
-            destinations require the existing Buyer approval flow before pickup.
-          </p>
-          {routeStale && (
-            <p role="alert">
-              The saved route changed. Reload its order before calculating or
-              applying edits.
-            </p>
-          )}
+          <p>{vt('mbd29ad0f45d2')}</p>
+          {routeStale && <p role="alert">{vt('m237f4f2ace1c')}</p>}
           <button
             type="button"
             disabled={busy || claimUncertain}
@@ -809,28 +797,23 @@ function PoolingForm({
               void managed.refetch();
             }}
           >
-            Reload saved stop order
+            {vt('madfd2c9d4317')}
           </button>
           <ol className="space-y-2">
             {(pendingStopIds ?? routeEditor.pendingStops.map((s) => s.id)).map(
               (id, index, ids) => {
                 const stop = routeEditor.pendingStops.find((s) => s.id === id);
-                if (!stop)
-                  return (
-                    <li key={id}>
-                      Stop no longer available; reload saved order.
-                    </li>
-                  );
+                if (!stop) return <li key={id}>{vt('ma8acaf16535c')}</li>;
                 return (
                   <li key={id} className="flex flex-wrap items-center gap-2">
                     <span>
                       {index + 1}. {stop.kind} · {stop.label} ·{' '}
                       {stop.cargoRefs.join(', ')}
-                      {stop.locked ? ' · Current stop locked' : ''}
+                      {stop.locked ? vt('m3714cabb439f') : ''}
                     </span>
                     <button
                       type="button"
-                      aria-label={`Move ${stop.label} earlier`}
+                      aria-label={vt('m1a017794b23b', { v0: stop.label })}
                       className="min-h-11 rounded border px-3"
                       disabled={
                         busy ||
@@ -841,11 +824,11 @@ function PoolingForm({
                       }
                       onClick={() => moveStop(index, -1)}
                     >
-                      Earlier
+                      {vt('me10ae9907401')}
                     </button>
                     <button
                       type="button"
-                      aria-label={`Move ${stop.label} later`}
+                      aria-label={vt('mf264757635e5', { v0: stop.label })}
                       className="min-h-11 rounded border px-3"
                       disabled={
                         busy ||
@@ -856,77 +839,93 @@ function PoolingForm({
                       }
                       onClick={() => moveStop(index, 1)}
                     >
-                      Later
+                      {vt('m73b6e48a1b55')}
                     </button>
                   </li>
                 );
               },
             )}
           </ol>
-          <p className="text-sm">
-            Road profiles currently use passenger-car routing, without this
-            truck’s dimensions or legal restrictions. Confirm truck access
-            before applying; this is not truck-certified navigation.
-          </p>
+          <p className="text-sm">{vt('m8b6d4c7c2fc9')}</p>
         </section>
       )}
-      <button
-        type="button"
-        disabled={busy || claimUncertain || !canCalculate}
-        className="min-h-11 rounded border px-4 font-bold disabled:opacity-50"
-        onClick={() => void previewRoute()}
-      >
-        {phase === 'checking'
-          ? 'Calculating route and ETAs…'
-          : 'Recalculate route'}
-      </button>
       {(!tripId || !requestId) && (
         <p className="text-sm">
-          Select a travelling truck and a planned load. {BRAND_CONFIG.name} will
-          calculate the route automatically.
+          {vt('m4104e52018d9')} {BRAND_CONFIG.name} {vt('mb4cf7f38ad97')}
         </p>
       )}
       {preview && (
         <div className="space-y-3 rounded border p-4">
+          <h3 className="text-lg font-bold">{t('routeReview')}</h3>
+          <p role="status" className="text-sm">
+            {t('previewFresh')}
+          </p>
+          <p className="text-sm text-ink-muted">{t('previewHelp')}</p>
+          <RoadGeometry
+            version={preview.tripVersion}
+            segments={roadSegments(
+              (preview.remainingLegs ?? preview.legs ?? []).map(
+                (leg, sequence) => ({
+                  ...leg,
+                  sequence,
+                  source: ['GEOAPIFY', 'OPENROUTESERVICE'].includes(
+                    String(leg.provider),
+                  )
+                    ? 'ROAD_PROVIDER'
+                    : 'UNKNOWN',
+                }),
+              ),
+            )}
+            stops={preview.stops
+              .slice(preview.preservedStopCount ?? 0)
+              .map((stop, sequence) => ({
+                id: stop.id || `preview-stop-${sequence}`,
+                sequence,
+                kind: stop.kind,
+                address: stop.address,
+              }))}
+          />
           <p>
-            {operation === 'REMOVE'
-              ? 'Released load’s retained freight:'
-              : 'Buyer-approved freight:'}{' '}
+            {operation === 'REMOVE' ? vt('ma013fafaa825') : vt('mb38ab9713809')}{' '}
             {formatFreightMinor(preview.freightAmountMinor)}
           </p>
           <p>
-            {operation === 'REMOVE'
-              ? 'Trip freight after release:'
-              : 'Combined trip freight:'}{' '}
+            {operation === 'REMOVE' ? vt('m449874fbb7f0') : vt('m78a68fd96a7b')}{' '}
             {formatFreightMinor(preview.tripFreightAmountMinor)}
           </p>
           <p>
-            Extra driving: {(preview.extraDistanceM / 1000).toFixed(1)} km ·{' '}
-            {Math.ceil(preview.extraDurationSeconds / 60)} minutes
+            {vt('ma48cb380fdec')} {(preview.extraDistanceM / 1000).toFixed(1)}{' '}
+            {vt('m1539053a4448')} {Math.ceil(preview.extraDurationSeconds / 60)}{' '}
+            {vt('m90e63d85fa1a')}
           </p>
           {preview.deliveryEstimates?.map((eta, index) => (
             <p key={eta.consignmentId}>
-              {eta.isExistingLoad ? 'Existing order' : 'New pickup'}
+              {eta.isExistingLoad ? vt('md83ed9f918fa') : vt('m28ec095123b8')}
               {eta.destinationCity
                 ? ` · ${eta.destinationCity}`
-                : ` · Delivery ${index + 1}`}
-              : {new Date(eta.estimatedDeliveryAt).toLocaleString()}{' '}
-              {eta.conditionalOnReadiness
-                ? '· Conditional on Seller readiness; waiting time is unknown'
-                : ''}{' '}
-              · includes stop service and travel buffer
+                : vt('mc1f327fac346', { v0: index + 1 })}
+              :{' '}
+              {new Date(eta.estimatedDeliveryAt).toLocaleString(
+                workflowLocale,
+                { timeZone: 'Asia/Kolkata' },
+              )}{' '}
+              {eta.conditionalOnReadiness ? vt('mabafdc82a093') : ''}{' '}
+              {vt('mfc2847ef6430')}
             </p>
           ))}
           <p>
-            Remaining at maximum overlap:{' '}
-            {preview.capacity.remainingWeightKg.toLocaleString()} kg ·{' '}
-            {preview.capacity.remainingVolumeM3.toFixed(2)} m³
+            {vt('m4195c3f2ba32')}{' '}
+            {preview.capacity.remainingWeightKg.toLocaleString(workflowLocale)}{' '}
+            {vt('m3fb505e73c76')}{' '}
+            {preview.capacity.remainingVolumeM3.toLocaleString(workflowLocale, {
+              maximumFractionDigits: 20,
+            })}{' '}
+            m³
           </p>
           <p className="text-sm">
-            Remaining-route plan · cargo revision {preview.cargoVersion} · trip
-            revision {preview.tripVersion}. Seller packing and both independent
-            capacity limits are rechecked by the server. This preview reserves
-            nothing; the first valid locked claim wins.
+            {vt('m8892969bfa03')} {preview.cargoVersion} {vt('mbc2deed1fd1c')}{' '}
+            {preview.tripVersion}
+            {vt('md697ce9b785c')}
           </p>
           <ol className="list-inside list-decimal">
             {preview.stops.map((s, i) => (
@@ -936,8 +935,7 @@ function PoolingForm({
             ))}
           </ol>
           <p className="text-sm">
-            {preview.notice} Route data © routing provider / OpenStreetMap
-            contributors.
+            {preview.notice} {vt('meb75355ebd01')}
           </p>
           <label className="block">
             <input
@@ -946,15 +944,12 @@ function PoolingForm({
               checked={review}
               onChange={(e) => setReview(e.target.checked)}
             />{' '}
-            I confirm the cargo fits and pickup/drop access is suitable for this
-            truck.
+            {vt('mc992f1170696')}
           </label>
           <label className="block">
-            {operation === 'REMOVE'
-              ? 'Release reason (at least 20 characters)'
-              : 'Note (optional)'}
+            {operation === 'REMOVE' ? vt('m6acd4920334a') : vt('mf9b73e1abc37')}
             <textarea
-              aria-label="Review note"
+              aria-label={vt('mc2d4c598bbf1')}
               disabled={busy || claimUncertain}
               className="block w-full rounded border p-3"
               value={note}
@@ -964,42 +959,58 @@ function PoolingForm({
           </label>
         </div>
       )}
-      <button
-        type="button"
-        disabled={
-          busy ||
-          !preview ||
-          !review ||
-          (!claimUncertain &&
-            (routeStale || (operation !== 'ADD' && managed.isError))) ||
-          (operation === 'REMOVE' && note.trim().length < 20)
-        }
-        className="min-h-11 rounded bg-[#165B33] px-4 font-bold text-white disabled:opacity-50"
-        onClick={() => void accept()}
+      <div
+        className="flex flex-wrap items-center gap-3"
+        role="group"
+        aria-label={t('previewState')}
       >
-        {phase === 'assigning'
-          ? operation === 'ADD'
-            ? 'Assigning vehicle…'
-            : 'Updating route…'
-          : claimUncertain
-            ? 'Retry assignment'
-            : operation === 'REMOVE'
-              ? 'Release unpicked load'
-              : operation === 'REPLAN'
-                ? 'Apply remaining route'
-                : 'Assign this vehicle'}
-      </button>
+        <button
+          type="button"
+          disabled={busy || claimUncertain || !canCalculate}
+          className="min-h-11 rounded border border-line px-4 font-bold disabled:opacity-50"
+          onClick={() => void previewRoute()}
+        >
+          {phase === 'checking' ? vt('m38ac873a8e39') : vt('m35f2c94a43b6')}
+        </button>
+        <button
+          type="button"
+          disabled={
+            busy ||
+            !preview ||
+            !review ||
+            (!claimUncertain &&
+              (!canCalculate ||
+                routeStale ||
+                (operation !== 'ADD' && managed.isError))) ||
+            (operation === 'REMOVE' && note.trim().length < 20)
+          }
+          className="min-h-11 rounded bg-[#165B33] px-4 font-bold text-white disabled:opacity-50"
+          onClick={() => void accept()}
+        >
+          {phase === 'assigning'
+            ? operation === 'ADD'
+              ? vt('m4d2b121a9aeb')
+              : vt('m0feccfedf1db')
+            : claimUncertain
+              ? vt('m4112fd1ee33f')
+              : operation === 'REMOVE'
+                ? vt('m03e352b132c6')
+                : operation === 'REPLAN'
+                  ? vt('m52eaf16f84a0')
+                  : vt('m41af904f3083')}
+        </button>
+      </div>
       {(!preview || !review) && (
         <p className="text-sm">
           {!preview
-            ? `${BRAND_CONFIG.name} must finish a valid route calculation before this vehicle can be assigned.`
-            : 'Confirm cargo fit and truck access to assign this vehicle.'}
+            ? vt('mcd95269fdd5d', { v0: BRAND_CONFIG.name })
+            : vt('mdd1b648d3841')}
         </p>
       )}
       {!lockSelection && (
         <details>
           <summary className="cursor-pointer py-2">
-            Hide or restore a load for this Fleet
+            {vt('m7b36f5eaa8c4')}
           </summary>
           {query.data?.requests.map((load) => (
             <div
@@ -1015,7 +1026,7 @@ function PoolingForm({
                 className="min-h-11 underline"
                 onClick={() => void hide(load)}
               >
-                {load.hidden ? 'Restore' : 'Decline / hide'}
+                {load.hidden ? vt('ma76e13b98392') : vt('m41ac6283ef3b')}
               </button>
             </div>
           ))}
@@ -1030,7 +1041,7 @@ function PoolingForm({
               : 'alert'
           }
         >
-          {message}
+          {workflowText(message)}
         </p>
       )}
     </section>

@@ -1,181 +1,280 @@
 'use client';
 import { Button } from '@vt/ui/components/button';
+import { useVtNamespace } from '@vt/i18n/react';
+import { indianLocales } from '@vt/i18n';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PageHeading, Panel } from '@/components/platform-shell';
-import { platformFetch, shortDate } from '@/lib/platform';
-type Overview = {
-  checkedAt: string;
-  worker: { lastCompletedAt: string | null; stale: boolean };
-  jobs: { pending: number; failed: number };
-  outbox: { pending: number; dead_lettered: number };
-  cases: { support_open: number; dispute_open: number; incident_open: number };
-};
+import { platformFetch, PlatformError } from '@/lib/platform';
+import {
+  overviewSnapshot,
+  overviewHealth,
+  caseTotal,
+  type OverviewSnapshot,
+} from '@/lib/overview';
+
+const queueKinds = ['support', 'disputes', 'incidents'] as const;
+const queueFields = ['support_open', 'dispute_open', 'incident_open'] as const;
+const caseKinds = ['SUPPORT', 'DISPUTE', 'INCIDENT'] as const;
+const actionLink =
+  'text-forest inline-flex min-h-11 items-center rounded-lg px-2 py-2 text-sm font-semibold underline underline-offset-4';
 export default function Dashboard() {
+  const { t, language } = useVtNamespace('vtAdminOverview');
+  const dates = useMemo(
+    () =>
+      new Intl.DateTimeFormat(indianLocales[language], {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone: 'Asia/Kolkata',
+      }),
+    [language],
+  );
+  const numbers = useMemo(
+    () => new Intl.NumberFormat(indianLocales[language]),
+    [language],
+  );
+  const date = (value?: string | null) =>
+    value ? dates.format(new Date(value)) : t('noUpdate');
+  const count = (value?: number | null) =>
+    value == null ? t('unknown') : numbers.format(value);
   const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30000);
-    return () => clearInterval(timer);
-  }, []);
-  const [data, setData] = useState<Overview | null>(null);
+  const [data, setData] = useState<OverviewSnapshot | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
-  async function refresh() {
+  const alive = useRef(false),
+    busy = useRef(false);
+  const refresh = useCallback(async () => {
+    if (!alive.current || busy.current) return;
+    busy.current = true;
     setLoading(true);
+    setData(null);
+    setError('');
     try {
-      const result = await platformFetch<{ data: Overview }>('/overview');
-      setData(result.data);
-      setError('');
+      const result = await platformFetch<{ data: unknown }>('/overview');
+      if (alive.current) {
+        setData(overviewSnapshot(result.data));
+        setNow(Date.now());
+      }
     } catch (caught) {
-      setData(null);
-      setError(
-        caught instanceof Error ? caught.message : 'Overview unavailable',
-      );
+      if (alive.current)
+        setError(
+          caught instanceof PlatformError &&
+            caught.code &&
+            /^[A-Z][A-Z0-9_]{1,79}$/.test(caught.code)
+            ? caught.code
+            : 'OVERVIEW_UNAVAILABLE',
+        );
     } finally {
-      setLoading(false);
+      busy.current = false;
+      if (alive.current) setLoading(false);
     }
-  }
-  useEffect(() => {
-    void Promise.resolve().then(refresh);
   }, []);
+  useEffect(() => {
+    alive.current = true;
+    void Promise.resolve().then(refresh);
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => {
+      alive.current = false;
+      clearInterval(timer);
+    };
+  }, [refresh]);
+  const health = overviewHealth(data, now),
+    total = caseTotal(data);
+  const partial =
+    data &&
+    (!data.checkedAt ||
+      Object.values(data.cases).some((v) => v === null) ||
+      Object.values(data.jobs).some((v) => v === null) ||
+      Object.values(data.outbox).some((v) => v === null));
   return (
-    <>
+    <div lang={indianLocales[language]}>
       <PageHeading
-        eyebrow="Live operations"
-        title="Platform overview"
-        description="A bounded snapshot of current work and worker health. Counts are taken when this page loads."
+        eyebrow={t('snapshotLabel')}
+        title={t('title')}
+        description={t('description')}
       />
-      <div className="mb-5 flex items-center justify-between gap-3">
-        <p className="text-sm text-slate-500">
-          {data ? `Checked ${shortDate(data.checkedAt)}` : 'No snapshot yet'}
-        </p>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4">
+        <div className="min-w-0 text-sm text-slate-600" role="status">
+          <p>
+            {loading
+              ? t('loading')
+              : data?.checkedAt
+                ? t('checked', { time: date(data.checkedAt) })
+                : t('noSnapshot')}
+          </p>
+          <p className="mt-1">{t('ageHelp')}</p>
+        </div>
         <Button
-          onClick={refresh}
+          variant="outline"
+          onClick={() => void refresh()}
           disabled={loading}
-          className="rounded-lg border bg-white px-4 py-2 text-sm font-semibold disabled:opacity-60"
+          className="min-h-11 shrink-0"
         >
-          Refresh
+          {t('refresh')}
         </Button>
       </div>
       {error && (
         <p role="alert" className="mb-5 rounded-xl bg-red-50 p-4 text-red-700">
-          {error}
+          {t('unavailable')} <span className="font-mono">{error}</span>
         </p>
       )}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Panel>
-          <p className="text-xs font-bold tracking-wide text-slate-500 uppercase">
-            Worker heartbeat
-          </p>
-          <p
-            className={`mt-3 text-2xl font-bold ${data && (data.worker.stale || !data.worker.lastCompletedAt || now - Date.parse(data.worker.lastCompletedAt) > 15 * 60000 || now - Date.parse(data.checkedAt) > 2 * 60000) ? 'text-amber-700' : 'text-forest'}`}
-          >
-            {data
-              ? data.worker.stale ||
-                !data.worker.lastCompletedAt ||
-                now - Date.parse(data.worker.lastCompletedAt) > 15 * 60000
-                ? 'Stale'
-                : now - Date.parse(data.checkedAt) > 2 * 60000
-                  ? 'Snapshot old'
-                  : 'Healthy'
-              : '—'}
-          </p>
-          <p className="mt-2 text-xs text-slate-500">
-            Last completed {shortDate(data?.worker.lastCompletedAt)}
-          </p>
-        </Panel>
-        <Panel>
-          <p className="text-xs font-bold tracking-wide text-slate-500 uppercase">
-            Integration work
-          </p>
-          <p className="mt-3 text-3xl font-bold">{data?.jobs.pending ?? '—'}</p>
-          <Link
-            className="mt-2 block text-xs underline"
-            href="/operations?type=JOBS&status=FAILED"
-          >
-            Pending / retry · {data?.jobs.failed ?? '—'} failed or unavailable
-          </Link>
-        </Panel>
-        <Panel>
-          <p className="text-xs font-bold tracking-wide text-slate-500 uppercase">
-            Outbox
-          </p>
-          <p className="mt-3 text-3xl font-bold">
-            {data?.outbox.pending ?? '—'}
-          </p>
-          <p className="mt-2 text-xs text-slate-500">
+      {partial && (
+        <p
+          role="status"
+          className="mb-5 rounded-xl bg-amber-50 p-4 text-sm text-amber-900"
+        >
+          {t('partial')}
+        </p>
+      )}
+      <section aria-labelledby="customer-work" className="space-y-4">
+        <div>
+          <h2 id="customer-work" className="text-xl font-bold">
+            {t('customerWork')}
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">{t('caseScope')}</p>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
+          <Panel>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="text-lg font-bold">{t('cases')}</h3>
+              <p className="text-3xl font-bold" aria-label={t('cases')}>
+                {count(total)}
+              </p>
+            </div>
+            {total === 0 && (
+              <p className="mt-3 text-sm text-slate-600">{t('noCases')}</p>
+            )}
+            <ul className="mt-4 divide-y divide-slate-100">
+              {queueKinds.map((kind, i) => (
+                <li
+                  key={kind}
+                  className="flex items-center justify-between gap-3 py-2"
+                >
+                  <Link
+                    className={actionLink}
+                    href={`/cases?kind=${caseKinds[i]}&status=OPEN`}
+                  >
+                    {t(kind)}
+                  </Link>
+                  <span className="text-xl font-semibold">
+                    {count(data?.cases[queueFields[i]])}
+                  </span>
+                </li>
+              ))}
+            </ul>
             <Link
-              className="underline"
-              href="/operations?type=OUTBOX&status=FAILED"
+              className="bg-forest mt-4 inline-flex min-h-12 items-center justify-center rounded-xl px-5 py-3 font-semibold text-white"
+              href="/cases?status=OPEN"
             >
-              Unprocessed · {data?.outbox.dead_lettered ?? '—'} dead lettered
+              {t('openCases')}
             </Link>
-          </p>
-        </Panel>
-        <Panel>
-          <p className="text-xs font-bold tracking-wide text-slate-500 uppercase">
-            Open cases
-          </p>
-          <p className="mt-3 text-3xl font-bold">
-            {data
-              ? data.cases.support_open +
-                data.cases.dispute_open +
-                data.cases.incident_open
-              : '—'}
-          </p>
-          <p className="mt-2 text-xs text-slate-500">
-            Support, disputes and incidents
-          </p>
-        </Panel>
-      </div>
-      <p className="mt-4 text-sm">
-        <Link className="underline" href="/review-desk">
-          Open review backlog
-        </Link>{' '}
-        ·{' '}
-        <Link className="underline" href="/operations?type=JOBS&status=PENDING">
-          Inspect pending work
+          </Panel>
+          <Panel>
+            <h3 className="text-lg font-bold">{t('reviewsTitle')}</h3>
+            <p className="mt-3 text-sm text-slate-600">{t('reviewScope')}</p>
+            <Link className={`${actionLink} mt-4`} href="/review-desk">
+              {t('review')}
+            </Link>
+          </Panel>
+        </div>
+      </section>
+      <section aria-labelledby="system-health" className="mt-8 space-y-4">
+        <div>
+          <h2 id="system-health" className="text-xl font-bold">
+            {t('systemHealth')}
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">{t('healthScope')}</p>
+        </div>
+        <div className="grid gap-4 xl:grid-cols-3">
+          <Panel>
+            <h3 className="text-base font-semibold">{t('worker')}</h3>
+            <p
+              role="status"
+              className={`mt-3 text-2xl font-bold ${health === 'HEALTHY' ? 'text-forest' : health === 'UNKNOWN' ? 'text-slate-600' : 'text-amber-800'}`}
+            >
+              {t(
+                (
+                  {
+                    UNKNOWN: 'unknown',
+                    STALE: 'stale',
+                    OLD: 'old',
+                    HEALTHY: 'healthy',
+                  } as const
+                )[health],
+              )}
+            </p>
+            <p className="mt-2 text-sm text-slate-600">
+              {t('lastCompleted', { time: date(data?.worker.lastCompletedAt) })}
+            </p>
+            <p className="mt-3 text-sm text-slate-600">{t('heartbeatHelp')}</p>
+          </Panel>
+          <Panel>
+            <h3 className="text-base font-semibold">{t('integration')}</h3>
+            <dl className="mt-3 space-y-3">
+              <div className="flex justify-between gap-3">
+                <dt>{t('pendingRetry')}</dt>
+                <dd className="font-bold">{count(data?.jobs.pending)}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt>{t('failedUnavailable')}</dt>
+                <dd className="font-bold">{count(data?.jobs.failed)}</dd>
+              </div>
+            </dl>
+            <div className="mt-3 flex flex-col items-start">
+              <Link
+                className={actionLink}
+                href="/operations?type=JOBS&status=FAILED"
+              >
+                {t('failed', { total: count(data?.jobs.failed) })}
+              </Link>
+              <Link
+                className={actionLink}
+                href="/operations?type=JOBS&status=PENDING"
+              >
+                {t('inspect')}
+              </Link>
+            </div>
+          </Panel>
+          <Panel>
+            <h3 className="text-base font-semibold">{t('outbox')}</h3>
+            <dl className="mt-3 space-y-3">
+              <div className="flex justify-between gap-3">
+                <dt>{t('pendingDelivery')}</dt>
+                <dd className="font-bold">{count(data?.outbox.pending)}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt>{t('deadLetters')}</dt>
+                <dd className="font-bold">
+                  {count(data?.outbox.dead_lettered)}
+                </dd>
+              </div>
+            </dl>
+            <div className="mt-3 flex flex-col items-start">
+              <Link
+                className={actionLink}
+                href="/operations?type=OUTBOX&status=FAILED"
+              >
+                {t('dead', { total: count(data?.outbox.dead_lettered) })}
+              </Link>
+              <Link
+                className={actionLink}
+                href="/operations?type=OUTBOX&status=PENDING"
+              >
+                {t('pendingOutbox')}
+              </Link>
+            </div>
+          </Panel>
+        </div>
+      </section>
+      <details className="mt-6 rounded-2xl border border-slate-200 bg-white p-5">
+        <summary className="cursor-pointer text-sm font-semibold">
+          {t('find')}
+        </summary>
+        <p className="mt-3 text-sm text-slate-600">{t('lookupHelp')}</p>
+        <Link className={actionLink} href="/lookup">
+          {t('lookup')}
         </Link>
-        . Snapshots age locally; refresh before operational decisions.
-      </p>
-      <div className="mt-7 grid gap-4 md:grid-cols-2">
-        <Panel>
-          <h2 className="text-lg font-bold">Case queue</h2>
-          <div className="mt-5 grid grid-cols-3 gap-2 text-center">
-            <div>
-              <b className="text-2xl">{data?.cases.support_open ?? '—'}</b>
-              <p className="mt-1 text-xs text-slate-500">Support</p>
-            </div>
-            <div>
-              <b className="text-2xl">{data?.cases.dispute_open ?? '—'}</b>
-              <p className="mt-1 text-xs text-slate-500">Disputes</p>
-            </div>
-            <div>
-              <b className="text-2xl">{data?.cases.incident_open ?? '—'}</b>
-              <p className="mt-1 text-xs text-slate-500">Incidents</p>
-            </div>
-          </div>
-          <Link
-            href="/cases?status=OPEN"
-            className="text-forest mt-6 inline-block text-sm font-bold"
-          >
-            Open case queue →
-          </Link>
-        </Panel>
-        <Panel>
-          <h2 className="text-lg font-bold">Find a record</h2>
-          <p className="mt-2 text-sm text-slate-600">
-            Look up one business, order or trip by its exact reference or ID.
-            Sensitive fields stay out of this view.
-          </p>
-          <Link
-            href="/lookup"
-            className="text-forest mt-6 inline-block text-sm font-bold"
-          >
-            Open lookup →
-          </Link>
-        </Panel>
-      </div>
-    </>
+      </details>
+    </div>
   );
 }

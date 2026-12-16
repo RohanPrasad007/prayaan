@@ -224,10 +224,12 @@ it('opens the selected accepted agreement directly into its priced-order gate co
     updatedAt: 'v1',
   });
   renderCheckout();
+  await screen.findByRole('button', {
+    name: 'Open accepted order with freight',
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Select Delhi' }));
   fireEvent.click(
-    await screen.findByRole('button', {
-      name: 'Open accepted order with freight',
-    }),
+    screen.getByRole('button', { name: 'Open accepted order with freight' }),
   );
   expect(screen.getByLabelText('Accepted agreement')).toHaveTextContent(
     'offer-1',
@@ -319,10 +321,10 @@ it('uses the authoritative pinned-gate freight preview and displays full total a
   );
   renderCheckout();
   expect(
-    await screen.findByRole('heading', { name: 'Checkout & Freight Preview' }),
+    await screen.findByRole('heading', { name: 'Checkout' }),
   ).toBeInTheDocument();
   expect(
-    screen.getByText(/Review server-calculated Goods/),
+    screen.getByText(/Confirm delivery, review goods and freight/),
   ).toBeInTheDocument();
   expect(
     screen.getByText(/Confirm your saved delivery gate/),
@@ -421,4 +423,104 @@ it('keeps a pending payment dialog mounted when a background cart refresh fails'
   expect(screen.getByRole('button', { name: 'Pay advance' })).toBe(
     paymentAction,
   );
+});
+
+it('refreshes the bound freight preview when cart prices change and hides the old total while it is pending', async () => {
+  const cart = {
+    items: [
+      {
+        id: 'item',
+        listingId: 'lot-a',
+        quantity: 2,
+        sellerId: 'seller',
+        unitPriceMinor: 50000,
+        lineSubtotalMinor: 100000,
+        lineSubtotal: 1000,
+      },
+    ],
+    itemCount: 1,
+    supplierGroups: [],
+    totalGoodsAmount: 1000,
+    updatedAt: 'v1',
+  };
+  mocks.getCart.mockResolvedValueOnce(cart).mockResolvedValue({
+    ...cart,
+    totalGoodsAmount: 1100,
+    items: [
+      {
+        ...cart.items[0],
+        unitPriceMinor: 55000,
+        lineSubtotalMinor: 110000,
+        lineSubtotal: 1100,
+      },
+    ],
+  });
+  const preview = {
+    buyerBusinessId: 'test-business',
+    goodsSubtotalMinor: '100000',
+    freightTotalMinor: '25000',
+    totalMinor: '125000',
+    advanceDueMinor: '25000',
+    observedAt: new Date().toISOString(),
+    expiresInSeconds: 300,
+    consignments: [],
+  };
+  let resolve!: (value: typeof preview) => void;
+  mocks.previewFreight.mockResolvedValueOnce(preview).mockImplementationOnce(
+    () =>
+      new Promise<typeof preview>((done) => {
+        resolve = done;
+      }),
+  );
+  const view = renderCheckout();
+  fireEvent.click(await screen.findByRole('button', { name: 'Select Delhi' }));
+  await screen.findByText('₹1,250.00');
+  await view.client.refetchQueries({
+    queryKey: vendorQueryKeys.cart('test-user', 'test-business'),
+  });
+  await waitFor(() => expect(mocks.previewFreight).toHaveBeenCalledTimes(2));
+  expect(screen.queryByText('₹1,250.00')).toBeNull();
+  resolve({
+    ...preview,
+    goodsSubtotalMinor: '110000',
+    totalMinor: '135000',
+    advanceDueMinor: '27000',
+  });
+  await screen.findByText('₹1,350.00');
+});
+it('keeps the selected gate for a provider retry without displaying stale preview money', async () => {
+  mocks.getCart.mockResolvedValue({
+    items: [
+      { id: 'item', listingId: 'lot-a', quantity: 2, sellerId: 'seller' },
+    ],
+    itemCount: 1,
+    supplierGroups: [],
+    totalGoodsAmount: 1000,
+    updatedAt: 'v1',
+  });
+  mocks.previewFreight
+    .mockRejectedValueOnce(new Error('Road geometry unavailable'))
+    .mockResolvedValue({
+      buyerBusinessId: 'test-business',
+      goodsSubtotalMinor: '100000',
+      freightTotalMinor: '25000',
+      totalMinor: '125000',
+      advanceDueMinor: '25000',
+      observedAt: new Date().toISOString(),
+      expiresInSeconds: 300,
+      consignments: [],
+    });
+  renderCheckout();
+  fireEvent.click(await screen.findByRole('button', { name: 'Select Delhi' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Support');
+  expect(screen.queryByText('₹1,250.00')).toBeNull();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Refresh freight preview' }),
+  );
+  await screen.findByText('₹1,250.00');
+  expect(mocks.previewFreight).toHaveBeenLastCalledWith({
+    buyerBusinessId: 'test-business',
+    items: [{ lotId: 'lot-a', quantity: 2 }],
+    destination: { locationId: 'delivery-gate', version: 2 },
+  });
 });

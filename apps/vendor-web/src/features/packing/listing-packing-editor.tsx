@@ -10,6 +10,12 @@ import { useWorkspace } from '@/features/workspace/workspace-context';
 import { vtFetch } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 import { ListingPackingFields } from './listing-packing-fields';
+import { useListingEditorState } from '@/features/listings/components/listing-editor-state';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
 
 export function ListingPackingEditor({
   product,
@@ -37,6 +43,11 @@ function ScopedEditor({
   businessId: string;
   onSaved: () => void;
 }) {
+  const workflowError = useWorkflowError();
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const client = useQueryClient(),
     lock = useRef(false);
   const alive = useRef(true);
@@ -60,32 +71,29 @@ function ScopedEditor({
       (await vtFetch<VendorLotDetail>(`/api/v1/lots/${product.id}`)).data,
     enabled: Boolean(businessId && businessId === product.sellerId),
   });
+  useListingEditorState('Packing', Boolean(draft), busy);
   if (!businessId || businessId !== product.sellerId)
-    return (
-      <p role="alert">
-        Select this listing’s seller business to edit its packing.
-      </p>
-    );
+    return <p role="alert">{vt('ma301d2ca0325')}</p>;
   if (query.isError)
     return (
       <section>
         <p role="alert">
-          Could not load current listing packing: {query.error.message}. Refresh
-          the listing before editing.
+          {vt('mecb8616db5ac')} {workflowError(query.error.message)}
+          {vt('m3e67c956acc6')}
         </p>
         <Button
           type="button"
           variant="outline"
           onClick={() => void query.refetch()}
         >
-          Reload listing packing
+          {vt('m3c07d2ad5c97')}
         </Button>
       </section>
     );
-  if (!query.data) return <p role="status">Loading current listing packing…</p>;
+  if (!query.data) return <p role="status">{vt('mfb64ebc89bbc')}</p>;
   const lot = query.data;
   if (lot.seller_business_id !== businessId)
-    return <p role="alert">This listing belongs to another business.</p>;
+    return <p role="alert">{vt('mb172266578f3')}</p>;
   const links =
     draft?.links ??
     (lot.packing_profiles ?? []).map((p) => ({
@@ -95,10 +103,7 @@ function ScopedEditor({
     }));
   const stale = Boolean(draft && draft.version !== lot.version);
   return (
-    <section
-      className="flex flex-col gap-3"
-      aria-label="Listing packing editor"
-    >
+    <section className="flex flex-col gap-3" aria-label={vt('m9baf32a956ff')}>
       <ListingPackingFields
         key={lot.unit_code}
         businessId={businessId}
@@ -114,12 +119,7 @@ function ScopedEditor({
         onValidityChange={setValid}
         disabled={busy || stale || lot.status === 'ARCHIVED'}
       />
-      {stale && (
-        <p role="alert">
-          Listing changed while you were editing. Reload listing packing before
-          choosing profiles again.
-        </p>
-      )}
+      {stale && <p role="alert">{vt('mdc189a0d3650')}</p>}
       <Button
         type="button"
         disabled={
@@ -175,7 +175,7 @@ function ScopedEditor({
           }
         }}
       >
-        {busy ? 'Saving listing packing…' : 'Save listing packing'}
+        {busy ? vt('mafccc8ca265b') : vt('m6db5d0ff6d51')}
       </Button>
       <Button
         type="button"
@@ -187,9 +187,9 @@ function ScopedEditor({
           await query.refetch();
         }}
       >
-        Reload listing packing
+        {vt('m3c07d2ad5c97')}
       </Button>
-      {message && <p role="status">{message}</p>}
+      {message && <p role="status">{workflowText(message)}</p>}
     </section>
   );
 }

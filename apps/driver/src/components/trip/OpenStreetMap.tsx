@@ -64,12 +64,18 @@ export function OpenStreetMap({
           : driverCopy('GPS unavailable · truck position unknown')}
       </Text>
       {failed ? (
-        <View>
+        <View className="rounded-xl border border-outline-variant bg-surface-low p-3 gap-2">
           <Text>
             {driverCopy('Map unavailable. Stop details remain available.')}
           </Text>
+          <Text>
+            {driverCopy(
+              'Map loading and GPS upload are separate. A tile error does not change the GPS record above.',
+            )}
+          </Text>
           <Pressable
             accessibilityRole="button"
+            className="min-h-[48px] justify-center px-3"
             onPress={() => {
               setFailed(false);
               setAttempt((x) => x + 1);

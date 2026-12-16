@@ -15,6 +15,11 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import {
+  useWorkflowLocale,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
+
 interface SubscriptionCheckoutDialogProps {
   plan: SubscriptionPlan;
   businessId: string;
@@ -30,6 +35,10 @@ export function SubscriptionCheckoutDialog({
   onPaymentComplete,
   trigger,
 }: SubscriptionCheckoutDialogProps) {
+  const workflowLocale = useWorkflowLocale();
+
+  const vt = useWorkflowMessages();
+
   const [open, setOpen] = useState(false);
   const [method, setMethod] = useState<PaymentMethodType>('upi');
   const [simulating, setSimulating] = useState(false);
@@ -79,11 +88,11 @@ export function SubscriptionCheckoutDialog({
               variant="outline"
             >
               <CheckCircle2 className="mr-1.5 h-4 w-4 text-[#15803D]" />
-              Current Active Plan
+              {vt('m2f1c37960d9e')}
             </Button>
           ) : (
             <Button className="shadow-stamp w-full bg-[#165B33] text-xs font-bold text-white hover:bg-[#104426] sm:text-sm">
-              Select {plan.name}
+              {vt('m2a78025de6aa')} {plan.name}
             </Button>
           ))}
       </DialogTrigger>
@@ -93,7 +102,7 @@ export function SubscriptionCheckoutDialog({
           <DialogTitle className="font-space flex items-center justify-between text-lg font-bold text-[#112218]">
             <span className="flex items-center gap-2">
               <CreditCard className="h-5 w-5 text-[#165B33]" />
-              Subscription Checkout
+              {vt('m4e0dbba4b236')}
             </span>
           </DialogTitle>
         </DialogHeader>
@@ -106,28 +115,28 @@ export function SubscriptionCheckoutDialog({
         {lastPayment ? (
           <div className="space-y-4 py-2">
             <p role="status" className="text-sm font-semibold text-[#15803D]">
-              Demo payment recorded
+              {vt('mdec3ded3eb94')}
             </p>
             {/* Receipt Summary */}
             <div className="space-y-1 rounded border border-[#D7E4DC] bg-white p-3 font-mono text-xs">
               <div className="flex justify-between">
-                <span className="text-[#526A5B]">Plan:</span>
+                <span className="text-[#526A5B]">{vt('mc6c28dbbbd62')}</span>
                 <strong className="text-[#112218]">{plan.name}</strong>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#526A5B]">Amount:</span>
+                <span className="text-[#526A5B]">{vt('mcdf456324d79')}</span>
                 <strong className="text-[#104426]">
-                  ₹{lastPayment.amount.toLocaleString()}
+                  ₹{lastPayment.amount.toLocaleString(workflowLocale)}
                 </strong>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#526A5B]">Reference:</span>
+                <span className="text-[#526A5B]">{vt('m44dc4af8bac1')}</span>
                 <span className="text-[#112218]">
                   {lastPayment.transactionReference}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#526A5B]">Payment Rail:</span>
+                <span className="text-[#526A5B]">{vt('m8fd45696715f')}</span>
                 <span className="text-[#112218] uppercase">
                   {lastPayment.method}
                 </span>
@@ -138,7 +147,7 @@ export function SubscriptionCheckoutDialog({
               onClick={handleClose}
               className="shadow-stamp w-full font-bold"
             >
-              Done
+              {vt('m11a6767d5674')}
             </Button>
           </div>
         ) : (
@@ -150,19 +159,21 @@ export function SubscriptionCheckoutDialog({
                   {plan.name}
                 </strong>
                 <span className="num-tabular text-base font-bold text-[#104426]">
-                  ₹{plan.price.toLocaleString()}
+                  ₹{plan.price.toLocaleString(workflowLocale)}
                 </span>
               </div>
               <p className="pt-0.5 font-sans text-[11px] text-[#475D50]">
                 {plan.description}
               </p>
               <div className="flex justify-between border-t border-[#D7E4DC] pt-1 text-[10px] text-[#526A5B]">
-                <span>Billing Period: {plan.periodDays} Days</span>
                 <span>
-                  Allowance:{' '}
+                  {vt('m568126fc8663')} {plan.periodDays} {vt('me08c0aa8f558')}
+                </span>
+                <span>
+                  {vt('m9f9b338d074a')}{' '}
                   {plan.listingAllowance === 'unlimited'
-                    ? 'Unlimited Lots'
-                    : `${plan.listingAllowance} Lots`}
+                    ? vt('mfeb21b198b30')
+                    : vt('m6a7031ef354e', { v0: plan.listingAllowance })}
                 </span>
               </div>
             </div>
@@ -170,7 +181,7 @@ export function SubscriptionCheckoutDialog({
             {/* Payment Method Selection */}
             <div className="space-y-1.5">
               <label className="block font-mono text-xs font-bold text-[#475D50] uppercase">
-                Select Payment Rail
+                {vt('mba5d57c7c3a9')}
               </label>
               <div className="grid grid-cols-3 gap-2">
                 {PAYMENT_METHODS.map((pm) => (
@@ -186,7 +197,7 @@ export function SubscriptionCheckoutDialog({
                   >
                     <span className="block uppercase">{pm.id}</span>
                     <span className="text-[9px] font-normal text-[#526A5B]">
-                      Instant Rail
+                      {vt('mb54d58df1de0')}
                     </span>
                   </button>
                 ))}
@@ -201,7 +212,7 @@ export function SubscriptionCheckoutDialog({
                 </p>
               )}
               <span className="block font-mono text-[10px] font-bold text-[#526A5B] uppercase">
-                Demo Checkout:
+                {vt('m39c28a79b58c')}
               </span>
 
               <Button
@@ -212,8 +223,10 @@ export function SubscriptionCheckoutDialog({
               >
                 <CheckCircle2 className="mr-1.5 h-4 w-4" />
                 {simulating
-                  ? 'Processing...'
-                  : `Authorize Payment (₹${plan.price.toLocaleString()})`}
+                  ? vt('mf40a853e58a1')
+                  : vt('m70a50553f1a4', {
+                      v0: plan.price.toLocaleString(workflowLocale),
+                    })}
               </Button>
 
               <Button
@@ -224,7 +237,7 @@ export function SubscriptionCheckoutDialog({
                 onClick={handleClose}
                 disabled={simulating}
               >
-                Cancel Checkout
+                {vt('mad3eee4b019f')}
               </Button>
             </div>
           </div>

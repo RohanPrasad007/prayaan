@@ -21,6 +21,9 @@ export interface Driver {
   publicRef: string; // e.g. "DRV-001"
   ownerBusinessId: UUID;
   authUserId?: string | null;
+  /** Original account status, distinct from operational duty. */
+  activationStatus?: string | null;
+  recordedKycStatus?: string | null;
 
   // Personal Information
   fullName: string; // e.g. "Ramesh Behera"

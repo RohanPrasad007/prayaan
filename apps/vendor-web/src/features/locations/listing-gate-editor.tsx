@@ -3,6 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 import { vtFetch } from '@/lib/api-client';
 import type { ProductListing } from '@/types/product';
 import { OperationalPin, type GateAddress } from './operational-pin';
+import { useListingEditorState } from '@/features/listings/components/listing-editor-state';
+import type { VendorLotDetail } from '@vt/api-contract';
+import {
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
+
 export function ListingGateEditor({
   product,
   onSaved,
@@ -10,10 +17,15 @@ export function ListingGateEditor({
   product: ProductListing;
   onSaved: () => void;
 }) {
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const [gate, setGate] = useState<GateAddress>({
     city: '',
     address: product.originLocation || '',
   });
+  const [savedPin, setSavedPin] = useState('');
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState('');
   const lock = useRef(false);
@@ -24,17 +36,38 @@ export function ListingGateEditor({
       live.current = false;
     };
   }, []);
+  useListingEditorState(
+    'Pickup',
+    Boolean(gate.pin && JSON.stringify(gate.pin) !== savedPin),
+    busy,
+  );
   const save = async () => {
     if (!gate.pin || lock.current) return;
     lock.current = true;
     setBusy(true);
     setMessage('');
     try {
-      await vtFetch(`/api/v1/lots/${product.id}/origin-location`, {
-        method: 'PUT',
-        body: JSON.stringify(gate.pin),
-      });
+      const updated = await vtFetch<VendorLotDetail>(
+        `/api/v1/lots/${product.id}/origin-location`,
+        {
+          method: 'PUT',
+          body: JSON.stringify(gate.pin),
+        },
+      );
+      const origin = updated.data?.origin_location as
+        | { sourceLocationId?: string; sourceLocationVersion?: number }
+        | undefined;
+      if (
+        updated.data?.id !== product.id ||
+        updated.data.seller_business_id !== product.sellerId ||
+        origin?.sourceLocationId !== gate.pin.locationId ||
+        origin.sourceLocationVersion !== gate.pin.version
+      )
+        throw Error(
+          'Pickup update could not be confirmed. Reload this listing before retrying.',
+        );
       if (live.current) {
+        setSavedPin(JSON.stringify(gate.pin));
         setMessage(
           'Listing pickup gate saved. Existing booked shipments are unchanged.',
         );
@@ -52,34 +85,11 @@ export function ListingGateEditor({
   };
   return (
     <section
-      aria-label="Listing pickup gate"
+      aria-label={vt('m0f88e67ccce2')}
       className="space-y-3 border-t pt-4"
     >
-      <h3 className="font-semibold">Listing pickup gate</h3>
-      <p className="text-sm">
-        Applies to new bookings. Change an existing shipment through its
-        address-change review.
-      </p>
-      <label className="block">
-        Pickup city
-        <input
-          className="block w-full border p-2"
-          value={gate.city}
-          onChange={(e) =>
-            setGate({ ...gate, city: e.target.value, pin: undefined })
-          }
-        />
-      </label>
-      <label className="block">
-        Pickup address
-        <input
-          className="block w-full border p-2"
-          value={gate.address}
-          onChange={(e) =>
-            setGate({ ...gate, address: e.target.value, pin: undefined })
-          }
-        />
-      </label>
+      <h3 className="font-semibold">{vt('m0f88e67ccce2')}</h3>
+      <p className="text-sm">{vt('md7c41dc71c04')}</p>
       <OperationalPin
         {...gate}
         kind="PICKUP_GATE"
@@ -93,9 +103,9 @@ export function ListingGateEditor({
         disabled={!gate.pin || busy}
         onClick={() => void save()}
       >
-        {busy ? 'Saving pickup gate…' : 'Save listing pickup gate'}
+        {busy ? vt('mbc78412571d6') : vt('mf0b4f8728242')}
       </button>
-      {message && <p role="status">{message}</p>}
+      {message && <p role="status">{workflowText(message)}</p>}
     </section>
   );
 }

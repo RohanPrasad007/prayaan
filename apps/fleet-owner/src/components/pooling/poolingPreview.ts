@@ -4,6 +4,8 @@ const id = z.string().min(1),
   amount = z.string().regex(/^\d+$/),
   nonnegative = z.number().nonnegative().finite();
 const schema = z.object({
+  remainingLegs: z.array(z.record(z.string(), z.unknown())).max(100).optional(),
+  legs: z.array(z.record(z.string(), z.unknown())).max(100).optional(),
   preservedStopCount: z.number().int().nonnegative().optional(),
   pendingStopIds: z.array(id).nullable().optional(),
   operation: z.enum(['ADD', 'REMOVE', 'REPLAN']).default('ADD'),

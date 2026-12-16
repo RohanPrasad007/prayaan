@@ -6,31 +6,49 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import type { CheckoutDestination } from '@/types/service-contracts';
 import { DeliveryContactSelector } from '@/features/contacts/contacts';
+import { useWorkflowMessages } from '@/i18n/workflow-messages';
 
 interface DestinationSelectorProps {
+  businessId?: string;
   destination: CheckoutDestination;
   onDestinationChange: (destination: CheckoutDestination) => void;
 }
 
 export function DestinationSelector({
+  businessId,
   destination,
   onDestinationChange,
 }: DestinationSelectorProps) {
+  const vt = useWorkflowMessages();
+
   const cityInvalid = destination.city.trim().length < 2;
   const addressInvalid = destination.address.trim().length < 5;
   return (
-    <Card className="shadow-earth-sm overflow-hidden border border-border bg-card">
+    <Card className="shadow-earth-sm min-w-0 overflow-hidden border border-border bg-card [&_button]:h-auto [&_button]:min-h-11 [&_button]:max-w-full [&_button]:whitespace-normal">
       <CardHeader className="flex flex-row items-center gap-2 border-b border-border bg-muted p-4">
         <MapPin aria-hidden="true" className="h-4 w-4 text-primary" />
-        <CardTitle>Delivery destination</CardTitle>
+        <CardTitle>{vt('m9c492c8c6bc4')}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4 p-4 sm:p-5">
+        <p className="text-sm text-[#526A5B]">{vt('mcff36e7e9062')} </p>
+        <OperationalPin
+          businessId={businessId}
+          city={destination.city}
+          address={destination.address}
+          kind="DELIVERY_GATE"
+          value={destination.pin}
+          onChange={(pin) => onDestinationChange({ ...destination, pin })}
+          onAddressChange={(gate) =>
+            onDestinationChange({ ...destination, ...gate })
+          }
+        />
+
         <div className="space-y-1.5">
           <label
             htmlFor="delivery-address"
             className="block text-sm font-medium"
           >
-            Delivery address
+            {vt('meb4c6f564086')}
           </label>
           <Input
             id="delivery-address"
@@ -50,16 +68,15 @@ export function DestinationSelector({
             }
             required
           />
-          {addressInvalid && (
+          {destination.address.length > 0 && addressInvalid && (
             <p id="delivery-address-help" className="text-xs text-[#9A3412]">
-              Enter at least 5 characters for the delivery address. A
-              4-character address cannot be booked.
+              {vt('m37ebb9377167')}
             </p>
           )}
         </div>
         <div className="space-y-1.5">
           <label htmlFor="delivery-city" className="block text-sm font-medium">
-            Delivery city
+            {vt('m63d6121145d2')}
           </label>
           <Input
             id="delivery-city"
@@ -77,22 +94,12 @@ export function DestinationSelector({
             }
             required
           />
-          {cityInvalid && (
+          {destination.city.length > 0 && cityInvalid && (
             <p id="delivery-city-help" className="text-xs text-[#9A3412]">
-              Enter a delivery city of at least 2 characters.
+              {vt('m24676c19ad1e')}
             </p>
           )}
         </div>
-        <OperationalPin
-          city={destination.city}
-          address={destination.address}
-          kind="DELIVERY_GATE"
-          value={destination.pin}
-          onChange={(pin) => onDestinationChange({ ...destination, pin })}
-          onAddressChange={(gate) =>
-            onDestinationChange({ ...destination, ...gate })
-          }
-        />
         <DeliveryContactSelector
           value={destination.deliveryContact}
           onChange={(deliveryContact) =>

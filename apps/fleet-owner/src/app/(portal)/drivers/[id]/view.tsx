@@ -1,18 +1,65 @@
+'use client';
 import { DriverApprovalSummary } from '@/components/common/DriverApprovalSummary';
-import React, { useCallback, useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect, useRef } from 'react';
 import { Link, useParams, useNavigate } from '@/lib/navigation';
 import { ROUTES } from '@/routes/paths';
 import { driverService, vehicleService } from '@/services';
 import { Driver, Vehicle } from '@/models';
-import { StatusBadge, Button } from '@/components';
-import { resolveDriverAvailability } from '@/models/statuses';
+import { Button } from '@/components';
 import { EmptyState } from '@/components/common/states';
 import { OperationBanner } from '@/components/common/OperationBanner';
 import { useLocalOperation } from '@/hooks/useLocalOperation';
-import { BRAND_CONFIG } from '@/config/brand';
+import { useAuth } from '@/context/AuthContext';
+import { apiOwnerRepository } from '@/api/repositories/apiOwner.repository';
+import { assignmentService } from '@/services/assignment.service';
+import type { DriverAssignment } from '@/models';
+import { useDriverMessages } from '@/i18n/drivers';
+import { DriverStates } from '@/features/drivers/DriverStates';
+import { ActivationCodePanel } from '@/features/drivers/ActivationCodePanel';
+import { accountState, maskedDriverPhone } from '@/features/drivers/model';
+import {
+  useWorkflowError,
+  useWorkflowMessages,
+} from '@/i18n/workflow-messages';
 
 export const DriverDetailPage: React.FC = () => {
-  const { id } = useParams<{ id: string }>();
+  const { session } = useAuth(),
+    { id } = useParams<{ id: string }>(),
+    vt = useWorkflowMessages();
+  const userId = session?.user?.userId ?? session?.userId ?? '',
+    businessId = apiOwnerRepository.getActiveBusinessId() ?? '';
+  if (!userId || !businessId) return <p role="alert">{vt('m603d6dd32717')}</p>;
+  return (
+    <DriverProfile
+      key={`${userId}:${businessId}:${id}`}
+      id={id}
+      businessId={businessId}
+    />
+  );
+};
+function DriverProfile({
+  id,
+  businessId,
+}: {
+  id?: string;
+  businessId: string;
+}) {
+  const workflowError = useWorkflowError(),
+    vt = useWorkflowMessages(),
+    { t } = useDriverMessages();
+  const live = useRef(false),
+    sequence = useRef(0),
+    mutationLock = useRef(false);
+  const inScope = useCallback(
+    () =>
+      live.current && apiOwnerRepository.getActiveBusinessId() === businessId,
+    [businessId],
+  );
+  const [assignments, setAssignments] = useState<DriverAssignment[] | null>(
+      null,
+    ),
+    [vehiclesError, setVehiclesError] = useState(false),
+    [codeError, setCodeError] = useState<string | null>(null);
   const navigate = useNavigate();
 
   const [driver, setDriver] = useState<Driver | null>(null);
@@ -24,9 +71,8 @@ export const DriverDetailPage: React.FC = () => {
 
   // Step 5: Activation Code and AI Screening State
   const [activationCode, setActivationCode] = useState<string | null>(null);
-  const [expiresInHours, setExpiresInHours] = useState<number>(24);
+  const [expiresInHours, setExpiresInHours] = useState<number | null>(null);
   const [isGeneratingCode, setIsGeneratingCode] = useState<boolean>(false);
-  const [isCopied, setIsCopied] = useState<boolean>(false);
 
   // Email Editing State (PATCH /api/v1/drivers/:id/email)
   const [isEditingEmail, setIsEditingEmail] = useState<boolean>(false);
@@ -38,145 +84,176 @@ export const DriverDetailPage: React.FC = () => {
     useLocalOperation<any>();
 
   const loadData = useCallback(async () => {
+    const request = ++sequence.current;
     if (!id) {
       setNotFound(true);
       setIsLoading(false);
       return;
     }
-
-    try {
-      setIsLoading(true);
-      setLoadError(null);
-      const [foundDriver, fleetVehicles] = await Promise.all([
-        driverService.getDriverById(id),
-        vehicleService.listVehicles(),
-      ]);
-
-      if (foundDriver) {
-        setDriver(foundDriver);
-        setNotFound(false);
-        setSelectedVehicleReg(
-          foundDriver.associatedVehicleRegistration || 'NONE',
-        );
-        setVehicles(fleetVehicles);
-      } else {
-        setNotFound(true);
-      }
-    } catch (error) {
+    setIsLoading(true);
+    setLoadError(null);
+    const [profile, fleet, work] = await Promise.allSettled([
+      driverService.getDriverById(id),
+      vehicleService.listVehicles(),
+      assignmentService.listAssignments(),
+    ]);
+    if (!inScope() || request !== sequence.current) return;
+    if (profile.status === 'rejected') {
+      setDriver(null);
       setLoadError(
-        error instanceof Error
-          ? error.message
+        profile.reason instanceof Error
+          ? profile.reason.message
           : 'Could not load driver profile.',
       );
-    } finally {
-      setIsLoading(false);
+    } else if (!profile.value) {
+      setDriver(null);
+      setNotFound(true);
+    } else if (profile.value.ownerBusinessId !== businessId) {
+      setDriver(null);
+      setLoadError('This Driver belongs to a different fleet workspace.');
+    } else {
+      setDriver(profile.value);
+      setNotFound(false);
+      setSelectedVehicleReg(
+        profile.value.associatedVehicleRegistration || 'NONE',
+      );
     }
-  }, [id]);
-
+    setVehicles(fleet.status === 'fulfilled' ? fleet.value : []);
+    setVehiclesError(fleet.status === 'rejected');
+    setAssignments(work.status === 'fulfilled' ? work.value : null);
+    setIsLoading(false);
+  }, [id, businessId, inScope]);
   useEffect(() => {
-    loadData();
+    live.current = true;
+    void loadData();
+    return () => {
+      live.current = false;
+    };
   }, [loadData]);
-
   // Handle vehicle association (PRD 3.15 & Step 5)
   const handleSaveAssociation = async () => {
-    if (!driver) return;
+    if (!driver || !inScope() || mutationLock.current) return;
+    mutationLock.current = true;
     const res = await execute(() =>
       driverService.associateVehicle(
         driver.id,
         selectedVehicleReg === 'NONE' ? null : selectedVehicleReg,
       ),
     );
-    if (res.success && res.data) {
+    mutationLock.current = false;
+    if (!inScope()) return;
+    if (
+      res.success &&
+      res.data &&
+      res.data.id === driver.id &&
+      res.data.ownerBusinessId === businessId
+    ) {
       setDriver(res.data);
       setSelectedVehicleReg(res.data.associatedVehicleRegistration || 'NONE');
     }
   };
 
   const handleRemoveAssociation = async () => {
-    if (!driver) return;
+    if (!driver || !inScope() || mutationLock.current) return;
+    mutationLock.current = true;
     const res = await execute(() =>
       driverService.associateVehicle(driver.id, null),
     );
-    if (res.success && res.data) {
+    mutationLock.current = false;
+    if (!inScope()) return;
+    if (
+      res.success &&
+      res.data &&
+      res.data.id === driver.id &&
+      res.data.ownerBusinessId === businessId
+    ) {
       setDriver(res.data);
       setSelectedVehicleReg('NONE');
     }
   };
 
-  // Step 5: Generate Activation Code & Email Handling
   const handleGenerateActivationCode = async () => {
-    if (!driver) return;
+    if (
+      !driver ||
+      accountState(driver) !== 'pending' ||
+      !inScope() ||
+      mutationLock.current
+    )
+      return;
+    mutationLock.current = true;
     setIsGeneratingCode(true);
-    setIsCopied(false);
+    setCodeError(null);
+    setActivationCode(null);
     try {
       const res = await driverService.safeGenerateActivationCode(driver.id);
-      if (res.success && res.data?.code) {
-        setActivationCode(res.data.code);
-        setExpiresInHours(res.data.expiresInHours || 24);
-      } else {
-        const isConflict =
-          res.code === 'BUSINESS_CONFLICT' ||
-          (res as any).status === 409 ||
-          res.message?.includes('ALREADY_ACTIVE') ||
-          res.error?.includes('ALREADY_ACTIVE');
-        if (isConflict) {
-          setDriver((prev) => (prev ? { ...prev, status: 'ACTIVE' } : null));
-        }
-      }
-    } catch (err: any) {
+      if (!inScope()) return;
       if (
-        err?.status === 409 ||
-        err?.code === 'ALREADY_ACTIVE' ||
-        err?.message?.includes('ALREADY_ACTIVE')
+        res.success &&
+        res.data?.code &&
+        /^[0-9A-F]{32}$/.test(res.data.code)
       ) {
-        setDriver((prev) => (prev ? { ...prev, status: 'ACTIVE' } : null));
-      }
+        setActivationCode(res.data.code);
+        setExpiresInHours(
+          Number.isFinite(res.data.expiresInHours) &&
+            res.data.expiresInHours > 0
+            ? res.data.expiresInHours
+            : null,
+        );
+      } else setCodeError(res.message || t('codeError'));
+    } catch (error) {
+      if (inScope())
+        setCodeError(error instanceof Error ? error.message : t('codeError'));
     } finally {
-      setIsGeneratingCode(false);
+      mutationLock.current = false;
+      if (inScope()) setIsGeneratingCode(false);
     }
   };
-
-  const handleCopyCode = async () => {
-    if (!activationCode) return;
-    try {
-      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(activationCode);
-      }
-    } catch {
-      // Fallback
-    }
-    setIsCopied(true);
-    setTimeout(() => setIsCopied(false), 2500);
-  };
-
   const handleUpdateEmail = async () => {
-    if (!driver) return;
+    if (
+      !driver ||
+      accountState(driver) !== 'pending' ||
+      !inScope() ||
+      mutationLock.current
+    )
+      return;
     const clean = emailInput.trim();
     if (!clean || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
       setEmailError('Please enter a valid driver login email address.');
       return;
     }
-
+    mutationLock.current = true;
     setEmailError(null);
     setIsUpdatingEmail(true);
-    const res = await driverService.safeUpdateDriverEmail(driver.id, clean);
-    setIsUpdatingEmail(false);
-    if (res.success && res.data) {
-      setDriver(res.data);
-      setIsEditingEmail(false);
-    } else {
-      setEmailError(res.message || 'Failed to update email.');
+    try {
+      const res = await driverService.safeUpdateDriverEmail(driver.id, clean);
+      if (!inScope()) return;
+      if (
+        res.success &&
+        res.data?.id === driver.id &&
+        res.data.email?.toLowerCase() === clean.toLowerCase()
+      ) {
+        setDriver((prev) =>
+          prev ? { ...prev, email: res.data!.email } : prev,
+        );
+        setIsEditingEmail(false);
+        setActivationCode(null);
+      } else setEmailError(res.message || t('codeError'));
+    } catch (error) {
+      if (inScope())
+        setEmailError(error instanceof Error ? error.message : t('codeError'));
+    } finally {
+      mutationLock.current = false;
+      if (inScope()) setIsUpdatingEmail(false);
     }
   };
-
   if (isLoading) {
     return (
       <div
         data-testid="driver-detail-loading"
         className="p-8 text-center font-archivo font-extrabold text-ink"
       >
-        <div className="animate-pulse font-mono text-xs tracking-[0.09em] text-ink-muted uppercase">
-          LOADING DRIVER PROFILE...
+        <div className="animate-pulse font-archivo text-xs tracking-[0.09em] text-ink-muted">
+          {vt('m13d479792633')}
         </div>
       </div>
     );
@@ -185,9 +262,9 @@ export const DriverDetailPage: React.FC = () => {
   if (loadError) {
     return (
       <EmptyState
-        title="Driver profile unavailable"
-        description={loadError}
-        actionLabel="TRY AGAIN"
+        title={vt('ma4e9af9dfb53')}
+        description={workflowError(loadError)}
+        actionLabel={vt('md31d3eb7fcba')}
         onAction={loadData}
       />
     );
@@ -196,19 +273,15 @@ export const DriverDetailPage: React.FC = () => {
   if (notFound || !driver) {
     return (
       <EmptyState
-        title="Driver Not Found"
-        description={`No registered driver record was found for "${id}".`}
-        actionLabel="← BACK TO DRIVERS"
+        title={vt('md3ae31f2c760')}
+        description={vt('m3f36d91ec84d', { v0: id ?? '—' })}
+        actionLabel={vt('m5f0dd7d41851')}
         onAction={() => navigate(ROUTES.DRIVERS)}
       />
     );
   }
 
-  // Mask phone for privacy (PRD 3.11)
-  const maskedPhone = driver.phoneE164
-    ? `+91 ••••• ${driver.phoneE164.replace(/\s+/g, '').slice(-5)}`
-    : '+91 ••••• •••••';
-
+  const maskedPhone = maskedDriverPhone(driver.phoneE164) || t('missing');
   return (
     <div data-testid="driver-detail-page" className="space-y-[14px]">
       {/* ── Top Header Row ── */}
@@ -216,104 +289,95 @@ export const DriverDetailPage: React.FC = () => {
         <div>
           <Link
             to={ROUTES.DRIVERS}
-            className="mb-1.5 inline-flex items-center gap-1 font-mono text-[10.5px] font-bold tracking-[0.08em] text-ink-muted uppercase no-underline hover:underline"
+            className="mb-1.5 inline-flex items-center gap-1 font-archivo text-sm font-bold tracking-[0.08em] text-ink-muted no-underline hover:underline"
           >
-            &larr; ALL FLEET DRIVERS
+            {t('back')}
           </Link>
           <h1 className="m-0 font-archivo text-[26px] leading-[1.2] font-bold tracking-tight text-ink">
             {driver.fullName}
           </h1>
           <p className="mt-2 mb-0 font-archivo text-[16px] leading-[1.4] font-medium text-ink-muted">
-            Driver operational profile · minimum personal data shown
+            {vt('m08cfae627811')}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {driver.kycStatus !== 'VERIFIED' && (
-            <p role="status">Pending Admin Verification</p>
-          )}
-
-          <StatusBadge
-            status={driver.status}
-            descriptor={resolveDriverAvailability(driver.status)}
-          />
-        </div>
+        <Button
+          variant="secondary"
+          className="min-h-11"
+          onClick={() => void loadData()}
+          disabled={loading || isGeneratingCode || isUpdatingEmail}
+        >
+          {t('refresh')}
+        </Button>
       </div>
 
       {/* ── Operation Feedback Banner ── */}
       <OperationBanner feedback={feedback} onDismiss={clearFeedback} />
       <DriverApprovalSummary key={driver.id} id={driver.id} />
 
-      {/* ── Top 2 Cards: Contact & Current Job ── */}
-      <div className="grid grid-cols-1 gap-[14px] sm:grid-cols-2">
-        {/* Card 1: Contact (PRD 3.11: Masked) */}
-        <div className="rounded-card border border-line bg-white p-5 shadow-sm">
-          <div className="mb-1.5 font-mono text-[10px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-            CONTACT DETAILS (PRIVACY MASKED)
-          </div>
-          <div
-            data-testid="driver-masked-phone"
-            className="font-mono text-[15px] leading-tight font-bold text-ink"
+      <section className="space-y-4 rounded-card border border-line bg-white p-4 sm:p-6">
+        <DriverStates driver={driver} assignments={assignments} />
+        {!assignments && (
+          <Button
+            variant="secondary"
+            className="min-h-11"
+            onClick={() => void loadData()}
           >
-            {maskedPhone}
+            {vt('m942087cc2d41')}
+          </Button>
+        )}
+        {assignments && assignments.length >= 100 && (
+          <p className="text-sm">{t('limit')}</p>
+        )}
+        <dl className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <dt className="text-sm text-ink-muted">{t('phone')}</dt>
+            <dd
+              data-testid="driver-masked-phone"
+              className="mt-1 font-semibold"
+            >
+              {maskedPhone}
+            </dd>
           </div>
-          <div className="mt-1 font-archivo text-[12px] font-medium text-ink-muted">
-            Official commercial licence and Aadhaar numbers are held securely in{' '}
-            {BRAND_CONFIG.name} compliance vault.
+          <div>
+            <dt className="text-sm text-ink-muted">{t('reference')}</dt>
+            <dd className="mt-1 font-semibold">
+              {driver.publicRef || t('missing')}
+            </dd>
           </div>
-        </div>
-
-        {/* Card 2: Current Job */}
-        <div className="rounded-card border border-line bg-white p-5 shadow-sm">
-          <div className="mb-1.5 font-mono text-[10px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-            CURRENT TRIP / JOB
-          </div>
-          <div
-            data-testid="driver-current-job"
-            className="font-archivo text-[15px] leading-tight font-extrabold text-ink"
-          >
-            {driver.activeJobRef ||
-              (driver.status === 'ON_ASSIGNMENT'
-                ? 'Active assignment'
-                : 'None')}
-          </div>
-          <div className="mt-1 font-archivo text-[12px] font-medium text-ink-muted">
-            {driver.status === 'AVAILABLE'
-              ? 'Ready for dispatch booking'
-              : driver.status === 'ON_ASSIGNMENT'
-                ? 'Driver active on transit route'
-                : 'Driver off duty or on scheduled rest'}
-          </div>
-        </div>
-      </div>
+        </dl>
+        <h2 className="font-semibold">{t('capabilities')}</h2>
+        <p className="text-sm leading-6 text-ink-muted">
+          {t('capabilityHelp')}
+        </p>
+      </section>
 
       {/* ── App Activation & Onboarding Card (Step 5 Enhanced) ── */}
       <div className="space-y-4 rounded-card border border-line bg-white p-6 shadow-sm">
         <div className="flex flex-col justify-between gap-2 border-b border-line pb-3 sm:flex-row sm:items-center">
           <div>
-            <div className="font-mono text-[10.5px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-              APP ACTIVATION &amp; ONBOARDING
+            <div className="font-archivo text-sm font-bold tracking-[0.09em] text-ink-muted">
+              {vt('m33efced41bdb')}
             </div>
             <p className="mt-0.5 mb-0 font-archivo text-xs text-ink-muted">
-              Driver mobile application link, credentials, and single-use
-              activation credentials.
+              {vt('m1579c49a2e69')}
             </p>
           </div>
 
           <div>
-            {driver.status === 'ACTIVE' ? (
+            {accountState(driver) === 'active' ? (
               <span
                 data-testid="driver-app-status-badge"
-                className="inline-flex items-center gap-1 rounded-md border border-sage bg-[#E3F2E7] px-2.5 py-1 font-mono text-[11px] font-bold tracking-wider text-sage uppercase"
+                className="inline-flex items-center gap-1 rounded-md border border-sage bg-[#E3F2E7] px-2.5 py-1 font-archivo text-sm font-bold tracking-wider text-ink"
               >
-                ✓ APP ACTIVATED &amp; LINKED
+                {t('active')}
               </span>
             ) : (
               <span
                 data-testid="driver-app-status-badge"
-                className="inline-flex items-center gap-1 rounded-md border border-amber-delay bg-[#FCF0D2] px-2.5 py-1 font-mono text-[11px] font-bold tracking-wider text-[#7A4306] uppercase"
+                className="inline-flex items-center gap-1 rounded-md border border-amber-delay bg-[#FCF0D2] px-2.5 py-1 font-archivo text-sm font-bold tracking-wider text-[#7A4306]"
               >
-                ◔ PENDING MOBILE ACTIVATION
+                {t(accountState(driver))}
               </span>
             )}
           </div>
@@ -323,34 +387,36 @@ export const DriverDetailPage: React.FC = () => {
         <div className="space-y-2 rounded-lg border border-line bg-sand-canvas p-4">
           <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
             <div>
-              <span className="block font-mono text-[10px] font-bold text-ink-muted uppercase">
-                DRIVER LOGIN EMAIL
+              <span className="block font-archivo text-sm font-bold text-ink-muted">
+                {t('email')}
               </span>
               {!isEditingEmail ? (
                 <span
                   data-testid="driver-email-display"
-                  className="font-mono text-[14px] font-bold text-ink"
+                  className="font-archivo text-[14px] font-bold text-ink"
                 >
-                  {driver.email || 'No email registered'}
+                  {driver.email || vt('m53dfc48c3dcf')}
                 </span>
               ) : (
-                <div className="mt-1 flex items-center gap-2">
+                <div className="mt-1 flex flex-wrap items-center gap-2">
                   <input
                     type="email"
+                    aria-label={t('email')}
                     data-testid="edit-email-input"
                     value={emailInput}
                     onChange={(e) => setEmailInput(e.target.value)}
-                    placeholder="driver@example.com"
-                    className="h-9 rounded-lg border border-line bg-white px-3 font-mono text-[13px] text-ink outline-none focus:border-rust"
+                    placeholder={vt('mfe3818d78539')}
+                    className="min-h-11 rounded-lg border border-line bg-white px-3 font-archivo text-[13px] text-ink outline-none focus:border-rust"
                   />
                   <Button
                     variant="primary"
+                    disabled={isGeneratingCode || loading}
                     data-testid="save-email-btn"
                     onClick={handleUpdateEmail}
                     isLoading={isUpdatingEmail}
-                    className="h-9 px-3 text-[11px] uppercase"
+                    className="min-h-11 px-3 text-sm"
                   >
-                    SAVE
+                    {vt('mc210bfdf28ce')}
                   </Button>
                   <Button
                     variant="secondary"
@@ -361,145 +427,137 @@ export const DriverDetailPage: React.FC = () => {
                       setEmailError(null);
                     }}
                     disabled={isUpdatingEmail}
-                    className="h-9 px-3 text-[11px] uppercase"
+                    className="min-h-11 px-3 text-sm"
                   >
-                    CANCEL
+                    {vt('mad8d698573fc')}
                   </Button>
                 </div>
               )}
             </div>
 
-            {!isEditingEmail && driver.status !== 'ACTIVE' && (
+            {!isEditingEmail && accountState(driver) === 'pending' && (
               <Button
                 variant="secondary"
+                disabled={isGeneratingCode || loading}
                 data-testid="edit-email-btn"
                 onClick={() => {
                   setEmailInput(driver.email || '');
                   setIsEditingEmail(true);
                   setEmailError(null);
                 }}
-                className="h-8 px-3 text-[11px] uppercase"
+                className="min-h-11 px-3 text-sm"
               >
-                EDIT EMAIL
+                {vt('m01879add71d2')}
               </Button>
             )}
           </div>
           {emailError && (
-            <p className="mt-1 mb-0 font-archivo text-xs text-red-600">
-              {emailError}
+            <p
+              role="alert"
+              className="mt-1 mb-0 font-archivo text-sm text-red-600"
+            >
+              {workflowError(emailError)}
             </p>
           )}
         </div>
 
         {/* Activation Code Generation Section */}
-        {driver.status === 'ACTIVE' ? (
+        {accountState(driver) === 'active' ? (
           <div className="rounded-lg border border-sage/40 bg-[#E3F2E7]/40 p-4">
             <p
               data-testid="driver-bound-msg"
               className="m-0 font-archivo text-xs text-ink"
             >
-              Driver has successfully bound their mobile device.
+              {t('linkedAccount')}
             </p>
           </div>
         ) : (
           <div className="space-y-3 pt-1">
-            {!activationCode ? (
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                <Button
-                  variant="primary"
-                  data-testid="generate-activation-code-btn"
-                  onClick={handleGenerateActivationCode}
-                  isLoading={isGeneratingCode}
-                  className="h-10 px-6 text-[12px] uppercase"
-                >
-                  GENERATE ACTIVATION CODE
-                </Button>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <div className="space-y-3 rounded-[4px] border border-line bg-white p-4 shadow-sm">
-                  <div className="flex items-center justify-between border-b border-line pb-2">
-                    <span className="font-mono text-[10px] font-bold text-ink-muted uppercase">
-                      32-CHARACTER ACTIVATION CODE
-                    </span>
-                    <span className="font-mono text-[10px] font-bold text-rust uppercase">
-                      EXPIRES IN {expiresInHours} HOURS
-                    </span>
-                  </div>
-
-                  <div
-                    data-testid="driver-activation-code"
-                    className="border-2 border-dashed border-rust bg-[#FAF4EE] p-3.5 text-center font-mono text-[17px] font-extrabold tracking-[0.16em] break-all text-ink select-all sm:text-[19px]"
+            {accountState(driver) === 'pending' &&
+              (!activationCode ? (
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                  <Button
+                    variant="primary"
+                    disabled={isUpdatingEmail || loading}
+                    data-testid="generate-activation-code-btn"
+                    onClick={handleGenerateActivationCode}
+                    isLoading={isGeneratingCode}
+                    className="min-h-11 px-6 text-[12px]"
                   >
-                    {activationCode.match(/.{1,4}/g)?.join(' ') ||
-                      activationCode}
-                  </div>
-
-                  <p className="m-0 font-archivo text-xs leading-relaxed text-ink-muted">
-                    Give this code to your driver. They must enter this code on
-                    the {BRAND_CONFIG.name} Driver App on their first sign-in.
-                    Code expires in 24 hours.
-                  </p>
-
-                  <div className="flex flex-wrap items-center gap-3 pt-1">
-                    <Button
-                      variant="primary"
-                      data-testid="copy-activation-code-btn"
-                      onClick={handleCopyCode}
-                      className="h-10 px-5 text-[12px] uppercase"
-                    >
-                      {isCopied ? 'COPIED!' : 'COPY CODE'}
-                    </Button>
-                    {isCopied && (
-                      <span
-                        data-testid="copied-indicator"
-                        className="font-mono text-xs font-bold text-sage"
-                      >
-                        ✓ Copied!
-                      </span>
-                    )}
-                    <Button
-                      variant="secondary"
-                      data-testid="regenerate-activation-code-btn"
-                      onClick={handleGenerateActivationCode}
-                      isLoading={isGeneratingCode}
-                      className="h-10 px-4 text-[12px] uppercase"
-                    >
-                      RE-GENERATE CODE
-                    </Button>
-                  </div>
+                    {vt('m2d38b7712c6c')}
+                  </Button>
                 </div>
-              </div>
-            )}
+              ) : (
+                <div className="space-y-3">
+                  <ActivationCodePanel
+                    key={activationCode}
+                    code={activationCode}
+                    expiresInHours={expiresInHours}
+                  />
+                  <Button
+                    variant="secondary"
+                    className="min-h-11"
+                    data-testid="regenerate-activation-code-btn"
+                    onClick={() => void handleGenerateActivationCode()}
+                    disabled={isGeneratingCode || isUpdatingEmail || loading}
+                  >
+                    {vt('mfa7d579667c4')}
+                  </Button>
+                </div>
+              ))}
           </div>
         )}
       </div>
 
+      {codeError && (
+        <div
+          role="alert"
+          className="rounded-lg border border-line bg-white p-4"
+        >
+          <p>{workflowError(codeError)}</p>
+          <p>{t('codeError')}</p>
+        </div>
+      )}
       {/* ── Standing Vehicle Association Card (PRD 3.15 & Step 5) ── */}
       <div className="rounded-card border border-line bg-white p-6 shadow-sm">
-        <div className="mb-1 font-mono text-[10px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-          STANDING TRUCK / VEHICLE ASSOCIATION
+        <div className="mb-1 font-archivo text-sm font-bold tracking-[0.09em] text-ink-muted">
+          {vt('md212a00f0e31')}
         </div>
         <p className="mb-3 font-archivo text-xs text-ink-muted">
-          Associate this driver with a standing fleet vehicle. Changes update
-          both driver and vehicle records bidirectionally.
+          {vt('m5fd0917e38d0')}
         </p>
 
+        <p className="mb-3 text-sm text-ink-muted">{t('vehicleHelp')}</p>
+        {vehiclesError && (
+          <p role="alert">
+            {t('unknown')}{' '}
+            <Button variant="secondary" onClick={() => void loadData()}>
+              {t('refresh')}
+            </Button>
+          </p>
+        )}
         {/* Association selector */}
         <div className="max-w-md">
-          <label className="mb-1 block font-mono text-[10px] font-bold text-ink-muted uppercase">
-            Assigned Standing Vehicle
+          <label
+            htmlFor="driver-vehicle-select"
+            className="mb-1 block font-archivo text-sm font-bold text-ink-muted"
+          >
+            {vt('m9121d4b6bc90')}
           </label>
           <select
+            id="driver-vehicle-select"
+            disabled={
+              vehiclesError || loading || isGeneratingCode || isUpdatingEmail
+            }
             data-testid="driver-vehicle-select"
             value={selectedVehicleReg}
             onChange={(e) => setSelectedVehicleReg(e.target.value)}
-            className="h-11 w-full cursor-pointer rounded-lg border border-line bg-white px-3 font-mono text-[13.5px] font-bold text-ink outline-none focus:border-rust"
+            className="h-11 w-full cursor-pointer rounded-lg border border-line bg-white px-3 font-archivo text-[13.5px] font-bold text-ink outline-none focus:border-rust"
           >
-            <option value="NONE">None (Unassigned)</option>
+            <option value="NONE">{vt('m79511e2c5b43')}</option>
             {vehicles.map((v) => (
               <option key={v.id} value={v.registrationNumber}>
-                {v.registrationNumber} · {v.categoryName || 'Truck'}
+                {v.registrationNumber} · {v.categoryName || vt('m1195427e2c1c')}
               </option>
             ))}
           </select>
@@ -509,28 +567,30 @@ export const DriverDetailPage: React.FC = () => {
         <div className="mt-4 flex items-center gap-3">
           <Button
             variant="primary"
+            disabled={vehiclesError || isGeneratingCode || isUpdatingEmail}
             data-testid="save-association-btn"
             onClick={handleSaveAssociation}
             isLoading={loading}
-            className="h-10 px-6 text-[12px] uppercase"
+            className="min-h-11 px-6 text-[12px]"
           >
-            SAVE ASSOCIATION
+            {vt('m1f922f6db261')}
           </Button>
           {driver.associatedVehicleRegistration && (
             <Button
               variant="secondary"
+              disabled={vehiclesError || isGeneratingCode || isUpdatingEmail}
               data-testid="remove-association-btn"
               onClick={handleRemoveAssociation}
               isLoading={loading}
-              className="h-10 px-5 text-[12px] uppercase"
+              className="min-h-11 px-5 text-[12px]"
             >
-              REMOVE
+              {vt('m5fdf0b2bbe27')}
             </Button>
           )}
         </div>
       </div>
     </div>
   );
-};
+}
 
 export default DriverDetailPage;

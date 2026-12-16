@@ -1,3 +1,4 @@
+'use client';
 import { httpClient } from '@/api/client/httpClient';
 import {
   reviewFeedbackSchema,
@@ -12,11 +13,22 @@ import {
   fleetSessionGeneration,
   assertFleetSession,
 } from '@/api/client/sessionBoundary';
+import { AuthContext } from '@/context/AuthContext';
 import { BRAND_CONFIG } from '@/config/brand';
 import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { Link, useParams, useNavigate } from '@/lib/navigation';
 import { ROUTES } from '@/routes/paths';
-import { vehicleService, documentService } from '@/services';
+import { vehicleService, documentService, assignmentService } from '@/services';
+import { apiOwnerRepository } from '@/api/repositories/apiOwner.repository';
+import type { DriverAssignment } from '@/models';
+import {
+  matchingAssignments,
+  effectiveAvailability,
+  documentExpired,
+} from '@/features/vehicles/model';
+import { VehicleCapacity } from '@/features/vehicles/VehicleCapacity';
+import { VehicleDocumentPreview } from '@/features/vehicles/VehicleDocumentPreview';
+import { useVehicleMessages } from '@/i18n/vehicles';
 import {
   Vehicle,
   FleetDocument,
@@ -31,6 +43,11 @@ import {
 import { EmptyState } from '@/components/common/states';
 import { OperationBanner } from '@/components/common/OperationBanner';
 import { useLocalOperation } from '@/hooks/useLocalOperation';
+import {
+  useWorkflowLocale,
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
 
 export const REQUIRED_COMPLIANCE_DOCS: {
   kind: DocumentKind;
@@ -61,6 +78,28 @@ export const REQUIRED_COMPLIANCE_DOCS: {
 ];
 
 export const VehicleDetailPage: React.FC = () => {
+  const auth = React.useContext(AuthContext);
+  const actorId = auth?.session?.user?.userId ?? auth?.session?.userId ?? '';
+  const { id } = useParams<{ id: string }>();
+  const businessId = apiOwnerRepository.getActiveBusinessId();
+  return (
+    <VehicleDetailContent
+      key={`${actorId}:${businessId}:${fleetSessionGeneration()}:${id}`}
+    />
+  );
+};
+const VehicleDetailContent: React.FC = () => {
+  const { t, locale } = useVehicleMessages();
+  const businessId = apiOwnerRepository.getActiveBusinessId();
+  const [assignments, setAssignments] = useState<DriverAssignment[] | null>(
+    null,
+  );
+  const workflowLocale = useWorkflowLocale();
+
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
@@ -90,7 +129,9 @@ export const VehicleDetailPage: React.FC = () => {
     return {
       ...req,
       uploadedDoc: primary,
-      isVerified: primary?.verificationStatus === 'MANUALLY_REVIEWED',
+      isVerified:
+        primary?.verificationStatus === 'MANUALLY_REVIEWED' &&
+        !documentExpired(primary),
       isPending:
         primary?.verificationStatus === 'PENDING_REVIEW' ||
         primary?.verificationStatus === 'UPLOADED_AWAITING_REVIEW',
@@ -102,7 +143,6 @@ export const VehicleDetailPage: React.FC = () => {
   });
 
   const verifiedCount = requiredDocStatus.filter((r) => r.isVerified).length;
-  const missingDocs = requiredDocStatus.filter((r) => r.isMissing);
 
   const additionalDocuments = documents.filter(
     (d) => !requiredDocStatus.some((r) => r.uploadedDoc?.id === d.id),
@@ -127,33 +167,50 @@ export const VehicleDetailPage: React.FC = () => {
       const version = ++requestVersion.current;
       const session = fleetSessionGeneration();
       const current = () =>
-        pageLive.current && version === requestVersion.current;
+        pageLive.current &&
+        version === requestVersion.current &&
+        apiOwnerRepository.getActiveBusinessId() === businessId;
       try {
         if (!silent) setIsLoading(true);
-        const found = await vehicleService.getVehicleById(id);
+        const found = await vehicleService.getVehicleById(id, true);
         assertFleetSession(session);
         if (!current()) return;
+        if (
+          businessId !== apiOwnerRepository.getActiveBusinessId() ||
+          (found?.ownerBusinessId &&
+            businessId &&
+            found.ownerBusinessId !== businessId)
+        ) {
+          setVehicle(null);
+          setDocuments([]);
+          setAssignments(null);
+          throw new Error('FLEET_SCOPE_CHANGED');
+        }
         if (found) {
           setVehicle(found);
           setNotFound(false);
           setDocumentError(null);
           try {
-            const [mergedDocs, finalDecision] = await Promise.all([
-              documentService.getDocumentsForEntity('VEHICLE', found.id),
-              httpClient
-                .get<unknown>(
-                  `/api/v1/verification-feedback/VEHICLE/${found.id}`,
-                )
-                .then((value) => reviewFeedbackSchema.parse(value))
-                .catch((error: unknown) => {
-                  if (
-                    error instanceof ApiError &&
-                    [401, 403].includes(error.status)
+            const [mergedDocs, finalDecision, currentAssignments] =
+              await Promise.all([
+                documentService.getDocumentsForEntity('VEHICLE', found.id),
+                httpClient
+                  .get<unknown>(
+                    `/api/v1/verification-feedback/VEHICLE/${found.id}`,
                   )
-                    throw error;
-                  return null;
-                }),
-            ]);
+                  .then((value) => reviewFeedbackSchema.parse(value))
+                  .catch((error: unknown) => {
+                    if (
+                      error instanceof ApiError &&
+                      [401, 403].includes(error.status)
+                    )
+                      throw error;
+                    return null;
+                  }),
+                Promise.resolve()
+                  .then(() => assignmentService.listAssignments())
+                  .catch(() => null),
+              ]);
             assertFleetSession(session);
             if (!current()) return;
             mergedDocs.sort((a, b) => {
@@ -165,6 +222,7 @@ export const VehicleDetailPage: React.FC = () => {
               ).getTime();
               return timeB - timeA;
             });
+            setAssignments(currentAssignments);
             setDocuments(mergedDocs);
             setFinalFeedback(finalDecision);
             setInitialCheckedAt(new Date().toISOString());
@@ -173,6 +231,7 @@ export const VehicleDetailPage: React.FC = () => {
             if (error instanceof ApiError && [401, 403].includes(error.status))
               setVehicle(null);
             setDocuments([]);
+            setAssignments(null);
             setFinalFeedback(null);
             setDocumentError(
               'Could not load compliance documents. Retry to see the current review status.',
@@ -180,11 +239,18 @@ export const VehicleDetailPage: React.FC = () => {
             throw error;
           }
         } else {
+          setVehicle(null);
+          setDocuments([]);
+          setAssignments(null);
           setNotFound(true);
         }
       } catch (error) {
         if (!current()) return;
-        if (error instanceof ApiError && [401, 403].includes(error.status)) {
+        if (
+          fleetSessionGeneration() !== session ||
+          apiOwnerRepository.getActiveBusinessId() !== businessId ||
+          (error instanceof ApiError && [401, 403].includes(error.status))
+        ) {
           setVehicle(null);
           setDocuments([]);
         }
@@ -196,7 +262,7 @@ export const VehicleDetailPage: React.FC = () => {
         if (current() && !silent) setIsLoading(false);
       }
     },
-    [id],
+    [id, businessId],
   );
 
   useEffect(() => {
@@ -212,7 +278,15 @@ export const VehicleDetailPage: React.FC = () => {
 
   // Direct status update (Test Case F-3.3)
   const handleUpdateStatus = async (status: VehicleAvailabilityStatus) => {
-    if (!vehicle) return;
+    if (
+      !vehicle ||
+      loading ||
+      documentError ||
+      assignments === null ||
+      vehicle.specificationEditLocked !== false ||
+      matchingAssignments(vehicle, assignments).length
+    )
+      return;
     const res = await execute(() =>
       vehicleService.safeUpdateAvailability(vehicle.id, status),
     );
@@ -223,7 +297,15 @@ export const VehicleDetailPage: React.FC = () => {
 
   // Toggle availability (PRD 3.13 & 3.14)
   const handleToggleAvailability = async () => {
-    if (!vehicle) return;
+    if (
+      !vehicle ||
+      loading ||
+      documentError ||
+      assignments === null ||
+      vehicle.specificationEditLocked !== false ||
+      matchingAssignments(vehicle, assignments).length
+    )
+      return;
     const nextStatus =
       vehicle.status === 'AVAILABLE' ? 'UNAVAILABLE' : 'AVAILABLE';
     const res = await execute(() =>
@@ -240,8 +322,8 @@ export const VehicleDetailPage: React.FC = () => {
         data-testid="vehicle-detail-loading"
         className="p-8 text-center font-archivo font-extrabold text-ink"
       >
-        <div className="animate-pulse font-mono text-xs tracking-[0.09em] text-ink-muted uppercase">
-          LOADING VEHICLE DETAILS...
+        <div className="animate-pulse font-archivo text-xs text-ink-muted">
+          {vt('m0794aa62e2e0')}
         </div>
       </div>
     );
@@ -250,13 +332,13 @@ export const VehicleDetailPage: React.FC = () => {
   if (notFound || !vehicle) {
     return (
       <EmptyState
-        title={
-          documentError ? 'Vehicle status unavailable' : 'Vehicle Not Found'
-        }
+        title={documentError ? vt('me76ea6f803ac') : vt('m1b8fc02271ef')}
         description={
-          documentError || `No fleet vehicle record was found for "${id}".`
+          documentError
+            ? workflowText(documentError)
+            : vt('m2eccc1d832ff', { v0: id })
         }
-        actionLabel={documentError ? 'Retry status' : '← BACK TO FLEET'}
+        actionLabel={documentError ? vt('mbd13bebaa8ab') : vt('m95b09dc3e9f8')}
         onAction={() =>
           documentError
             ? void loadData().catch(() => undefined)
@@ -266,56 +348,60 @@ export const VehicleDetailPage: React.FC = () => {
     );
   }
 
-  const payloadDisplay = vehicle.capacity?.payloadTonnes
-    ? `${vehicle.capacity.payloadTonnes.toFixed(1)} t`
-    : '—';
-  const volumeDisplay = vehicle.capacity?.volumeM3
-    ? `${vehicle.capacity.volumeM3} m³`
-    : '—';
   const bodyDisplay = vehicle.bodyType
     ? vehicle.bodyType.replace(/_/g, ' ')
-    : 'Standard body';
+    : vt('ma965d25a2e4a');
 
   return (
-    <div data-testid="vehicle-detail-page" className="space-y-[14px]">
+    <div
+      data-testid="vehicle-detail-page"
+      lang={locale}
+      className="min-w-0 space-y-5 font-archivo"
+    >
       {/* ── Top Header Row ── */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <Link
             to={ROUTES.VEHICLES}
-            className="mb-1.5 inline-flex items-center gap-1 font-mono text-[10.5px] font-bold tracking-[0.08em] text-ink-muted uppercase no-underline hover:underline"
+            className="mb-1.5 inline-flex items-center gap-1 font-archivo text-[13px] font-bold text-ink-muted no-underline hover:underline"
           >
-            &larr; ALL FLEET VEHICLES
+            {t('back')}
           </Link>
 
           <h1 className="m-0 font-archivo text-[26px] leading-[1.2] font-bold tracking-tight text-ink">
             {vehicle.registrationNumber}
           </h1>
 
-          <div className="mt-1 flex items-center gap-2">
+          <div className="mt-1 flex flex-wrap items-center gap-2">
             <span className="font-archivo text-[13px] font-medium text-ink-muted">
-              {vehicle.categoryName || 'Fleet Vehicle'} · {bodyDisplay}
+              {bodyDisplay}
             </span>
             <StatusBadge
-              status={vehicle.status}
-              descriptor={resolveVehicleAvailability(vehicle.status)}
+              status={effectiveAvailability(vehicle, assignments)}
+              descriptor={resolveVehicleAvailability(
+                effectiveAvailability(vehicle, assignments),
+              )}
             />
           </div>
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Availability Control Button (PRD 3.13) */}
           <Button
             variant="secondary"
             data-testid="toggle-availability-btn"
             onClick={handleToggleAvailability}
             isLoading={loading}
-            className="h-10 px-4 text-[12px] uppercase"
+            disabled={
+              documentError !== null ||
+              assignments === null ||
+              vehicle.specificationEditLocked !== false ||
+              matchingAssignments(vehicle, assignments).length > 0
+            }
+            className="min-h-11 px-4 text-[12px]"
           >
-            {vehicle.status === 'AVAILABLE'
-              ? 'MARK UNAVAILABLE'
-              : 'MARK AVAILABLE'}
+            {vehicle.status === 'AVAILABLE' ? t('unavailable') : t('available')}
           </Button>
 
           {/* Maintenance Action Button (Test Case F-3.3) */}
@@ -325,9 +411,15 @@ export const VehicleDetailPage: React.FC = () => {
               data-testid="set-maintenance-btn"
               onClick={() => handleUpdateStatus('MAINTENANCE')}
               isLoading={loading}
-              className="h-10 border-amber-600 bg-amber-50 px-3 text-[12px] text-amber-900 uppercase hover:bg-amber-100"
+              disabled={
+                documentError !== null ||
+                assignments === null ||
+                vehicle.specificationEditLocked !== false ||
+                matchingAssignments(vehicle, assignments).length > 0
+              }
+              className="min-h-11 border-amber-600 bg-amber-50 px-3 text-[12px] text-amber-900 hover:bg-amber-100"
             >
-              SET MAINTENANCE
+              {t('maintenanceAction')}
             </Button>
           ) : (
             <Button
@@ -335,63 +427,110 @@ export const VehicleDetailPage: React.FC = () => {
               data-testid="set-available-btn"
               onClick={() => handleUpdateStatus('AVAILABLE')}
               isLoading={loading}
-              className="h-10 border-green-600 bg-green-50 px-3 text-[12px] text-green-900 uppercase hover:bg-green-100"
+              disabled={
+                documentError !== null ||
+                assignments === null ||
+                vehicle.specificationEditLocked !== false ||
+                matchingAssignments(vehicle, assignments).length > 0
+              }
+              className="min-h-11 border-green-600 bg-green-50 px-3 text-[12px] text-green-900 hover:bg-green-100"
             >
-              SET AVAILABLE
+              {t('available')}
             </Button>
           )}
 
           {/* Edit Button (PRD 3.5) */}
-          <Link
-            to={`/vehicles/${encodeURIComponent(vehicle.registrationNumber || vehicle.id)}/edit`}
-            data-testid="edit-vehicle-btn"
-            className="inline-flex h-10 cursor-pointer items-center justify-center rounded-btn border border-line bg-transparent px-4 font-archivo text-[12px] font-extrabold tracking-[0.04em] text-ink uppercase no-underline transition-colors hover:bg-sand-canvas"
-          >
-            EDIT
-          </Link>
+          {!documentError &&
+          (vehicle.specificationEditLocked === false ||
+            vehicle.missingLengthCompletionAvailable === true) ? (
+            <Link
+              to={`/vehicles/${encodeURIComponent(vehicle.id)}/edit`}
+              data-testid="edit-vehicle-btn"
+              className="inline-flex min-h-11 items-center rounded-btn border border-line px-4 text-sm font-semibold underline"
+            >
+              {vehicle.missingLengthCompletionAvailable
+                ? t('completeLength')
+                : vt('m18a0c098c7fb')}
+            </Link>
+          ) : (
+            <p className="max-w-sm text-sm text-ink-muted">
+              {t('blockedEdit')}
+            </p>
+          )}
         </div>
       </div>
 
+      <section
+        aria-label={t('assignment')}
+        className="space-y-2 rounded-card border border-line bg-white p-4 text-sm"
+      >
+        <h2 className="font-semibold">{t('assignment')}</h2>
+        {assignments === null ? (
+          <p>{t('assignmentUnknown')}</p>
+        ) : matchingAssignments(vehicle, assignments).length === 0 ? (
+          <p>{t('noAssignment')}</p>
+        ) : (
+          matchingAssignments(vehicle, assignments).map((a) => (
+            <Link
+              key={a.id}
+              to={`/assignments/${encodeURIComponent(a.id)}`}
+              className="inline-flex min-h-11 items-center font-semibold text-rust underline"
+            >
+              {a.publicRef || a.transportRequestRef || a.id}
+              {a.driverName ? ` · ${a.driverName}` : ''}
+            </Link>
+          ))
+        )}
+        {assignments &&
+          matchingAssignments(vehicle, assignments).length > 0 && (
+            <p className="text-ink-muted">{t('assignmentLock')}</p>
+          )}
+      </section>
       {/* ── Operation Feedback Banner ── */}
       <OperationBanner feedback={feedback} onDismiss={clearFeedback} />
       <section
-        aria-label="Current document approval"
+        aria-label={vt('mad784603f426')}
         className="mb-4 space-y-2 rounded border border-line p-4"
       >
         <Button
           onClick={() => void reviewRefresh.refresh(true)}
           disabled={reviewRefresh.refreshing}
         >
-          Refresh review status
+          {vt('m8b5c036b70a6')}
         </Button>
         <p className="text-xs">
-          Last checked:{' '}
+          {vt('mb133524ea245')}{' '}
           {reviewRefresh.lastUpdated || initialCheckedAt
             ? new Date(
                 (reviewRefresh.lastUpdated || initialCheckedAt)!,
-              ).toLocaleString('en-IN')
-            : 'Not yet checked'}{' '}
-          · Automatic checks are limited; refresh to check again.
+              ).toLocaleString(workflowLocale)
+            : vt('m48d83d403ade')}{' '}
+          {vt('m6f325373d167')}
         </p>
-        {reviewRefresh.error && <p role="alert">{reviewRefresh.error}</p>}
-        <VehicleApprovalSummary
-          status={vehicle.verificationStatus}
-          documents={documents}
-          feedback={finalFeedback}
-        />
+        {reviewRefresh.error && (
+          <p role="alert">{workflowText(reviewRefresh.error)}</p>
+        )}
+        {!documentError && (
+          <VehicleApprovalSummary
+            status={vehicle.verificationStatus}
+            documents={documents}
+            feedback={finalFeedback}
+          />
+        )}
+        {documentError && <p>{t('documentUnknown')}</p>}
       </section>
       {documentError && (
         <div
           role="alert"
           className="mb-3 rounded-card border border-rust p-3 text-ink"
         >
-          {documentError}{' '}
+          {workflowText(documentError)}{' '}
           <button
             type="button"
             onClick={() => void reviewRefresh.refresh(true)}
             className="font-bold underline"
           >
-            Retry
+            {vt('m942087cc2d41')}
           </button>
         </div>
       )}
@@ -401,51 +540,33 @@ export const VehicleDetailPage: React.FC = () => {
         {/* Left Column: Specifications (5 cols) */}
         <div className="flex flex-col gap-[14px] lg:col-span-5">
           <div className="rounded-card border border-line bg-white p-5 shadow-sm">
-            <div className="mb-3 font-mono text-[10px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-              TECHNICAL SPECIFICATIONS
+            <div className="mb-3 font-archivo text-[13px] font-bold text-ink-muted">
+              {t('specs')}
             </div>
             <div className="space-y-0 text-[13.5px]">
+              <VehicleCapacity vehicle={vehicle} />
+              <p className="my-4 text-sm leading-relaxed text-ink-muted">
+                {t('capacityNote')}
+              </p>
               <div className="flex justify-between border-b border-dotted border-line py-2.5">
                 <span className="font-archivo font-medium text-ink-muted">
-                  Payload Capacity
+                  {vt('md4f909e62a8f')}
                 </span>
-                <b className="font-mono font-bold text-ink">{payloadDisplay}</b>
-              </div>
-              <div className="flex justify-between border-b border-dotted border-line py-2.5">
-                <span className="font-archivo font-medium text-ink-muted">
-                  Usable Volume
-                </span>
-                <b className="font-mono font-bold text-ink">{volumeDisplay}</b>
-              </div>
-              <div className="flex justify-between border-b border-dotted border-line py-2.5">
-                <span className="font-archivo font-medium text-ink-muted">
-                  Usable cargo length
-                </span>
-                <b className="font-mono font-bold text-ink">
-                  {vehicle.maxCargoLengthM == null
-                    ? 'Not declared — edit vehicle before package matching'
-                    : `${vehicle.maxCargoLengthM} m`}
-                </b>
-              </div>
-              <div className="flex justify-between border-b border-dotted border-line py-2.5">
-                <span className="font-archivo font-medium text-ink-muted">
-                  Body Type
-                </span>
-                <b className="font-archivo text-[12px] font-bold text-ink uppercase">
+                <b className="font-archivo text-[12px] font-bold text-ink">
                   {bodyDisplay}
                 </b>
               </div>
               <div className="flex justify-between border-b border-dotted border-line py-2.5">
                 <span className="font-archivo font-medium text-ink-muted">
-                  Make &amp; Model
+                  {vt('m7532cfd9fe94')}
                 </span>
                 <b className="font-archivo font-bold text-ink">
-                  {vehicle.makeModel || 'Tata Heavy Commercial'}
+                  {vehicle.makeModel || t('unknown')}
                 </b>
               </div>
               <div className="flex justify-between border-b border-dotted border-line py-2.5">
                 <span className="font-archivo font-medium text-ink-muted">
-                  Associated Driver
+                  {vt('m514dd744b7ba')}
                 </span>
                 {vehicle.associatedDriverName ? (
                   <Link
@@ -456,16 +577,16 @@ export const VehicleDetailPage: React.FC = () => {
                   </Link>
                 ) : (
                   <span className="font-archivo text-ink-muted">
-                    None assigned
+                    {vt('mfe40c2ba3e03')}
                   </span>
                 )}
               </div>
               {vehicle.activeTripRef && (
                 <div className="flex justify-between py-2.5">
                   <span className="font-archivo font-medium text-ink-muted">
-                    Active Assignment
+                    {vt('m6fc535631935')}
                   </span>
-                  <b className="font-mono font-bold text-rust">
+                  <b className="font-archivo font-bold text-rust">
                     {vehicle.activeTripRef}
                   </b>
                 </div>
@@ -476,6 +597,87 @@ export const VehicleDetailPage: React.FC = () => {
 
         {/* Right Column: Compliance Documents (7 cols) (PRD 3.8 & PRD 3.10) */}
         <div className="flex flex-col gap-[14px] lg:col-span-7">
+          <section
+            aria-labelledby="vehicle-actions-title"
+            data-testid="vehicle-action-queue"
+            className="space-y-3 rounded-card border border-line bg-white p-5"
+          >
+            <h2 id="vehicle-actions-title" className="text-lg font-bold">
+              {t('needsAction')}
+            </h2>
+            <p className="text-sm text-ink-muted">{t('actionHelp')}</p>
+            {vehicle.maxCargoLengthM == null && (
+              <div className="text-sm">
+                <p>
+                  {t('length')}: {t('unknown')}
+                </p>
+                {!documentError &&
+                (vehicle.specificationEditLocked === false ||
+                  vehicle.missingLengthCompletionAvailable === true) ? (
+                  <Link
+                    className="inline-flex min-h-11 items-center font-semibold text-rust underline"
+                    to={`/vehicles/${encodeURIComponent(vehicle.id)}/edit`}
+                  >
+                    {t('completeLength')}
+                  </Link>
+                ) : (
+                  <p>{t('blockedEdit')}</p>
+                )}
+              </div>
+            )}
+            {documentError ? (
+              <p>{t('documentUnknown')}</p>
+            ) : (
+              <ul className="space-y-3 text-sm">
+                {requiredDocStatus
+                  .filter(
+                    (r) =>
+                      r.isMissing ||
+                      !r.isVerified ||
+                      (r.uploadedDoc && documentExpired(r.uploadedDoc)),
+                  )
+                  .map((r) => (
+                    <li
+                      key={r.kind}
+                      data-testid={`document-action-${r.kind}`}
+                      className="rounded-btn border border-line p-3"
+                    >
+                      <p className="font-semibold">{workflowText(r.label)}</p>
+                      <p>
+                        {r.uploadedDoc
+                          ? documentExpired(r.uploadedDoc)
+                            ? t('expired')
+                            : workflowText(
+                                resolveDocumentStatus(
+                                  r.uploadedDoc.verificationStatus,
+                                ).label,
+                              )
+                          : t('missing')}
+                      </p>
+                      {r.uploadedDoc?.rejectionReason && (
+                        <p className="mt-1 break-words whitespace-pre-wrap">
+                          {r.uploadedDoc.rejectionReason}
+                        </p>
+                      )}
+                      {r.uploadedDoc && (
+                        <p className="mt-1 text-ink-muted">
+                          {t('expiry')}:{' '}
+                          {r.uploadedDoc.reviewState?.manualReview?.expiresOn ??
+                            r.uploadedDoc.expiresAt ??
+                            t('unknown')}
+                        </p>
+                      )}
+                      <Link
+                        className="inline-flex min-h-11 items-center font-semibold text-rust underline"
+                        to={`/vehicles/${encodeURIComponent(vehicle.id)}/upload?kind=${r.kind}`}
+                      >
+                        {r.isMissing ? t('upload') : vt('mc06b4fee7079')}
+                      </Link>
+                    </li>
+                  ))}
+              </ul>
+            )}
+          </section>
           {/* Independent Admin review status. */}
           {hasPendingDocs && (
             <div
@@ -483,190 +685,183 @@ export const VehicleDetailPage: React.FC = () => {
               className="flex flex-col justify-between gap-3 rounded-card border-2 border-[#D97706] bg-[#FFF8E6] p-4 shadow-sm sm:flex-row sm:items-center"
             >
               <div className="flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="flex items-center gap-1.5 font-mono text-xs font-bold text-[#904D00] uppercase">
-                    Pending Admin Verification
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="flex items-center gap-1.5 font-archivo text-xs font-bold text-[#904D00]">
+                    {vt('mb9b310bddbf7')}
                   </span>
                 </div>
                 <p className="m-0 mt-1 font-archivo text-xs leading-snug text-[#78350F]">
-                  {BRAND_CONFIG.name} Admin document review does not check VAHAN
-                  or any official registry. An independent {BRAND_CONFIG.name}{' '}
-                  Admin must record a manual decision.
+                  {BRAND_CONFIG.name} {vt('m890f1816633b')} {BRAND_CONFIG.name}{' '}
+                  {vt('mb357da0cc95d')}
                 </p>
               </div>
             </div>
           )}
 
-          {/* Missing Required Documents Notice (When no pending reviews, but mandatory certs still missing) */}
-          {!hasPendingDocs &&
-            missingDocs.length > 0 &&
-            vehicle.verificationStatus !== 'VERIFIED' && (
-              <div
-                data-testid="missing-docs-banner"
-                className="flex flex-col justify-between gap-3 rounded-card border-2 border-[#D97706]/70 bg-[#FFF8E6] p-4 shadow-sm sm:flex-row sm:items-center"
-              >
-                <div className="flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="flex items-center gap-1.5 font-mono text-xs font-bold text-[#904D00] uppercase">
-                      ⚠️ Mandatory Compliance Incomplete ({missingDocs.length}{' '}
-                      of 4 Missing)
-                    </span>
-                  </div>
-                  <p className="m-0 mt-1 font-archivo text-xs leading-snug text-[#78350F]">
-                    Government regulations and dispatch safety rules require all
-                    4 fleet compliance certificates. Missing:{' '}
-                    <span className="font-bold">
-                      {missingDocs.map((m) => m.label).join(', ')}
-                    </span>
-                    . Please upload each required document below.
-                  </p>
-                </div>
-              </div>
-            )}
-
           <div className="rounded-card border border-line bg-white p-5 shadow-sm">
-            <div className="mb-3 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-[10px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-                  FLEET COMPLIANCE DOCUMENTS
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-archivo text-[13px] font-bold text-ink-muted">
+                  {t('compliance')}
                 </span>
-                <span className="rounded border border-line bg-sand-canvas px-2 py-0.5 font-mono text-[10px] font-bold text-ink">
-                  {verifiedCount} / 4 CURRENT MANUAL REVIEWS
+                <span className="rounded border border-line bg-sand-canvas px-2 py-0.5 font-archivo text-[13px] font-bold text-ink">
+                  {documentError ? '—' : verifiedCount} {vt('m9fc47a3d1fae')}
                 </span>
               </div>
               <Link
                 to={`/vehicles/${encodeURIComponent(vehicle.registrationNumber || vehicle.id)}/upload`}
                 data-testid="upload-document-btn"
-                className="inline-flex h-8 items-center justify-center rounded-md border border-ink bg-rust px-3.5 font-archivo text-[11px] font-extrabold tracking-[0.05em] text-white uppercase no-underline hover:opacity-95"
+                className="inline-flex min-h-11 items-center justify-center rounded-md border border-ink bg-rust px-3.5 font-archivo text-[13px] font-extrabold text-white no-underline hover:opacity-95"
               >
-                + UPLOAD DOCUMENT
+                {t('uploadDocument')}
               </Link>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[580px] border-collapse text-left">
-                <thead>
+            <div className="min-w-0">
+              <table
+                data-testid="vehicle-compliance-table"
+                className="block w-full border-collapse text-left sm:table"
+              >
+                <thead className="hidden sm:table-header-group">
                   <tr className="border-b border-line">
-                    <th className="w-[34%] pb-2.5 font-mono text-[10px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-                      DOCUMENT KIND
+                    <th className="w-[34%] pb-2.5 font-archivo text-[13px] font-bold text-ink-muted">
+                      {vt('me044a0efdb8e')}
                     </th>
-                    <th className="w-[28%] pb-2.5 font-mono text-[10px] font-bold tracking-[0.09em] text-ink-muted uppercase">
-                      FILE NAME
+                    <th className="w-[28%] pb-2.5 font-archivo text-[13px] font-bold text-ink-muted">
+                      {vt('m0a56276488cf')}
                     </th>
-                    <th className="w-[14%] pb-2.5 font-mono text-[10px] font-bold tracking-[0.09em] whitespace-nowrap text-ink-muted uppercase">
-                      UPLOADED
+                    <th className="w-[14%] pb-2.5 font-archivo text-[13px] font-bold whitespace-normal text-ink-muted">
+                      {vt('m3994e32df93d')}
                     </th>
-                    <th className="w-[24%] min-w-[180px] pb-2.5 text-right font-mono text-[10px] font-bold tracking-[0.09em] whitespace-nowrap text-ink-muted uppercase">
-                      VERIFICATION
+                    <th className="w-[24%] min-w-[180px] pb-2.5 text-right font-archivo text-[13px] font-bold whitespace-normal text-ink-muted">
+                      {vt('m61b46388091b')}
                     </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="block sm:table-row-group">
                   {/* 1. Mandatory Regulatory Compliance Documents */}
-                  {requiredDocStatus.map((item) => {
-                    const doc = item.uploadedDoc;
-                    const uploadDate = doc?.uploadedAt
-                      ? new Date(doc.uploadedAt).toLocaleDateString('en-GB', {
-                          day: '2-digit',
-                          month: 'short',
-                        })
-                      : '—';
+                  {!documentError &&
+                    requiredDocStatus.map((item) => {
+                      const doc = item.uploadedDoc;
+                      const uploadDate = doc?.uploadedAt
+                        ? new Date(doc.uploadedAt).toLocaleDateString(
+                            workflowLocale,
+                            {
+                              timeZone: 'Asia/Kolkata',
+                              day: '2-digit',
+                              month: 'short',
+                            },
+                          )
+                        : '—';
 
-                    return (
-                      <React.Fragment key={item.kind}>
-                        <tr className="border-b border-line/60">
-                          <td className="py-3 pr-2 align-middle">
-                            <div className="font-archivo text-[13px] font-bold text-ink">
-                              {item.label}
-                            </div>
-                            <div className="font-mono text-[10.5px] text-ink-muted">
-                              {item.description}
-                            </div>
-                          </td>
-                          <td
-                            className="max-w-[180px] truncate py-3 pr-2 align-middle font-mono text-[12px] text-ink"
-                            title={doc ? doc.fileName : undefined}
-                          >
-                            {doc ? (
-                              doc.fileName
-                            ) : (
-                              <span className="text-ink-muted italic">
-                                Not uploaded
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-3 pr-2 align-middle font-archivo text-[12px] whitespace-nowrap text-ink-muted">
-                            {uploadDate}
-                          </td>
-                          <td className="py-3 text-right align-middle whitespace-nowrap">
-                            {doc ? (
-                              <div className="flex flex-col items-end gap-2">
-                                <StatusBadge
-                                  status={doc.verificationStatus}
-                                  descriptor={resolveDocumentStatus(
-                                    doc.verificationStatus,
+                      return (
+                        <React.Fragment key={item.kind}>
+                          <tr className="grid gap-2 border-b border-line/60 py-4 sm:table-row sm:py-0">
+                            <td className="py-1 pr-2 align-middle sm:py-3">
+                              <div className="font-archivo text-[13px] font-bold text-ink">
+                                {workflowText(item.label)}
+                              </div>
+                              <div className="font-archivo text-[13px] text-ink-muted">
+                                {workflowText(item.description)}
+                              </div>
+                            </td>
+                            <td
+                              className="py-3 pr-2 align-middle font-archivo text-[12px] [overflow-wrap:anywhere] break-all text-ink"
+                              title={doc ? doc.fileName : undefined}
+                            >
+                              {doc ? (
+                                doc.fileName
+                              ) : (
+                                <span className="text-ink-muted italic">
+                                  {vt('mda13a43b46b9')}
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-1 pr-2 align-middle text-sm text-ink-muted sm:py-3">
+                              {uploadDate}
+                              {doc && (
+                                <p>
+                                  {t('expiry')}:{' '}
+                                  {doc.reviewState?.manualReview?.expiresOn ??
+                                    doc.expiresAt ??
+                                    t('unknown')}
+                                </p>
+                              )}
+                            </td>
+                            <td className="py-1 text-right align-middle whitespace-normal sm:py-3">
+                              {doc ? (
+                                <div className="flex flex-col items-start gap-2 sm:items-end">
+                                  <StatusBadge
+                                    status={doc.verificationStatus}
+                                    descriptor={resolveDocumentStatus(
+                                      doc.verificationStatus,
+                                    )}
+                                  />
+                                  <VehicleDocumentPreview
+                                    key={doc.id}
+                                    doc={doc}
+                                    businessId={businessId}
+                                  />
+                                  <details className="max-w-sm text-left whitespace-normal">
+                                    <summary className="cursor-pointer text-xs font-semibold">
+                                      {vt('m1640b0da3e69')}
+                                    </summary>
+                                    <DocumentDecision state={doc.reviewState} />
+                                  </details>
+                                  {doc.verificationStatus === 'EXPIRED' && (
+                                    <Link
+                                      to={`/vehicles/${encodeURIComponent(vehicle.registrationNumber || vehicle.id)}/upload?kind=${item.kind}`}
+                                      className="underline"
+                                    >
+                                      {vt('mc06b4fee7079')}
+                                    </Link>
                                   )}
-                                />
-                                <details className="max-w-sm text-left whitespace-normal">
-                                  <summary className="cursor-pointer text-xs font-semibold">
-                                    Review details
-                                  </summary>
-                                  <DocumentDecision state={doc.reviewState} />
-                                </details>
-                                {doc.verificationStatus === 'EXPIRED' && (
+                                </div>
+                              ) : (
+                                <div className="inline-flex items-center justify-end gap-2 whitespace-normal">
+                                  <span className="inline-flex shrink-0 items-center rounded border border-amber-300 bg-amber-100 px-2 py-0.5 font-archivo text-[13px] font-bold whitespace-normal text-amber-800">
+                                    {vt('m373dbf1197d7')}
+                                  </span>
                                   <Link
                                     to={`/vehicles/${encodeURIComponent(vehicle.registrationNumber || vehicle.id)}/upload?kind=${item.kind}`}
-                                    className="underline"
+                                    data-testid={`upload-required-doc-${item.kind}`}
+                                    className="inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center rounded-md bg-rust px-2.5 font-archivo text-[13px] leading-none font-extrabold tracking-wider whitespace-normal text-white no-underline shadow-2xs hover:bg-rust-hover"
                                   >
-                                    Upload replacement
+                                    {t('upload')}
                                   </Link>
-                                )}
-                              </div>
-                            ) : (
-                              <div className="inline-flex items-center justify-end gap-2 whitespace-nowrap">
-                                <span className="inline-flex shrink-0 items-center rounded border border-amber-300 bg-amber-100 px-2 py-0.5 font-mono text-[10px] font-bold whitespace-nowrap text-amber-800 uppercase">
-                                  REQUIRED
-                                </span>
-                                <Link
-                                  to={`/vehicles/${encodeURIComponent(vehicle.registrationNumber || vehicle.id)}/upload?kind=${item.kind}`}
-                                  data-testid={`upload-required-doc-${item.kind}`}
-                                  className="inline-flex h-6 shrink-0 cursor-pointer items-center justify-center rounded-md bg-rust px-2.5 font-archivo text-[10.5px] leading-none font-extrabold tracking-wider whitespace-nowrap text-white uppercase no-underline shadow-2xs hover:bg-rust-hover"
-                                >
-                                  + UPLOAD
-                                </Link>
-                              </div>
-                            )}
-                          </td>
-                        </tr>
-                        {/* Rejection reason note (PRD 3.10) */}
-                        {doc &&
-                          ['REJECTED', 'SUSPECTED_FORGERY'].includes(
-                            doc.verificationStatus,
-                          ) &&
-                          doc.rejectionReason && (
-                            <tr className="border-b border-red-interlock/30 bg-[#FBE3E1]/40">
-                              <td
-                                colSpan={4}
-                                className="flex items-center justify-between px-3 py-2 font-archivo text-xs text-red-interlock"
-                              >
-                                <div>
-                                  <span className="font-bold">
-                                    Rejection note:
-                                  </span>{' '}
-                                  {doc.rejectionReason}
                                 </div>
-                                <Link
-                                  to={`/vehicles/${encodeURIComponent(vehicle.registrationNumber || vehicle.id)}/upload?kind=${item.kind}`}
-                                  className="ml-2 text-[11px] font-bold text-rust uppercase underline"
+                              )}
+                            </td>
+                          </tr>
+                          {/* Rejection reason note (PRD 3.10) */}
+                          {doc &&
+                            ['REJECTED', 'SUSPECTED_FORGERY'].includes(
+                              doc.verificationStatus,
+                            ) &&
+                            doc.rejectionReason && (
+                              <tr className="border-b border-red-interlock/30 bg-[#FBE3E1]/40">
+                                <td
+                                  colSpan={4}
+                                  className="flex flex-wrap items-center justify-between px-3 py-2 font-archivo text-xs text-red-interlock"
                                 >
-                                  Upload replacement
-                                </Link>
-                              </td>
-                            </tr>
-                          )}
-                      </React.Fragment>
-                    );
-                  })}
+                                  <div>
+                                    <span className="font-bold">
+                                      {vt('mc909a6b6648b')}
+                                    </span>{' '}
+                                    {doc.rejectionReason}
+                                  </div>
+                                  <Link
+                                    to={`/vehicles/${encodeURIComponent(vehicle.registrationNumber || vehicle.id)}/upload?kind=${item.kind}`}
+                                    className="ml-2 text-[13px] font-bold text-rust underline"
+                                  >
+                                    {vt('mc06b4fee7079')}
+                                  </Link>
+                                </td>
+                              </tr>
+                            )}
+                        </React.Fragment>
+                      );
+                    })}
 
                   {/* 2. Additional Fleet Documents (Permits, duplicate scans) */}
                   {additionalDocuments.length > 0 && (
@@ -674,9 +869,9 @@ export const VehicleDetailPage: React.FC = () => {
                       <tr>
                         <td
                           colSpan={4}
-                          className="border-y border-line bg-sand-canvas/50 px-2 pt-4 pb-2 font-mono text-[10px] font-bold tracking-[0.09em] text-ink-muted uppercase"
+                          className="border-y border-line bg-sand-canvas/50 px-2 pt-4 pb-2 font-archivo text-[13px] font-bold text-ink-muted"
                         >
-                          ADDITIONAL FLEET DOCUMENTS (
+                          {vt('m0b7f8116eacb')}
                           {additionalDocuments.length})
                         </td>
                       </tr>
@@ -684,7 +879,7 @@ export const VehicleDetailPage: React.FC = () => {
                         const kindLabel = doc.kind.replace(/_/g, ' ');
                         const uploadDate = doc.uploadedAt
                           ? new Date(doc.uploadedAt).toLocaleDateString(
-                              'en-GB',
+                              workflowLocale,
                               {
                                 day: '2-digit',
                                 month: 'short',
@@ -694,30 +889,40 @@ export const VehicleDetailPage: React.FC = () => {
 
                         return (
                           <React.Fragment key={doc.id}>
-                            <tr className="border-b border-line/60">
-                              <td className="py-3 pr-2 align-middle font-archivo text-[13px] font-bold text-ink">
+                            <tr className="grid gap-2 border-b border-line/60 py-4 sm:table-row sm:py-0">
+                              <td className="py-1 pr-2 align-middle font-archivo text-[13px] font-bold text-ink sm:py-3">
                                 {kindLabel}
                               </td>
                               <td
-                                className="max-w-[180px] truncate py-3 pr-2 align-middle font-mono text-[12px] text-ink"
+                                className="py-3 pr-2 align-middle font-archivo text-[12px] [overflow-wrap:anywhere] break-all text-ink"
                                 title={doc.fileName}
                               >
                                 {doc.fileName}
                               </td>
-                              <td className="py-3 pr-2 align-middle font-archivo text-[12px] whitespace-nowrap text-ink-muted">
+                              <td className="py-1 pr-2 align-middle font-archivo text-[12px] whitespace-normal text-ink-muted sm:py-3">
                                 {uploadDate}
                               </td>
-                              <td className="py-3 text-right align-middle whitespace-nowrap">
+                              <td className="py-1 text-right align-middle whitespace-normal sm:py-3">
                                 <div className="flex items-center justify-end">
+                                  <VehicleDocumentPreview
+                                    key={doc.id}
+                                    doc={doc}
+                                    businessId={businessId}
+                                  />
                                   <StatusBadge
                                     status={doc.verificationStatus}
                                     descriptor={resolveDocumentStatus(
                                       doc.verificationStatus,
                                     )}
                                   />
+                                  <VehicleDocumentPreview
+                                    key={doc.id}
+                                    doc={doc}
+                                    businessId={businessId}
+                                  />
                                   <details className="max-w-sm text-left whitespace-normal">
                                     <summary className="cursor-pointer text-xs font-semibold">
-                                      Review details
+                                      {vt('m1640b0da3e69')}
                                     </summary>
                                     <DocumentDecision state={doc.reviewState} />
                                   </details>
@@ -732,7 +937,7 @@ export const VehicleDetailPage: React.FC = () => {
                                     className="px-3 py-2 font-archivo text-xs text-red-interlock"
                                   >
                                     <span className="font-bold">
-                                      Rejection note:
+                                      {vt('mc909a6b6648b')}
                                     </span>{' '}
                                     {doc.rejectionReason}
                                   </td>

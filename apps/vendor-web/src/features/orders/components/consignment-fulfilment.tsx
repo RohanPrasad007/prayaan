@@ -1,11 +1,14 @@
 'use client';
 
+import { deliveryCodeDeadline } from '../delivery-code-state';
+
 import {
   receiptTrip,
   receiptAssignmentHelp,
   receiptOperationIdentity,
 } from '../receipt-trip';
 import { useEffect, useLayoutEffect, useId, useRef, useState } from 'react';
+import { ordersBackPath, preserveOrdersView } from '../orders-list';
 import { ActionHelp } from '@/components/action-help';
 import { actionFailure } from '@/features/checkout/action-guidance';
 import { useQuery } from '@tanstack/react-query';
@@ -39,6 +42,11 @@ import {
   type SellerProofValues,
   type SellerPickupReadiness,
 } from './fulfilment-contract';
+import {
+  useWorkflowLocale,
+  useWorkflowMessages,
+  useWorkflowPresentation,
+} from '@/i18n/workflow-messages';
 
 interface Props {
   order: AggregateOrder;
@@ -50,10 +58,18 @@ interface Props {
   canBuy: boolean;
   readValid: boolean;
   pickupMode?: 'inline' | 'link';
+  pickupReturnTo?: string;
   onSaved: () => Promise<void>;
   onReceiptBlockedChange?: (blocked: boolean) => void;
 }
 function message(error: unknown) {
+  if (
+    error &&
+    typeof error === 'object' &&
+    'code' in error &&
+    error.code === 'DELIVERY_CODE_RATE_LIMIT'
+  )
+    return 'A delivery PIN was requested recently. Wait for its reissue countdown, or refresh receipt status to check the current timing. Use the existing unexpired PIN.';
   return actionFailure(error);
 }
 function holdReasons(
@@ -206,6 +222,8 @@ function Feedback({
 }: {
   operation: ReturnType<typeof useFulfilmentWrite>;
 }) {
+  const vt = useWorkflowMessages();
+
   return (
     <>
       {operation.uncertain && (
@@ -215,7 +233,7 @@ function Feedback({
           disabled={operation.busy}
           onClick={() => void operation.reconcile()}
         >
-          Refresh current order state
+          {vt('m61e9cb20808d')}
         </Button>
       )}
       {operation.error && (
@@ -232,12 +250,14 @@ function Feedback({
   );
 }
 export function ConsignmentFulfilment(props: Props) {
+  const vt = useWorkflowMessages();
+
   const { cargo, businessId, canSell, canBuy, userId } = props;
   if (!isValidUuid(cargo.consignmentId) || !userId || !businessId) return null;
   if (canSell && cargo.supplierId === businessId)
     return (
-      <SellerFulfilment
-        key={`${userId}:${businessId}:${cargo.consignmentId}:${cargo.version}`}
+      <SellerPickup
+        key={`${userId}:${businessId}:${props.order.orderId}:${cargo.consignmentId}`}
         {...props}
       />
     );
@@ -255,22 +275,39 @@ export function ConsignmentFulfilment(props: Props) {
       />
     );
   if (cargo.supplierId === businessId && !canSell)
-    return (
-      <p role="status">
-        Selling capability is required to manage this cargo. Ask the business
-        owner to review access.
-      </p>
-    );
+    return <p role="status">{vt('m697a2c335f57')}</p>;
   if (props.order.buyerId === businessId)
     return (
-      <p role="status">
-        {canBuy
-          ? 'Seller is preparing this consignment. Receipt actions become available after a carrier assignment or seller-managed dispatch is recorded.'
-          : 'Buying capability is required for buyer receipt actions.'}
-      </p>
+      <p role="status">{canBuy ? vt('m93f68b10175a') : vt('mb7eb94dbe676')}</p>
     );
   return null;
 }
+type PickupPin = {
+  code: string;
+  expiresAt: number;
+  reissueAt: number;
+  tripId: string;
+  challengeId: string;
+  readinessSequenceAtIssue: number;
+};
+
+/** PIN lifetime follows the seller/consignment, not the editable cargo revision.
+ * Keep forms and pending writes version-scoped inside the child as before.
+ */
+function SellerPickup(props: Props) {
+  const [code, setCode] = useState<PickupPin | null>(null);
+  const readinessReadsRef = useRef(0);
+  return (
+    <SellerFulfilment
+      key={props.cargo.version}
+      {...props}
+      code={code}
+      setCode={setCode}
+      readinessReadsRef={readinessReadsRef}
+    />
+  );
+}
+
 function SellerFulfilment({
   cargo,
   order,
@@ -279,15 +316,22 @@ function SellerFulfilment({
   readValid,
   onSaved,
   pickupMode = 'inline',
-}: Props) {
-  const [clock, setClock] = useState(Date.now()),
-    [code, setCode] = useState<{
-      code: string;
-      expiresAt: number;
-      reissueAt: number;
-      tripId: string;
-      challengeId: string;
-    } | null>(null);
+  pickupReturnTo,
+  code,
+  setCode,
+  readinessReadsRef,
+}: Props & {
+  code: PickupPin | null;
+  setCode: (code: PickupPin | null) => void;
+  readinessReadsRef: { current: number };
+}) {
+  const workflowText = useWorkflowPresentation();
+
+  const workflowLocale = useWorkflowLocale();
+
+  const vt = useWorkflowMessages();
+
+  const [clock, setClock] = useState(Date.now());
   const helpId = useId();
   const [measuredMode, setMeasuredMode] = useState(false);
   const status = cargo.backendStatus ?? String(cargo.status).toUpperCase();
@@ -309,6 +353,7 @@ function SellerFulfilment({
     retry: false,
     refetchInterval: 30_000,
     queryFn: async () => {
+      const readSequence = ++readinessReadsRef.current;
       const state = (
         await vtFetch<SellerPickupReadiness>(
           `/api/v1/consignments/${cargo.consignmentId}/pickup-code-readiness`,
@@ -320,7 +365,8 @@ function SellerFulfilment({
         throw new Error(
           'Pickup readiness or PIN timing is incomplete. Refresh prerequisites; the API and Vendor versions must match.',
         );
-      return result.data;
+      // Only non-secret read metadata is cached; never the issued PIN.
+      return { ...result.data, readSequence };
     },
   });
   const operation = useFulfilmentWrite(async () => {
@@ -362,12 +408,14 @@ function SellerFulfilment({
         clock >= code.expiresAt ||
         (!readiness.isFetching &&
           readiness.data &&
+          // A read started before issuance cannot retire its new challenge.
+          readiness.data.readSequence > code.readinessSequenceAtIssue &&
           (readiness.data.codeState !== 'ACTIVE' ||
             readiness.data.tripId !== code.tripId ||
             readiness.data.challengeId !== code.challengeId)))
     )
       setCode(null);
-  }, [code, prePickup, clock, readiness.isFetching, readiness.data]);
+  }, [code, prePickup, clock, readiness.isFetching, readiness.data, setCode]);
   useEffect(() => {
     const target = readiness.data?.reissueAt;
     if (
@@ -403,11 +451,6 @@ function SellerFulfilment({
           readiness.data?.blocker?.action
             ? `${readiness.data.blocker.responsibleRole}: ${readiness.data.blocker.action}`
             : 'Current permission to generate a pickup PIN is not confirmed. Refresh pickup prerequisites; if it stays unavailable, ask the Seller business owner to check the assignment, cargo and freight.',
-        ]
-      : []),
-    ...(cooldown > 0
-      ? [
-          `A new pickup PIN can be requested in ${cooldown} seconds (after ${new Date(Math.max(code?.reissueAt ?? 0, reissueDeadline)).toLocaleTimeString('en-IN')}). Use the existing unexpired code only with the on-site assigned Driver.`,
         ]
       : []),
   ];
@@ -451,69 +494,94 @@ function SellerFulfilment({
     cooldown === 0;
   return (
     <section
-      className="mt-4 space-y-4 border-t pt-4"
+      className="mt-4 space-y-4 rounded-xl border border-[#BDD8C6] bg-[#F6FAF7] p-4 text-sm sm:p-5"
       id={`pickup-${cargo.consignmentId}`}
-      aria-label="Prepare & hand over cargo"
+      aria-label={vt('mc89054249c0f')}
     >
-      <h3 className="font-semibold">Prepare &amp; hand over cargo</h3>
+      <h3 className="text-lg font-semibold">{vt('me8d035ac1f9f')}</h3>
+      {pickupMode === 'inline' && (
+        <ol aria-label={vt('mc0581f6976bc')} className="grid grid-cols-3 gap-2">
+          {[
+            [
+              'Packing',
+              cargo.packingVersion ? 'Saved declaration' : 'Review declaration',
+            ],
+            [
+              'Cargo ready',
+              cargo.isCargoReady
+                ? 'Seller confirmed'
+                : prePickup
+                  ? 'Confirmation needed'
+                  : 'Preparation closed',
+            ],
+            [
+              'Driver handover',
+              readiness.data?.codeState === 'VERIFIED'
+                ? 'PIN verified'
+                : !prePickup
+                  ? 'Pickup closed'
+                  : cargo.isCargoReady
+                    ? 'Check prerequisites'
+                    : 'After readiness',
+            ],
+          ].map(([label, state], index) => (
+            <li
+              key={label}
+              className="rounded-lg border border-[#D7E4DC] bg-white p-3"
+            >
+              <span className="text-xs font-medium text-[#475D50]">
+                {index + 1}. {label}
+              </span>
+              <strong className="mt-1 block text-xs text-[#165B33] sm:text-sm">
+                {state}
+              </strong>
+            </li>
+          ))}
+        </ol>
+      )}
       {[
         'SELLER_PROFILE_CONFIRMED',
         'SELLER_SHIPMENT_PACKING_CONFIRMED',
       ].includes(cargo.cargoMeasurementSource ?? '') && (
-        <p role="status">
-          Seller-confirmed profile allowances. Commercial quantities are
-          unchanged; Driver scale measurements remain separate.
-        </p>
+        <p role="status">{vt('m6231e2f0fa34')}</p>
       )}
       <p className="text-sm">
-        Booked pickup: {addressLabel(cargo.originDetails ?? {})}. Gate changes
-        require the approved Gate reviews workflow; staging does not move the
-        booked address.
+        {vt('m13b2a5c0b939')} {addressLabel(cargo.originDetails ?? {})}
+        {vt('me4736224d578')}
       </p>
-      {!readValid && (
-        <p role="alert">
-          Current order state is not confirmed. Refresh before sending another
-          action.
-        </p>
-      )}
+      {!readValid && <p role="alert">{vt('m953992b72cbe')}</p>}
       {pickupMode === 'link' && prePickup && (
         <Link
           className="font-medium underline"
-          href={`/orders/${order.orderId}#pickup-${cargo.consignmentId}`}
+          href={`${preserveOrdersView(`/orders/${order.orderId}`, ordersBackPath(pickupReturnTo))}#pickup-${encodeURIComponent(cargo.consignmentId)}`}
         >
-          Prepare &amp; hand over cargo on Order Details
+          {vt('mdce92e8df200')}
         </Link>
       )}
       {pickupMode === 'inline' && (
         <>
-          <h4 className="font-semibold">1. Review packing</h4>
-          {cargo.packingVersion && (
-            <SavedPackingPlan
-              cargo={cargo}
-              businessId={businessId}
-              userId={userId}
-            />
-          )}
-          {!cargo.packingVersion && (
-            <p>
-              No saved packing version is confirmed. Review or save the allowed
-              declaration below; no physical totals are invented.
-            </p>
-          )}
-          <h4 className="font-semibold">2. Confirm ready</h4>
-          {cargo.isCargoReady && (
-            <p role="status">
-              ✓ Cargo staged and ready at the booked pickup gate.
-              Packing/readiness is recorded; this is not Driver pickup
-              confirmation.
-            </p>
-          )}
-          {!prePickup && (
-            <p role="status">
-              Pickup preparation is closed for the current consignment state.
-              Existing delivery and receipt records remain below.
-            </p>
-          )}
+          <details
+            open={prePickup && !cargo.isCargoReady}
+            className="rounded-lg border border-[#D7E4DC] bg-white p-3"
+          >
+            <summary className="min-h-11 cursor-pointer py-3 font-semibold">
+              {vt('m3b529eaac833')}{' '}
+              {cargo.packingVersion
+                ? vt('m088328238ed2', { v0: cargo.packingVersion })
+                : ''}
+            </summary>
+            {cargo.packingVersion && (
+              <SavedPackingPlan
+                cargo={cargo}
+                businessId={businessId}
+                userId={userId}
+              />
+            )}
+            {!cargo.packingVersion && <p>{vt('mdfd0384591d6')} </p>}
+          </details>
+          <h4 className="font-semibold">{vt('m9e78b4b10184')}</h4>
+          {cargo.isCargoReady && <p role="status">{vt('m974c7d84256e')} </p>}
+          {!prePickup && <p role="status">{vt('m246c0dea6131')} </p>}
           {prePickup && !cargo.isCargoReady && (
             <>
               {cargo.version && status === 'PENDING' && (
@@ -587,9 +655,7 @@ function SellerFulfilment({
                     disabled={blocked}
                     onClick={() => setMeasuredMode((v) => !v)}
                   >
-                    {measuredMode
-                      ? 'Hide manual measured totals'
-                      : 'Use actual measured totals instead (legacy capacity units)'}
+                    {measuredMode ? vt('mbc66ae275f15') : vt('mcc07dd7a6e26')}
                   </Button>
                 </>
               )}
@@ -616,14 +682,8 @@ function SellerFulfilment({
                     }),
                   )}
                 >
-                  <h4 className="font-semibold">
-                    Record final measured cargo at the loading bay
-                  </h4>
-                  <p className="text-sm">
-                    Complete the saved packing declaration first. Enter actual
-                    totals; no weights, volume or package measurements are
-                    inferred.
-                  </p>
+                  <h4 className="font-semibold">{vt('m3481c378aac1')}</h4>
+                  <p className="text-sm">{vt('m9d9280e2cde4')}</p>
                   <div className="grid gap-3 sm:grid-cols-2">
                     {(
                       [
@@ -636,9 +696,9 @@ function SellerFulfilment({
                       ] as const
                     ).map(([name, label]) => (
                       <label key={name} className="text-sm">
-                        {label}
+                        {workflowText(label)}
                         <Input
-                          aria-label={label}
+                          aria-label={workflowText(label)}
                           {...readyForm.register(name)}
                           disabled={blocked}
                           inputMode={
@@ -663,16 +723,16 @@ function SellerFulfilment({
                     ] as const
                   ).map(([name, label]) => (
                     <label key={name} className="block text-sm">
-                      {label}
+                      {workflowText(label)}
                       <select
-                        aria-label={label}
+                        aria-label={workflowText(label)}
                         className="ml-2 rounded border p-2"
                         {...readyForm.register(name)}
                         disabled={blocked}
                       >
-                        <option value="">Choose the actual requirement</option>
-                        <option value="no">No</option>
-                        <option value="yes">Yes</option>
+                        <option value="">{vt('m7857cb0bfb1d')}</option>
+                        <option value="no">{vt('m1ea442a134b2')}</option>
+                        <option value="yes">{vt('m85a39ab345d6')}</option>
                       </select>
                       {readyForm.formState.errors[name] && (
                         <span role="alert">
@@ -687,8 +747,7 @@ function SellerFulfilment({
                       {...readyForm.register('confirmed')}
                       disabled={blocked}
                     />
-                    I measured this cargo and staged it at the exact booked
-                    pickup gate.
+                    {vt('me6076fdc901e')}
                   </label>
                   {readyForm.formState.errors.confirmed && (
                     <p role="alert">
@@ -696,10 +755,7 @@ function SellerFulfilment({
                     </p>
                   )}
                   {status === 'PENDING' && !cargo.packingVersion && (
-                    <p role="status">
-                      Save the packing declaration above before confirming cargo
-                      readiness.
-                    </p>
+                    <p role="status">{vt('m0b6a56adbd22')}</p>
                   )}
                   <ActionHelp
                     id={`${helpId}-staging`}
@@ -716,7 +772,7 @@ function SellerFulfilment({
                           ]
                         : []),
                     ]}
-                    ready="Seller: enter positive measured weight, volume and package equivalents, a positive whole package count, the actual refrigeration/hazard requirements, then confirm the booked gate. Submit to see any field errors; no measurements are inferred."
+                    ready={vt('m7777953e3081')}
                   />
                   <Button
                     aria-describedby={`${helpId}-staging`}
@@ -726,7 +782,7 @@ function SellerFulfilment({
                       (status === 'PENDING' && !cargo.packingVersion)
                     }
                   >
-                    Confirm cargo staged and ready
+                    {vt('m463939f0a819')}
                   </Button>
                 </form>
               )}
@@ -735,70 +791,53 @@ function SellerFulfilment({
           {prePickup && (
             <section
               className="space-y-2 rounded border p-3"
-              aria-label="Carrier pickup PIN"
+              aria-label={vt('m22e53be07142')}
             >
-              <h4 className="font-semibold">3. Generate Driver pickup PIN</h4>
-              <p className="text-sm">
-                Generate only for the on-site assigned Driver after cargo and
-                all required freight are ready. The PIN expires in five minutes,
-                is reissued no faster than once a minute, and is shared in
-                person; no PIN is sent by email or SMS.
-              </p>
+              <h4 className="font-semibold">{vt('m4efde4807c4a')}</h4>
+              <p className="text-sm">{vt('mc24af47daf17')} </p>
               <ul
-                className="list-inside list-disc text-sm"
-                aria-label="Pickup prerequisites"
+                className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-3 [&>li]:rounded-lg [&>li]:border [&>li]:border-[#D7E4DC] [&>li]:bg-white [&>li]:p-3"
+                aria-label={vt('mc3c2fae61695')}
               >
                 <li>
-                  Cargo staging:{' '}
+                  {vt('mce742e096647')}{' '}
                   {readiness.isFetching
-                    ? 'Checking'
+                    ? vt('m0dfe1d63c9d8')
                     : readiness.isError
-                      ? 'Unavailable'
+                      ? vt('mca1844969742')
                       : readiness.data?.cargoReady
-                        ? 'Seller confirmed'
-                        : 'Seller must confirm ready'}
+                        ? vt('m4aea6c3f31c6')
+                        : vt('m72568fba95ec')}
                 </li>
                 <li>
-                  Freight:{' '}
+                  {vt('m4f44ab9578d0')}{' '}
                   {readiness.isFetching
-                    ? 'Checking'
+                    ? vt('m0dfe1d63c9d8')
                     : readiness.isError
-                      ? 'Unavailable'
+                      ? vt('mca1844969742')
                       : readiness.data?.quoteState === 'ACCEPTED'
-                        ? 'Accepted'
-                        : 'Buyer action required'}
+                        ? vt('ma00fb0c50741')
+                        : vt('m151aba3085be')}
                 </li>
                 <li>
-                  Fleet assignment:{' '}
+                  {vt('mded50bada340')}{' '}
                   {readiness.isFetching
-                    ? 'Checking'
+                    ? vt('m0dfe1d63c9d8')
                     : readiness.isError
-                      ? 'Unavailable'
+                      ? vt('mca1844969742')
                       : readiness.data?.assignmentReady
-                        ? 'Assignment recorded; acknowledgement and loading remain separate'
-                        : 'Fleet action required'}
+                        ? vt('m9265b83f8de5')
+                        : vt('md3557fcf6eb9')}
                 </li>
               </ul>
               {readiness.data?.codeState === 'ACTIVE' &&
                 !remoteExpired &&
-                !code && (
-                  <p role="status">
-                    A pickup PIN is active, but its secret is not stored in this
-                    browser. Use the previously obtained PIN or explicitly
-                    reissue after the cooldown; reload never issues one.
-                  </p>
-                )}
+                !code && <p role="status">{vt('mc98122d5b82a')}</p>}
               {(readiness.data?.codeState === 'EXPIRED' || remoteExpired) && (
-                <p role="status">
-                  The previous pickup PIN expired. Refresh prerequisites before
-                  explicitly generating a new PIN.
-                </p>
+                <p role="status">{vt('mb1508c5af18b')}</p>
               )}
               {readiness.data?.codeState === 'VERIFIED' && (
-                <p role="status">
-                  Pickup PIN verified by the current Driver. Continue loading;
-                  do not issue another PIN.
-                </p>
+                <p role="status">{vt('m2086f13bf6d6')}</p>
               )}
               {readiness.error && (
                 <p role="alert">{message(readiness.error)}</p>
@@ -806,48 +845,75 @@ function SellerFulfilment({
               <Button
                 type="button"
                 variant="outline"
+                className="min-h-11"
                 disabled={readiness.isFetching || operation.busy}
                 onClick={() => void readiness.refetch()}
               >
-                Refresh pickup prerequisites
+                {vt('ma35987f91a65')}
               </Button>
+              {cooldown > 0 && (
+                <p
+                  role="timer"
+                  id={`${helpId}-cooldown`}
+                  aria-live="off"
+                  className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900"
+                >
+                  {vt('m14697e8f81a7')} {cooldown} {vt('m51ffd8cccf49')}{' '}
+                  {new Date(
+                    Math.max(code?.reissueAt ?? 0, reissueDeadline),
+                  ).toLocaleTimeString(vt('mcc1e1f612bb4'))}
+                  {vt('m873c2ca0fdb8')}{' '}
+                </p>
+              )}
               <ActionHelp
                 id={`${helpId}-pickup`}
                 reasons={pickupReasons}
-                ready="Seller: pickup prerequisites are currently confirmed. Generate a PIN only for the on-site assigned Driver; the server checks again on issuance."
+                ready={vt('mef846835cf10')}
               />
-              <Button
-                type="button"
-                aria-describedby={`${helpId}-pickup`}
-                disabled={!canGenerate}
-                onClick={() => {
-                  if (!canGenerate) return;
-                  void operation.run(async (post) => {
-                    const r = issuedPickupSchema.parse(
-                      await post<unknown>(
-                        `/api/v1/consignments/${cargo.consignmentId}/pickup-code`,
-                      ),
-                    );
-                    if (r.tripId !== readiness.data?.tripId)
-                      throw Error(
-                        'Pickup assignment changed. Refresh before another action.',
+              {readiness.data?.codeState !== 'VERIFIED' && (
+                <Button
+                  type="button"
+                  className="min-h-11 w-full sm:w-auto"
+                  aria-describedby={`${helpId}-pickup${cooldown > 0 ? ` ${helpId}-cooldown` : ''}`}
+                  disabled={!canGenerate}
+                  onClick={() => {
+                    if (!canGenerate) return;
+                    void operation.run(async (post) => {
+                      const r = issuedPickupSchema.parse(
+                        await post<unknown>(
+                          `/api/v1/consignments/${cargo.consignmentId}/pickup-code`,
+                        ),
                       );
-                    const now = Date.now();
-                    setClock(now);
-                    setCode({
-                      code: r.code,
-                      expiresAt: pickupDeadline(r.expiresAt, r.serverNow, now),
-                      reissueAt: pickupDeadline(r.reissueAt, r.serverNow, now),
-                      tripId: r.tripId,
-                      challengeId: r.challengeId,
+                      if (r.tripId !== readiness.data?.tripId)
+                        throw Error(
+                          'Pickup assignment changed. Refresh before another action.',
+                        );
+                      const now = Date.now();
+                      setClock(now);
+                      setCode({
+                        code: r.code,
+                        expiresAt: pickupDeadline(
+                          r.expiresAt,
+                          r.serverNow,
+                          now,
+                        ),
+                        reissueAt: pickupDeadline(
+                          r.reissueAt,
+                          r.serverNow,
+                          now,
+                        ),
+                        tripId: r.tripId,
+                        challengeId: r.challengeId,
+                        readinessSequenceAtIssue: readinessReadsRef.current,
+                      });
                     });
-                  });
-                }}
-              >
-                {code || readiness.data?.challengeId
-                  ? 'Reissue Driver pickup PIN'
-                  : 'Generate Driver pickup PIN'}
-              </Button>
+                  }}
+                >
+                  {code || readiness.data?.challengeId
+                    ? vt('m6a7f2623032c')
+                    : vt('m7f2b9eb03e74')}
+                </Button>
+              )}
               {readValid &&
                 !readiness.isFetching &&
                 !readiness.isError &&
@@ -855,27 +921,40 @@ function SellerFulfilment({
                 readiness.data?.codeState === 'ACTIVE' &&
                 readiness.data.challengeId === code.challengeId &&
                 clock < code.expiresAt && (
-                  <p role="status">
-                    Driver pickup PIN:{' '}
-                    <strong className="font-mono text-lg">{code.code}</strong> ·
-                    expires in {Math.ceil((code.expiresAt - clock) / 1000)}{' '}
-                    seconds. Never paste this code into a public task or
-                    screenshot.
+                  <p
+                    role="status"
+                    className="rounded-xl border border-[#BDD8C6] bg-[#EAF4EE] p-4"
+                  >
+                    {vt('maa15592773a9')}{' '}
+                    <strong className="block py-2 font-mono text-3xl tracking-[0.2em]">
+                      {code.code}
+                    </strong>{' '}
+                    {vt('mfdcf83e9c716')}{' '}
+                    {Math.ceil((code.expiresAt - clock) / 1000)}{' '}
+                    {vt('m0ff58bde9ee2')}{' '}
                   </p>
                 )}
             </section>
           )}
         </>
       )}
-      <SellerManagedDelivery
-        cargo={cargo}
-        order={order}
-        userId={userId}
-        businessId={businessId}
-        blocked={blocked}
-        holds={holds}
-        operation={operation}
-      />
+      <details
+        open={Boolean(cargo.sellerDispatch)}
+        className="rounded-lg border border-[#D7E4DC] bg-white p-3"
+      >
+        <summary className="min-h-11 cursor-pointer py-3 font-medium">
+          {vt('mfebbf322b413')}{' '}
+        </summary>
+        <SellerManagedDelivery
+          cargo={cargo}
+          order={order}
+          userId={userId}
+          businessId={businessId}
+          blocked={blocked}
+          holds={holds}
+          operation={operation}
+        />
+      </details>
       {!readValid && !operation.uncertain && (
         <Button
           type="button"
@@ -883,7 +962,7 @@ function SellerFulfilment({
           disabled={operation.busy}
           onClick={() => void operation.reconcile()}
         >
-          Refresh current order state
+          {vt('m61e9cb20808d')}
         </Button>
       )}
       <Feedback operation={operation} />
@@ -907,6 +986,10 @@ function SellerManagedDelivery({
   holds: string[];
   operation: ReturnType<typeof useFulfilmentWrite>;
 }) {
+  const workflowText = useWorkflowPresentation();
+
+  const vt = useWorkflowMessages();
+
   const helpId = useId();
   const status = cargo.backendStatus ?? String(cargo.status).toUpperCase();
   const eligible =
@@ -959,16 +1042,10 @@ function SellerManagedDelivery({
   return (
     <section
       className="space-y-3 rounded border p-3"
-      aria-label="Seller-managed delivery"
+      aria-label={vt('m5fb3495a9f19')}
     >
-      <h4 className="font-semibold">Seller-managed delivery</h4>
-      <p className="text-sm">
-        This uses the existing seller self-dispatch contract. It requires a
-        released order with seller-confirmed goods credit (or a legacy advance
-        record) and enabled seller settings, and cancels only an unclaimed Fleet
-        request. No official vehicle/Driver verification, live GPS, automatic
-        bank settlement or Driver pickup OTP is implied.
-      </p>
+      <h4 className="font-semibold">{vt('m5fb3495a9f19')}</h4>
+      <p className="text-sm">{vt('me3bf4d60b1a3')}</p>
       {eligible && (
         <>
           {settings.error && <p role="alert">{message(settings.error)}</p>}
@@ -988,16 +1065,11 @@ function SellerManagedDelivery({
                 : []),
             ]}
             ready={
-              settings.data?.owner
-                ? 'Only an active seller business owner can change this setting. Changing it does not dispatch any cargo.'
-                : 'Ask an active seller business owner to enable self-dispatch if needed; business membership alone does not grant owner settings access.'
+              settings.data?.owner ? vt('ma16bf809e175') : vt('m5ee1b0ee34dc')
             }
           />
           {settings.data && !settings.data.enabled && (
-            <p>
-              Self-dispatch is disabled for this business. An active owner must
-              explicitly enable it.
-            </p>
+            <p>{vt('mfffcc637826f')}</p>
           )}
           <Button
             type="button"
@@ -1005,7 +1077,7 @@ function SellerManagedDelivery({
             disabled={settings.isFetching || blocked}
             onClick={() => void settings.refetch()}
           >
-            Refresh self-dispatch setting
+            {vt('mee84d404fa88')}
           </Button>
           {settings.data?.owner && (
             <Button
@@ -1031,8 +1103,8 @@ function SellerManagedDelivery({
               }
             >
               {settings.data.enabled
-                ? 'Disable new seller-managed delivery'
-                : 'Enable seller-managed delivery for this business'}
+                ? vt('mad0ed217dcd9')
+                : vt('mf88b1aca3e10')}
             </Button>
           )}
           {settings.data?.enabled && (
@@ -1063,8 +1135,8 @@ function SellerManagedDelivery({
               )}
             >
               <p className="text-sm">
-                Order status: {order.status.replaceAll('_', ' ')}. The server
-                checks payment and current Fleet claims again before dispatch.
+                {vt('m7dfa4cac2ebd')} {order.status.replaceAll('_', ' ')}
+                {vt('m8b654f1f7edf')}
               </p>
               {(
                 [
@@ -1077,9 +1149,9 @@ function SellerManagedDelivery({
                 ] as const
               ).map(([name, label]) => (
                 <label className="block text-sm" key={name}>
-                  {label}
+                  {workflowText(label)}
                   <Input
-                    aria-label={label}
+                    aria-label={workflowText(label)}
                     {...dispatchForm.register(name)}
                     disabled={
                       blocked || settings.isError || settings.isFetching
@@ -1098,8 +1170,7 @@ function SellerManagedDelivery({
                   {...dispatchForm.register('confirmed')}
                   disabled={blocked}
                 />
-                I confirm the actual vehicle and Driver, and understand an
-                unclaimed Fleet request will be cancelled.
+                {vt('ma86717a44d9e')}
               </label>
               {dispatchForm.formState.errors.confirmed && (
                 <p role="alert">
@@ -1115,7 +1186,7 @@ function SellerManagedDelivery({
                   dispatchForm.formState.isSubmitting
                 }
               >
-                Start seller-managed delivery
+                {vt('m5813cb255fd1')}
               </Button>
               <ActionHelp
                 id={`${helpId}-dispatch`}
@@ -1132,7 +1203,7 @@ function SellerManagedDelivery({
                       ]
                     : []),
                 ]}
-                ready="Seller: enter the actual vehicle registration, Driver name and callable phone, then confirm the declaration. The server must confirm required goods credit/order release and absence of a claimed Fleet trip; request a current order refresh after any rejection. Submit to see field errors."
+                ready={vt('me11945ddac06')}
               />
             </form>
           )}
@@ -1141,15 +1212,13 @@ function SellerManagedDelivery({
       {dispatch && (
         <>
           <p className="text-sm">
-            Seller dispatch:{' '}
+            {vt('m9de3aabfb9a6')}{' '}
             {String(dispatch.status ?? 'UNKNOWN').replaceAll('_', ' ')} ·{' '}
             {dispatch.vehicleRegistration ??
               dispatch.vehicle_registration ??
-              'vehicle not supplied'}{' '}
+              vt('m0457f19a79c3')}{' '}
             ·{' '}
-            {dispatch.driverName ??
-              dispatch.driver_name ??
-              'Driver not supplied'}
+            {dispatch.driverName ?? dispatch.driver_name ?? vt('m97d539656e7a')}
           </p>
           {String(dispatch.status).toUpperCase() === 'IN_TRANSIT' && (
             <form
@@ -1177,12 +1246,9 @@ function SellerManagedDelivery({
                 }),
               )}
             >
-              <p className="text-sm">
-                Record actual proof; submission alone does not confirm buyer
-                receipt.
-              </p>
+              <p className="text-sm">{vt('mae2a9f9fb778')}</p>
               <label className="block text-sm">
-                Delivery proof reference
+                {vt('m1cddc6c6105b')}
                 <Input
                   {...proofForm.register('proofReference')}
                   disabled={blocked}
@@ -1194,7 +1260,7 @@ function SellerManagedDelivery({
                 )}
               </label>
               <label className="block text-sm">
-                Receiver name
+                {vt('m69083b7fe01a')}
                 <Input
                   {...proofForm.register('receiverName')}
                   disabled={blocked}
@@ -1211,8 +1277,7 @@ function SellerManagedDelivery({
                   {...proofForm.register('confirmed')}
                   disabled={blocked}
                 />
-                I confirm this is the actual delivery evidence; the buyer must
-                separately confirm receipt.
+                {vt('m9150c8b61e7f')}
               </label>
               {proofForm.formState.errors.confirmed && (
                 <p role="alert">
@@ -1222,32 +1287,27 @@ function SellerManagedDelivery({
               <ActionHelp
                 id={`${helpId}-proof`}
                 reasons={holds}
-                ready="Seller: enter the actual proof reference and receiver name, then confirm the declaration. The Buyer must separately confirm receipt; submitting proof does not complete delivery."
+                ready={vt('m4ac3f02e45ee')}
               />
               <Button
                 aria-describedby={`${helpId}-proof`}
                 disabled={blocked || proofForm.formState.isSubmitting}
               >
-                Submit seller delivery proof
+                {vt('m098591d927ea')}
               </Button>
             </form>
           )}
           {String(dispatch.status).toUpperCase() ===
-            'DELIVERY_PENDING_CONFIRMATION' && (
-            <p>
-              Proof submitted. Awaiting the buyer’s independent receipt
-              confirmation.
-            </p>
-          )}
+            'DELIVERY_PENDING_CONFIRMATION' && <p>{vt('me22d94a45796')}</p>}
         </>
       )}
       {!eligible && !dispatch && (
         <p className="text-sm">
           {cargo.tripId
-            ? 'A Fleet trip is already assigned. Continue its carrier workflow; seller-managed delivery cannot replace it here.'
+            ? vt('m1a57d7672572')
             : !cargo.isCargoReady
-              ? 'Seller: save packing and confirm packing or actual measured cargo readiness before seller-managed delivery becomes available.'
-              : `Seller-managed delivery requires ready cargo without an existing Fleet claim. Current cargo status: ${status.replaceAll('_', ' ')}. Refresh the order and continue its permitted workflow.`}
+              ? vt('m9a930c3823fa')
+              : vt('ma4b97fd2d8a6', { v0: status.replaceAll('_', ' ') })}
         </p>
       )}
     </section>
@@ -1277,94 +1337,156 @@ function CarrierBuyerReceipt({
   readValid,
   onReceiptBlockedChange,
 }: Props) {
+  const vt = useWorkflowMessages();
+
   const operation = useFulfilmentWrite(onSaved, readValid),
     helpId = useId();
-  const [pin, setPin] = useState<{ code: string; expiresAt: number } | null>(
-      null,
-    ),
+  const [pin, setPin] = useState<{
+      code: string;
+      expiresAt: number;
+      challengeId?: string;
+    } | null>(null),
     [now, setNow] = useState(Date.now());
   useEffect(() => {
-    if (!pin) return;
+    if (!pin && !cargo.deliveryCodeState) return;
     const timer = window.setInterval(() => {
       const time = Date.now();
       setNow(time);
-      if (time >= pin.expiresAt) setPin(null);
+      if (pin && time >= pin.expiresAt) setPin(null);
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [pin]);
+  }, [pin, cargo.deliveryCodeState]);
   useEffect(() => {
     onReceiptBlockedChange?.(operation.busy || operation.uncertain);
     return () => onReceiptBlockedChange?.(false);
   }, [operation.busy, operation.uncertain, onReceiptBlockedChange]);
+  const timing = cargo.deliveryCodeState;
+  const reissueAt = timing ? deliveryCodeDeadline(timing, 'reissueAt') : 0;
+  const cooldown = Math.max(0, Math.ceil((reissueAt - now) / 1000));
+  const serverExpiresAt = timing
+    ? deliveryCodeDeadline(timing, 'expiresAt')
+    : undefined;
+  const verified = Boolean(
+    cargo.deliveryReceiptVerifiedAt || timing?.codeState === 'VERIFIED',
+  );
+  const activeTiming =
+    timing?.codeState === 'ACTIVE' &&
+    serverExpiresAt !== undefined &&
+    now < serverExpiresAt;
+  const resolved = receiptTrip(order, cargo),
+    tripId = resolved.state === 'RESOLVED' ? resolved.tripId : null;
+  const timingMatches =
+    timing === undefined ||
+    Boolean(
+      timing &&
+      timing.tripId === tripId &&
+      timing.codeState === 'ACTIVE' &&
+      timing.challengeId === pin?.challengeId,
+    );
   const status = String(cargo.backendStatus ?? cargo.status).toUpperCase();
   if (status === 'DELIVERED')
     return (
-      <section aria-label="Delivery receipt">
-        <h3>Goods received · Delivery complete</h3>
-        <p>This delivery was completed by successful Buyer PIN verification.</p>
+      <section aria-label={vt('m5afad69ff947')}>
+        <h3>{vt('m31d4716b5598')}</h3>
+        <p>
+          {cargo.deliveryReceiptVerifiedAt
+            ? vt('mabca5141aa08')
+            : vt('ma03319f27ad0')}{' '}
+          {vt('m27eaf29c82b4')}{' '}
+        </p>
       </section>
     );
   if (status !== 'DELIVERY_PENDING_CONFIRMATION') return null;
-  const resolved = receiptTrip(order, cargo),
-    tripId = resolved.state === 'RESOLVED' ? resolved.tripId : null;
+
   if (!tripId) return <p role="status">{receiptAssignmentHelp}</p>;
   const blocked = operation.busy || operation.uncertain || !readValid;
   return (
     <section
-      aria-label="Buyer delivery PIN"
-      className="mt-4 space-y-3 rounded border p-4 break-words"
+      aria-label={vt('md5116a721bca')}
+      className="mt-4 space-y-4 rounded-xl border border-[#BDD8C6] bg-[#F6FAF7] p-4 break-words sm:p-5"
     >
-      <h3 className="font-semibold">Receive this delivery with your PIN</h3>
-      <p>
-        Buyer: {order.buyerBusinessName} · Delivery {cargo.consignmentId} · Trip{' '}
-        {cargo.tripRef || tripId}
-      </p>
-      <p>
-        Destination:{' '}
-        {addressLabel(
-          cargo.destinationDetails ?? { city: cargo.destinationLocation },
-        )}
-      </p>
-      <p>
-        Inspect this delivery’s goods, quantities and saved proof before sharing
-        the PIN with the assigned Driver. Successful Driver verification
-        confirms goods received and completes this exact delivery. Generating or
-        displaying the PIN alone does not confirm receipt. No additional email
-        code, checkbox or confirmation button is required. Receipt does not
-        confirm payment.
-      </p>
+      <div className="space-y-1 border-b border-[#D7E4DC] pb-4">
+        <p className="text-xs font-medium text-[#475D50]">
+          {vt('ma7843ceecda1')}{' '}
+        </p>
+        <h3 className="text-lg font-semibold">
+          {cargo.supplierName || vt('m01498fa31d5a')} ·{' '}
+          {cargo.destinationLocation || vt('m730f66958d23')}
+        </h3>
+        <p className="text-sm text-[#475D50]">
+          {vt('mead0a1f8a3d5')} {order.buyerBusinessName || vt('m380895020556')}
+        </p>
+        <p className="text-sm font-medium">
+          {cargo.consignmentReference ||
+            vt('m4f84df644413', { v0: cargo.consignmentId.slice(-8) })}
+        </p>
+        <p className="text-sm">
+          {addressLabel(
+            cargo.destinationDetails ?? { city: cargo.destinationLocation },
+          )}
+        </p>
+      </div>
+      <div className="rounded-lg border border-[#D7E4DC] bg-white p-3 text-sm">
+        <strong>
+          {verified
+            ? vt('m1689a7d3cd44')
+            : cargo.deliveryReceiptReady === true
+              ? vt('mdd2156bb88de')
+              : vt('m2eb8ee4540c7')}
+        </strong>
+        <p className="mt-1 text-[#475D50]">
+          {cargo.deliveryReceiptReady === true
+            ? vt('mf3a437b067ab')
+            : vt('m08faeb16aacf')}
+        </p>
+      </div>
+      <p className="text-sm">{vt('m1cf565bd54c1')} </p>
+      <details className="rounded-lg border border-[#D7E4DC] bg-white px-3 text-sm">
+        <summary className="min-h-11 cursor-pointer py-3 font-medium">
+          {vt('m8ce99648f3c2')}{' '}
+        </summary>
+        <div className="space-y-2 pb-3">
+          <p className="break-all">
+            {vt('m8c07f3f2b15b')} {cargo.consignmentId}
+          </p>
+          <p className="break-all">
+            {vt('m9be178acd951')} {cargo.tripRef || tripId}
+          </p>
+          <p>{vt('m2c6558958618')} </p>
+          <p>{vt('m7a4fe0ed4107')} </p>
+        </div>
+      </details>
       <ActionHelp
         id={helpId}
         reasons={holdReasons(operation, readValid)}
-        ready="Buyer: share this exact delivery’s PIN only after receiving and inspecting its goods."
+        ready={vt('m41db854172a1')}
       />
-      {cargo.deliveryReceiptVerifiedAt ? (
+      {verified ? (
         <p role="status">
-          This earlier PIN was verified at {cargo.deliveryReceiptVerifiedAt},
-          but receipt finalization is pending reviewed reconciliation. Do not
-          request another PIN or email confirmation. Refresh status or report
-          the issue.
+          {vt('m53f08baffc7c')}{' '}
+          {cargo.deliveryReceiptVerifiedAt
+            ? vt('mc3291d1d507a', { v0: cargo.deliveryReceiptVerifiedAt })
+            : ''}
+          {vt('m7210af5967b1')}{' '}
         </p>
       ) : (
         <>
           {cargo.deliveryReceiptReady !== true && (
-            <p role="status">
-              Waiting for complete Driver proof, quantities and resolved
-              measurement reviews. The receipt PIN is unavailable until those
-              checks pass.
-            </p>
+            <p role="status">{vt('m181e2a4e907f')}</p>
           )}
           <Button
             type="button"
-            className="h-auto max-w-full whitespace-normal"
-            variant="outline"
-            aria-describedby={helpId}
-            disabled={blocked || cargo.deliveryReceiptReady !== true}
+            className="min-h-11 w-full whitespace-normal sm:w-auto"
+            aria-describedby={`${helpId}${cooldown > 0 ? ` ${helpId}-cooldown` : ''}`}
+            disabled={
+              blocked || cargo.deliveryReceiptReady !== true || cooldown > 0
+            }
             onClick={() =>
               void operation.run(async (post) => {
                 const r = await post<{
                   code: string;
                   expiresInSeconds: number;
+                  challengeId?: string;
                   tripId?: string;
                   consignmentId?: string;
                 }>(
@@ -1386,29 +1508,85 @@ function CarrierBuyerReceipt({
                 setPin({
                   code: r.code,
                   expiresAt: time + r.expiresInSeconds * 1000,
+                  challengeId: r.challengeId,
                 });
               })
             }
           >
-            Issue this consignment’s Driver handoff code
+            {pin || timing ? vt('m163ac54c6183') : vt('mf4fc60071c4f')}
           </Button>
-          {readValid && pin && now < pin.expiresAt && (
-            <p role="status">
-              Delivery PIN: <strong className="font-mono">{pin.code}</strong> ·
-              expires in {Math.ceil((pin.expiresAt - now) / 1000)} seconds.
-              Sharing it confirms receipt when the assigned Driver verifies it.
+          {cooldown > 0 && (
+            <p
+              role="timer"
+              id={`${helpId}-cooldown`}
+              aria-live="off"
+              className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900"
+            >
+              {vt('m17afc09cb8aa')} {cooldown} {vt('ma45b9e4c6f3e')}{' '}
             </p>
           )}
+          {activeTiming && (!pin || !timingMatches) && (
+            <p role="status" className="text-sm">
+              {vt('mb18dec106ce9')}{' '}
+            </p>
+          )}
+          {timing &&
+            (timing.codeState === 'EXPIRED' ||
+              (serverExpiresAt !== undefined && now >= serverExpiresAt)) && (
+              <p role="status" className="text-sm">
+                {vt('m282fd04e183f')}{' '}
+              </p>
+            )}
+          {timing?.codeState === 'EXHAUSTED' && (
+            <p role="status" className="text-sm">
+              {vt('m34a29b872c16')}{' '}
+            </p>
+          )}
+          {timing?.codeState === 'REVOKED' && (
+            <p role="status" className="text-sm">
+              {vt('ma842b440a1f6')}{' '}
+            </p>
+          )}
+          {timing === undefined && (
+            <p className="text-xs text-[#475D50]">{vt('me5c8347b1a4f')} </p>
+          )}
+          {readValid &&
+            !operation.busy &&
+            !operation.uncertain &&
+            cargo.deliveryReceiptReady === true &&
+            !verified &&
+            timingMatches &&
+            pin &&
+            now < Math.min(pin.expiresAt, serverExpiresAt ?? Infinity) && (
+              <div
+                aria-label={vt('m929b81bec055')}
+                className="rounded-xl border border-[#BDD8C6] bg-white p-4"
+              >
+                <p className="text-sm font-medium">{vt('mc30a84cdd836')} </p>
+                <strong className="my-3 block font-mono text-3xl tracking-[0.2em]">
+                  {pin.code}
+                </strong>
+                <p role="timer" aria-live="off" className="text-sm">
+                  {vt('mde9967524f05')}{' '}
+                  {Math.ceil(
+                    (Math.min(pin.expiresAt, serverExpiresAt ?? Infinity) -
+                      now) /
+                      1000,
+                  )}{' '}
+                  {vt('m5d992667f707')}{' '}
+                </p>
+              </div>
+            )}
         </>
       )}
       <Button
         type="button"
-        className="h-auto max-w-full whitespace-normal"
+        className="min-h-11 max-w-full whitespace-normal"
         variant="outline"
         disabled={operation.busy}
         onClick={() => void operation.reconcile()}
       >
-        Check this delivery’s receipt status
+        {vt('m65adb41dbe0b')}
       </Button>
       <Feedback operation={operation} />
     </section>
@@ -1420,6 +1598,8 @@ function SellerBuyerReceipt({
   readValid,
   onReceiptBlockedChange,
 }: Props) {
+  const vt = useWorkflowMessages();
+
   const helpId = useId(),
     operation = useFulfilmentWrite(onSaved, readValid),
     dispatch = cargo.sellerDispatch!;
@@ -1476,26 +1656,23 @@ function SellerBuyerReceipt({
   const blocked = operation.busy || operation.uncertain || !readValid;
   return (
     <section
-      aria-label="Buyer receipt confirmation"
+      aria-label={vt('m5a5e9bcc44bd')}
       className="mt-4 space-y-3 rounded border p-4"
     >
-      <h3 className="font-semibold">
-        Confirm this consignment’s actual receipt
-      </h3>
+      <h3 className="font-semibold">{vt('m1c6a88c77867')}</h3>
       <ActionHelp
         id={helpId}
         reasons={holdReasons(operation, readValid)}
-        ready="Seller-managed delivery: inspect actual saved proof and confirm receipt using the existing Buyer email action."
+        ready={vt('m6ad2dcfda156')}
       />
       <p>
-        Seller-submitted proof:{' '}
+        {vt('m867fe511457e')}{' '}
         {dispatch.proofReference ??
           dispatch.proof_reference ??
-          'Reference missing'}{' '}
-        · receiver{' '}
-        {dispatch.receiverName ?? dispatch.receiver_name ?? 'not supplied'}.
-        This is seller-declared evidence, not independent or government
-        verification. Confirm only after actual receipt.
+          vt('m6827bbced6ba')}{' '}
+        {vt('ma1cfaff7875d')}{' '}
+        {dispatch.receiverName ?? dispatch.receiver_name ?? vt('m83da3d029b50')}
+        {vt('me02ee8611c54')}
       </p>
       <Button
         type="button"
@@ -1533,7 +1710,7 @@ function SellerBuyerReceipt({
           })
         }
       >
-        Request buyer email confirmation
+        {vt('m6a0e183db616')}
       </Button>
       {expiryNotice && <p role="status">{expiryNotice}</p>}
       {challenge && (
@@ -1571,12 +1748,9 @@ function SellerBuyerReceipt({
             )(event)
           }
         >
-          <p>
-            A five-minute action code was requested for this seller-managed
-            consignment. Requesting another is rate limited by the server.
-          </p>
+          <p>{vt('mf87662b0d0a3')}</p>
           <label className="block text-sm">
-            Buyer email action code
+            {vt('m7cbdd7adb3ac')}
             <Input
               {...form.register('code')}
               inputMode="numeric"
@@ -1595,8 +1769,7 @@ function SellerBuyerReceipt({
               {...form.register('received')}
               disabled={blocked}
             />
-            I actually received this consignment and reviewed the saved delivery
-            proof.
+            {vt('m768b371d2adc')}
           </label>
           {form.formState.errors.received && (
             <p role="alert">{form.formState.errors.received.message}</p>
@@ -1605,9 +1778,7 @@ function SellerBuyerReceipt({
             aria-describedby={helpId}
             disabled={blocked || form.formState.isSubmitting}
           >
-            {challenge.verified
-              ? 'Retry confirmed receipt'
-              : 'Verify email and confirm actual receipt'}
+            {challenge.verified ? vt('ma14bf1eaca5e') : vt('meb6a7ffb7ce7')}
           </Button>
         </form>
       )}

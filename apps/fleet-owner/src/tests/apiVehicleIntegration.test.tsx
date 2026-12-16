@@ -121,7 +121,7 @@ describe('Step 4: Fleet Vehicles Management API Integration', () => {
         id: 'veh-uuid-101',
         public_ref: 'VEH-101',
         registration_number: 'OD-05-R-7730',
-        owner_business_id: 'biz-001',
+        owner_business_id: apiOwnerRepository.getActiveBusinessId(),
         body_type: 'CLOSED_CONTAINER',
         category_name: '32 ft SXL · closed',
         make_model: 'Tata Signa 3523.TK',
@@ -240,29 +240,41 @@ describe('Step 4: Fleet Vehicles Management API Integration', () => {
   // 9: Updating frontend state after successful demo verification in UI
   it('9. shows pending Admin verification without owner approval actions', async () => {
     const vehicleId = '550e8400-e29b-41d4-a716-446655440000';
-    vi.spyOn(httpClient, 'get').mockImplementation(async (path) =>
-      path === '/api/v1/documents'
-        ? [
-            {
-              id: 'doc-rc',
-              entity_id: vehicleId,
-              document_type: 'REGISTRATION_CERTIFICATE',
-              file_name: 'rc.png',
-              status: 'PENDING_REVIEW',
-            },
-          ]
-        : [
-            {
-              id: vehicleId,
-              registration_number: 'OD-15-K-2208',
-              body_type: 'OPEN',
-              payload_capacity_kg: 12000,
-              volumetric_capacity_m3: 36,
-              status: 'AVAILABLE',
-              verification_status: 'PENDING',
-            },
-          ],
-    );
+    vi.spyOn(httpClient, 'get').mockImplementation(async (path) => {
+      const result =
+        path === '/api/v1/documents'
+          ? [
+              {
+                id: 'doc-rc',
+                entity_id: vehicleId,
+                document_type: 'REGISTRATION_CERTIFICATE',
+                file_name: 'rc.png',
+                status: 'PENDING_REVIEW',
+              },
+            ]
+          : [
+              {
+                id: vehicleId,
+                registration_number: 'OD-15-K-2208',
+                body_type: 'OPEN',
+                payload_capacity_kg: 12000,
+                volumetric_capacity_m3: 36,
+                status: 'AVAILABLE',
+                verification_status: 'PENDING',
+              },
+            ];
+      if (path === '/api/v1/vehicles')
+        return result.map((row) => ({
+          ...row,
+          owner_business_id: apiOwnerRepository.getActiveBusinessId(),
+        }));
+      return path.startsWith('/api/v1/vehicles/')
+        ? {
+            ...result[0],
+            owner_business_id: apiOwnerRepository.getActiveBusinessId(),
+          }
+        : result;
+    });
     const post = vi.spyOn(httpClient, 'post'),
       patch = vi.spyOn(httpClient, 'patch');
     render(
@@ -289,29 +301,41 @@ describe('Step 4: Fleet Vehicles Management API Integration', () => {
 
   it('keeps legacy DEMO vehicles pending instead of showing verified', async () => {
     const vehicleId = '550e8400-e29b-41d4-a716-446655440000';
-    vi.spyOn(httpClient, 'get').mockImplementation(async (path) =>
-      path === '/api/v1/documents'
-        ? [
-            {
-              id: 'doc-rc',
-              entity_id: vehicleId,
-              document_type: 'REGISTRATION_CERTIFICATE',
-              file_name: 'rc.png',
-              status: 'PENDING_REVIEW',
-            },
-          ]
-        : [
-            {
-              id: vehicleId,
-              registration_number: 'OD-15-K-2208',
-              body_type: 'OPEN',
-              payload_capacity_kg: 12000,
-              volumetric_capacity_m3: 36,
-              status: 'AVAILABLE',
-              verification_status: 'DEMO',
-            },
-          ],
-    );
+    vi.spyOn(httpClient, 'get').mockImplementation(async (path) => {
+      const result =
+        path === '/api/v1/documents'
+          ? [
+              {
+                id: 'doc-rc',
+                entity_id: vehicleId,
+                document_type: 'REGISTRATION_CERTIFICATE',
+                file_name: 'rc.png',
+                status: 'PENDING_REVIEW',
+              },
+            ]
+          : [
+              {
+                id: vehicleId,
+                registration_number: 'OD-15-K-2208',
+                body_type: 'OPEN',
+                payload_capacity_kg: 12000,
+                volumetric_capacity_m3: 36,
+                status: 'AVAILABLE',
+                verification_status: 'DEMO',
+              },
+            ];
+      if (path === '/api/v1/vehicles')
+        return result.map((row) => ({
+          ...row,
+          owner_business_id: apiOwnerRepository.getActiveBusinessId(),
+        }));
+      return path.startsWith('/api/v1/vehicles/')
+        ? {
+            ...result[0],
+            owner_business_id: apiOwnerRepository.getActiveBusinessId(),
+          }
+        : result;
+    });
     const post = vi.spyOn(httpClient, 'post'),
       patch = vi.spyOn(httpClient, 'patch');
     render(
@@ -371,8 +395,9 @@ describe('Step 4: Fleet Vehicles Management API Integration', () => {
 
     // Malformed null response
     vi.spyOn(httpClient, 'get').mockResolvedValueOnce(null as any);
-    const emptyList = await apiVehicleRepository.getAll();
-    expect(emptyList).toEqual([]);
+    await expect(apiVehicleRepository.getAll()).rejects.toThrow(
+      'Invalid vehicle list response.',
+    );
   });
 
   // 12: Existing vehicle management UI workflows remain functional
@@ -418,21 +443,33 @@ describe('Step 4: Fleet Vehicles Management API Integration', () => {
 
   it('13. preserves required document upload links without any self-review action', async () => {
     const vehicleId = '550e8400-e29b-41d4-a716-446655440000';
-    vi.spyOn(httpClient, 'get').mockImplementation(async (path) =>
-      path === '/api/v1/documents'
-        ? []
-        : [
-            {
-              id: vehicleId,
-              registration_number: 'OD-15-K-2208',
-              body_type: 'OPEN',
-              payload_capacity_kg: 12000,
-              volumetric_capacity_m3: 36,
-              status: 'AVAILABLE',
-              verification_status: 'UNVERIFIED',
-            },
-          ],
-    );
+    vi.spyOn(httpClient, 'get').mockImplementation(async (path) => {
+      const result =
+        path === '/api/v1/documents'
+          ? []
+          : [
+              {
+                id: vehicleId,
+                registration_number: 'OD-15-K-2208',
+                body_type: 'OPEN',
+                payload_capacity_kg: 12000,
+                volumetric_capacity_m3: 36,
+                status: 'AVAILABLE',
+                verification_status: 'UNVERIFIED',
+              },
+            ];
+      if (path === '/api/v1/vehicles')
+        return result.map((row) => ({
+          ...row,
+          owner_business_id: apiOwnerRepository.getActiveBusinessId(),
+        }));
+      return path.startsWith('/api/v1/vehicles/')
+        ? {
+            ...result[0],
+            owner_business_id: apiOwnerRepository.getActiveBusinessId(),
+          }
+        : result;
+    });
     const post = vi.spyOn(httpClient, 'post'),
       patch = vi.spyOn(httpClient, 'patch');
     render(

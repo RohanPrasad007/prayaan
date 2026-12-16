@@ -1,3 +1,4 @@
+import { createDocumentTranslator } from './document-copy.js';
 /** Printable provenance, without re-running routing or altering historical trips. */
 export function tripRoadRecord(
   rows: Record<string, unknown>[],
@@ -48,7 +49,11 @@ export function tripRoadRecord(
   };
 }
 
-export function printableBookedGate(value: unknown): string {
+export function printableBookedGate(
+  value: unknown,
+  language: unknown = 'en',
+): string {
+  const t = createDocumentTranslator(language);
   const a =
     value && typeof value === 'object'
       ? (value as Record<string, unknown>)
@@ -68,5 +73,13 @@ export function printableBookedGate(value: unknown): string {
     .map((key) => a[key])
     .filter((v) => typeof v === 'string' && v.trim())
     .join(', ');
-  return `${text || 'Address incomplete'} | gate ${a.sourceLocationId ?? 'legacy'} v${a.sourceLocationVersion ?? 'unknown'} | ${a.confirmationStatus ?? 'UNCONFIRMED'} | ${a.source ?? 'UNKNOWN'} | pin ${a.latitude ?? 'missing'}, ${a.longitude ?? 'missing'}`;
+  return t('bookedGate', {
+    address: text || t('addressIncomplete'),
+    id: a.sourceLocationId ?? t('legacy'),
+    version: a.sourceLocationVersion ?? t('unknown'),
+    confirmation: a.confirmationStatus ?? 'UNCONFIRMED',
+    source: a.source ?? 'UNKNOWN',
+    latitude: a.latitude ?? t('missing'),
+    longitude: a.longitude ?? t('missing'),
+  });
 }
